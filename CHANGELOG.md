@@ -1,5 +1,11 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.2] - 2026-11-30
+- **Sua loi "Kuro OS chua khoi dong duoc may chu: SyntaxError (doc_pdf.py)" sau khi bam cap nhat tu GitHub:**
+  - Nguyen nhan: `git stash pop` cua trinh cap nhat bi xung dot voi ban moi, de lai dau `<<<<<<<` trong `server/doc_pdf.py`. Da gop ban `phong_to` (GitHub) voi duong PdfCraft (may nay), `doc()` dung chung `thu_muc()`.
+  - `server/updater.py`: neu `stash pop` xung dot thi `git reset --hard HEAD` ve ban moi sach, giu stash lam ban sao luu va ghi canh bao vao log. Chua thu chay lai nut cap nhat that.
+- Kem cac thay doi dang lam do: plugin `goi/*`, `goi.py`, `cli_engines`, `engine`, dashboard, test.
+
 ## [1.9.1] - 2026-11-26
 - **MCP theo yêu cầu: không nạp tool MCP ngoài vào mọi phiên (đo: tool SolidCraft chiếm 35K ký tự, khoảng 10K token mỗi lần gọi, ở cả phiên làm hồ sơ không dùng CAD):**
   - Mục MCP trong `state/mcp.json` có khóa riêng `_kuro: {khi_can, tu_khoa}` chỉ được nạp khi câu hỏi nhắc tên hoặc từ khóa (không phân biệt hoa thường/dấu), rồi giữ nạp trong phiên đó (`state/mcp-phien.json`) để danh sách tool không đổi giữa chừng, tránh mất prompt cache. Khóa `_kuro` bị bỏ trước khi đưa cho Claude; MCP chưa nạp được liệt kê một dòng trong system prompt.

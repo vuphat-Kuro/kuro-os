@@ -5,9 +5,14 @@ thì số kích thước và bảng thống kê thường là nét chữ SHX, kh
 ảnh PNG từng trang (144 dpi, đọc rõ số 2.5 mm trên khổ A3) để AI xem. Chữ font TCVN3 ("mÆt c¾t") đổi sang Unicode.
 """
 import hashlib
+import json
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
+import goi
 import workspace_rules
 
 # Bảng TCVN3 (ABC) -> Unicode, lấy từ goi/texthub/.../charsets.csv (bộ chữ thường, không tính font chữ hoa "H")
@@ -119,9 +124,80 @@ def phong_to(pdf_path: str, trang: int, vung, dpi: int, ws_dir) -> str:
             "Mở ảnh này bằng công cụ xem ảnh (Claude: Read; Codex: view_image) rồi đọc số.")
 
 
-def doc(p: Path, ws_dir) -> str:
+# Dấu hiệu ký tự mã TCVN3 thuần (không xuất hiện trong tiếng Việt Unicode, trừ ×, Ø, ®) khi trích chữ thô
+_NGHI_TCVN3 = re.compile(r"[¡¢£¤¥¦§¨©ª«¬µ¶·¸¹»¼½¾ÆÇËÎÏÐÑÖÜÞßäåæëîïñö÷üþ]")
+
+
+def pdfcraft_cli() -> Path | None:
+    """Trả về đường dẫn pdfcraft-cli.exe khi plugin PdfCraft đang bật trong Kuro và đã cài trên máy."""
+    if not goi.da_bat("pdfcraft"):
+        return None
+    roots = [
+        Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Programs" / "PdfCraft",
+        *[Path(x) / "PdfCraft" for x in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")) if x],
+    ]
+    for r in roots:
+        if r.is_dir():
+            hit = next(r.rglob("pdfcraft-cli.exe"), None)
+            if hit:
+                return hit
+    w = shutil.which("pdfcraft-cli.exe") or shutil.which("pdfcraft-cli")
+    return Path(w) if w else None
+
+
+def _chay_pdfcraft(cli: Path, args: list[str], timeout: int = 60) -> str:
+    r = subprocess.run(
+        [str(cli), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    if r.returncode != 0:
+        err = (r.stderr or r.stdout or f"mã thoát {r.returncode}").strip().splitlines()[-1]
+        raise RuntimeError(f"pdfcraft-cli lỗi: {err}")
+    return r.stdout
+
+
+def _doc_bang_pdfcraft(cli: Path, p: Path, out: Path) -> tuple[int, int, list[list[str]]]:
+    """Đọc số trang, xuất ảnh PNG từng trang và trích chữ bằng PdfCraft CLI."""
+    info = json.loads(_chay_pdfcraft(cli, ["info", str(p)], timeout=30))
+    n = int(info.get("pages") or info.get("pdf_pages") or 0)
+    if n <= 0:
+        raise RuntimeError("PdfCraft không đọc được số trang PDF.")
+    m = min(n, MAX_TRANG)
+    dpi = str(72 * SCALE)
+    for i in range(m):
+        anh = out / f"trang_{i + 1:03d}.png"
+        if not anh.is_file():
+            tam = out / f"_tmp_trang_{i + 1:03d}.png"
+            try:
+                _chay_pdfcraft(cli, ["render", str(p), "--page", str(i + 1), "--dpi", dpi, "--out", str(tam)], timeout=45)
+                tam.replace(anh)
+            finally:
+                tam.unlink(missing_ok=True)
+    raw_txt = _chay_pdfcraft(cli, ["text", str(p)], timeout=90)
+    pages_raw = raw_txt.split("\f")
+    trang_chu = [[d.strip() for d in (pages_raw[i] if i < len(pages_raw) else "").splitlines() if d.strip()] for i in range(m)]
+    # Bản vẽ CAD cũ dùng font TCVN3: nếu chữ trích thô có mã TCVN3, dùng bộ đổi theo tên font của pypdfium2
+    mau_chu = "\n".join(d for t in trang_chu[:5] for d in t)[:2000]
+    if mau_chu and _NGHI_TCVN3.search(mau_chu):
+        try:
+            import pypdfium2 as pdfium
+            pdf = pdfium.PdfDocument(str(p))
+            try:
+                trang_chu = [_chu_trang(pdf[i]) for i in range(min(m, len(pdf)))]
+            finally:
+                pdf.close()
+        except Exception:
+            pass
+    return n, m, trang_chu
+
+
+def _doc_bang_pdfium(p: Path, out: Path) -> tuple[int, int, list[list[str]]]:
     import pypdfium2 as pdfium   # đi kèm pdfplumber; nạp muộn để Kuro vẫn chạy khi máy chưa cài
-    out = thu_muc(p, ws_dir)
     pdf = pdfium.PdfDocument(str(p))
     try:
         n = len(pdf)
@@ -137,12 +213,33 @@ def doc(p: Path, ws_dir) -> str:
             trang_chu.append(_chu_trang(trang))
     finally:
         pdf.close()
+    return n, m, trang_chu
+
+
+def doc(p: Path, ws_dir) -> str:
+    out = thu_muc(p, ws_dir)
+    cong_cu = ""
+    cli = pdfcraft_cli()
+    if cli:
+        try:
+            n, m, trang_chu = _doc_bang_pdfcraft(cli, p, out)
+            cong_cu = "PdfCraft"
+        except Exception:
+            n, m, trang_chu = _doc_bang_pdfium(p, out)
+    else:
+        n, m, trang_chu = _doc_bang_pdfium(p, out)
     toan_bo = gop_trang(trang_chu)
     (out / "chu.txt").write_text(toan_bo, encoding="utf-8")
     cat = toan_bo[:MAX_CHU] + (f"\n... (còn nữa, xem {out / 'chu.txt'})" if len(toan_bo) > MAX_CHU else "")
     thieu = f" Chỉ xuất {m}/{n} trang đầu." if m < n else ""
-    return (f"\n\n[Kuro đã mở sẵn PDF: {p} - {n} trang]\n"
+    tieu_de = f"[Kuro đã mở sẵn PDF bằng {cong_cu}: {p} - {n} trang]" if cong_cu else f"[Kuro đã mở sẵn PDF: {p} - {n} trang]"
+    ghi_chu_pm = (
+        "- PdfCraft đang bật làm công cụ xử lý PDF mặc định: cần trích trang, gộp, tách, xoay, xóa trang, chú thích hay "
+        "tìm chữ trong PDF hãy dùng MCP `pdfcraft` hoặc `pdfcraft-cli` (không dùng OCR của PdfCraft cho PDF quét tiếng Việt).\n"
+    ) if cong_cu == "PdfCraft" else ""
+    return (f"\n\n{tieu_de}\n"
             f"- Ảnh từng trang (PNG 144 dpi): {out}\\trang_001.png ... trang_{m:03d}.png.{thieu}\n"
+            f"{ghi_chu_pm}"
             "- Số kích thước, bảng thống kê trên bản vẽ CAD thường là nét vẽ nên KHÔNG có trong phần chữ dưới đây: "
             "muốn bóc khối lượng phải mở ẢNH trang đó và đọc số trên ảnh, không đoán. Mở ảnh thẳng bằng công cụ xem "
             "ảnh (Claude: Read; Codex: view_image), không cần liệt kê danh sách công cụ. Chỉ mở trang cần cho việc "

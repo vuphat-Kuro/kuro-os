@@ -17,6 +17,13 @@
     }
   },
   "mcp_tu_khoa": [
-    "pdfcraft"
-  ]
+    "pdfcraft",
+    ".pdf",
+    "pdf",
+    "gop pdf",
+    "tach pdf",
+    "trich trang",
+    "xoay trang"
+  ],
+  "mac_dinh": "Đọc, trích chữ, tìm chữ, gộp, tách, trích trang, xoay, xóa trang, chú thích tệp PDF (ưu tiên MCP pdfcraft hoặc pdfcraft-cli.exe; không dùng OCR của PdfCraft cho PDF quét tiếng Việt)."
 }

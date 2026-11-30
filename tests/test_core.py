@@ -421,6 +421,47 @@ class DocPdf(unittest.TestCase):
             with self.assertRaises(ValueError):
                 khoi_luong.luu("X", bang, "", d)                                  # bắt buộc ghi nguồn
 
+    def test_uu_tien_pdfcraft_khi_bat(self):
+        """Khi plugin pdfcraft đang bật và máy có pdfcraft-cli, doc_pdf dùng PdfCraft làm công cụ chính."""
+        from unittest import mock
+        import pypdfium2 as pdfium
+        import doc_pdf
+        import goi
+        config.ensure_dirs()
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "mau.pdf"
+            pdf = pdfium.PdfDocument.new()
+            pdf.new_page(595, 842)
+            pdf.save(str(p))
+            pdf.close()
+            ws = Path(d) / "ws"
+            ws.mkdir()
+            goi.cai("pdfcraft")
+            try:
+                fake_cli = Path(d) / "pdfcraft-cli.exe"
+                fake_cli.write_text("", encoding="utf-8")
+                goi_lenh = []
+
+                def fake_chay(cli, args, timeout=60):
+                    goi_lenh.append(args[0])
+                    if args[0] == "info":
+                        return json.dumps({"pages": 1})
+                    if args[0] == "render":
+                        Path(args[args.index("--out") + 1]).write_bytes(b"\x89PNG\r\n\x1a\n")
+                        return ""
+                    if args[0] == "text":
+                        return "Hợp đồng thi công cầu"
+                    return ""
+
+                with mock.patch.object(doc_pdf, "pdfcraft_cli", lambda: fake_cli), \
+                        mock.patch.object(doc_pdf, "_chay_pdfcraft", side_effect=fake_chay):
+                    out = doc_pdf.doc(p, ws)
+                self.assertIn("bằng PdfCraft", out)
+                self.assertIn("Hợp đồng thi công cầu", out)
+                self.assertEqual(goi_lenh, ["info", "render", "text"])
+            finally:
+                goi.go("pdfcraft")
+
 
 class Origin(unittest.TestCase):
     def test_validation_and_origin(self):

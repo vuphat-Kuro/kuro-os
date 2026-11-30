@@ -18,6 +18,12 @@
   },
   "mcp_tu_khoa": [
     "librecad",
-    "libre cad"
-  ]
+    "libre cad",
+    ".dxf",
+    ".dwg",
+    "dxf",
+    "dwg",
+    "ban ve cad"
+  ],
+  "mac_dinh": "Xem, mở, đổi bản vẽ CAD 2D (DXF/DWG) sang PDF, PNG, SVG không cần AutoCAD (ưu tiên MCP librecad hoặc librecad_cli.py)."
 }

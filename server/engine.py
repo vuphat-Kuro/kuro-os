@@ -27,6 +27,7 @@ import cli_engines
 import dien_hoa
 import doc_pdf
 import config
+import goi
 import store
 import tiet_kiem
 import token_stats
@@ -58,10 +59,11 @@ def _mcp_phien() -> dict:
         return {}
 
 
-def mcp_cho_luot(prompt: str, resume: str | None) -> tuple[dict, list, list]:
+def mcp_cho_luot(prompt: str, resume: str | None, ws_path: str | None = None) -> tuple[dict, list, list]:
     """MCP ngoài cho lượt này. Mục có `_kuro.khi_can` (khóa riêng của Kuro, bỏ trước khi đưa cho Claude) chỉ được nạp khi
-    câu hỏi nhắc `_kuro.tu_khoa` (mặc định: tên MCP, không phân biệt hoa thường/dấu), hoặc phiên này đã nạp từ lượt trước
-    (giữ nguyên để danh sách tool không đổi giữa chừng, tránh mất prompt cache). Trả về (nạp, chưa nạp, khi_can đã nạp)."""
+    câu hỏi nhắc `_kuro.tu_khoa` (mặc định: tên MCP + từ khóa mới nhất trong manifest plugin, không phân biệt hoa thường/dấu),
+    hoặc phiên này đã nạp từ lượt trước (giữ nguyên để danh sách tool không đổi giữa chừng, tránh mất prompt cache).
+    Trả về (nạp, chưa nạp, khi_can đã nạp)."""
     da = set(_mcp_phien().get(resume or "", []))
     p = _bo_dau(prompt)
     nap, cho, dung = {}, [], []
@@ -69,11 +71,16 @@ def mcp_cho_luot(prompt: str, resume: str | None) -> tuple[dict, list, list]:
         k = cfg.get("_kuro") or {}
         cfg = {a: b for a, b in cfg.items() if a != "_kuro"}
         if k.get("khi_can"):
-            tk = k.get("tu_khoa") or [ten]
+            tk = list(dict.fromkeys([*(k.get("tu_khoa") or [ten]), *goi.tu_khoa_mcp(ten)]))
             if ten not in da and not any(_bo_dau(t) in p for t in tk):
                 cho.append((ten, tk))
                 continue
             dung.append(ten)
+        # PdfCraft MCP: trỏ thư mục làm việc mặc định về Active Workspace của dự án nếu người dùng chưa ghi đè PDFCRAFT_ROOT
+        if ten == "pdfcraft" and ws_path and not os.environ.get("PDFCRAFT_ROOT"):
+            env = dict(cfg.get("env") or {})
+            env.setdefault("PDFCRAFT_ROOT", str(ws_path))
+            cfg = {**cfg, "env": env}
         nap[ten] = cfg
     return nap, cho, dung
 
@@ -349,11 +356,12 @@ DOC_TEP_LON = (
     "- Tệp đính kèm chỉ là đường dẫn. Tự mở bằng Read từ đường dẫn đó, không nhờ người dùng dán nội dung.\n"
     "- Chưa rõ cỡ tệp thì kiểm tra trước (Bash: `python -c \"import os,sys;print(os.path.getsize(sys.argv[1]))\" <tệp>`), "
     "không đọc nguyên một tệp hàng chục MB.\n"
-    "- PDF trên 20 MB hoặc trên 20 trang: Read với `pages` (tối đa 20 trang mỗi lần). Xem trang đầu/mục lục/khung tên "
-    "trước, chọn đúng trang cần, đọc tiếp từng đoạn. Cần text hoặc bảng cả tệp thì viết script `pdfplumber` chạy bằng Bash, "
-    "lưu kết quả vào thư mục dự án rồi đọc kết quả.\n"
-    "- Tệp text/CSV lớn: Read với `offset`/`limit` hoặc Grep. Excel lớn: `openpyxl` (read_only) qua script. DXF: `ezdxf`. "
-    "IFC: `ifcopenshell`. DWG: cần chuyển sang DXF trước, nói rõ cho người dùng nếu máy chưa có bộ chuyển đổi.\n"
+    "- PDF trên 20 MB hoặc trên 20 trang: nếu đã bật phần mềm xử lý PDF mặc định trong Kuro (như PdfCraft qua MCP `pdfcraft` "
+    "hoặc `pdfcraft-cli`) thì ưu tiên dùng phần mềm đó để đọc, trích chữ, tìm chữ, tách/gộp/xoay/xóa trang trước; nếu chưa bật "
+    "thì dùng Read với `pages` (tối đa 20 trang mỗi lần) hoặc viết script `pdfplumber` chạy bằng Bash, lưu kết quả vào thư mục dự án.\n"
+    "- Tệp text/CSV lớn: Read với `offset`/`limit` hoặc Grep. Excel lớn: `openpyxl` (read_only) qua script. "
+    "Bản vẽ DXF/DWG/3D: ưu tiên phần mềm CAD đã bật trong Kuro (LibreCAD, CADCraft, SolidCraft, PKTTC TextHub, AutoCAD PKTTC) "
+    "trước khi dùng `ezdxf`. IFC: `ifcopenshell`. DWG chưa có phần mềm hỗ trợ thì cần chuyển sang DXF trước, nói rõ cho người dùng.\n"
     "- Không đọc được tệp thì nói rõ lý do và hướng xử lý, không trả lời như thể đã đọc."
 )
 
@@ -468,9 +476,10 @@ async def thinking_support(provider: str, model: str | None) -> dict:
 def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = None, model: str | None = None, provider: str | None = None,
             think: dict | None = None, prompt: str = "") -> ClaudeAgentOptions:
     extra = agent_prompt_block(agent)
-    mcp_nap, mcp_cho, _ = mcp_cho_luot(prompt, claude_id)
-    mcp_goi_y = ("\nMCP chưa nạp (nạp khi người dùng nhắc tên): " + "; ".join(f"{t} ({', '.join(k)})" for t, k in mcp_cho) + ".") if mcp_cho else ""
     ws_path = cwd or str(active_workspace_dir())
+    mcp_nap, mcp_cho, _ = mcp_cho_luot(prompt, claude_id, ws_path=ws_path)
+    mcp_goi_y = ("\nMCP chưa nạp (tự nạp khi câu hỏi liên quan): " + "; ".join(f"{t} ({', '.join(k[:5])})" for t, k in mcp_cho) + ".") if mcp_cho else ""
+    pm_mac_dinh = goi.cong_cu_mac_dinh_prompt()
     ws_note = workspace_rules.build_workspace_rules_prompt(Path(ws_path), get_workspaces_config()) + f"\n{KHO_MANG_CAM_XOA}"
     prov = provider or config.PROVIDER or "claude"
     chosen_model = model or config.get_provider_model(prov) or None
@@ -479,8 +488,10 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
     du_an_co_skill = (Path(ws_path) / ".claude" / "skills").is_dir()
     shell = "Bash" in config.ALLOWED_TOOLS
     ctx_mcp, ctx_allowed = tiet_kiem.mcp_claude(shell)
+    plugin_mcp_allowed = goi.mcp_duoc_phep(mcp_nap)
+    allowed = list(dict.fromkeys(config.ALLOWED_TOOLS + ["Agent"] + calc.KHO_TOOLS + ctx_allowed + plugin_mcp_allowed))
     return ClaudeAgentOptions(
-        system_prompt={"type": "preset", "preset": "claude_code", "append": system_append(gio=False) + extra + ws_note + DOC_TEP_LON + SKILL_NGANH.format(skills=skill_index()) + tiet_kiem.huong_dan(shell) + mcp_goi_y},
+        system_prompt={"type": "preset", "preset": "claude_code", "append": system_append(gio=False) + extra + ws_note + DOC_TEP_LON + pm_mac_dinh + SKILL_NGANH.format(skills=skill_index()) + tiet_kiem.huong_dan(shell) + mcp_goi_y},
         cwd=ws_path,
         model=chosen_model,
         env={**config.provider_env(chosen_model, provider=prov), **tiet_kiem.ENV},
@@ -490,7 +501,7 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
         # Hai lớp chặn: `tools` gỡ hẳn tool built-in ngoài danh sách (dontAsk một mình vẫn cho chạy
         # lệnh Bash "chỉ đọc" như echo - đã thử thật); dontAsk từ chối MCP tool chưa được liệt kê.
         tools=[t for t in config.ALLOWED_TOOLS if not t.startswith("mcp__")] + (["Skill"] if du_an_co_skill else []) + ["Agent"],
-        allowed_tools=config.ALLOWED_TOOLS + ["Agent"] + calc.KHO_TOOLS + ctx_allowed,   # kho luôn bật (specs/002); mã vẫn phải duyệt
+        allowed_tools=allowed,   # kho + MCP của plugin đã bật trong Kuro luôn được phép; mã kho vẫn phải duyệt
         agents=load_agents(),
         permission_mode="dontAsk",
         hooks={"PreToolUse": [HookMatcher(hooks=[chan_xoa_kho_mang])]},
@@ -601,7 +612,8 @@ def cli_prompt(text: str, first: bool, agent: str = "kuro-core", ws_dir: str | N
         doc_skill_hd = "Câu hỏi chuyên môn: đọc file SKILL.md phù hợp TRƯỚC khi trả lời rồi làm theo."
         kho_hd = (f"mục lục `{kho.MUC_LUC}` (id, ten, mo_ta tiếng Anh, duong_dan), đọc SKILL.md ở "
                   f"`{config.ROOT}/<duong_dan>`. CHỈ chạy mã của skill có trong `{kho.SO_GOC}`.")
-    return (f"<huong_dan_kuro>\n{system_append()}{agent_info}{ws_note}\n\n## Skill ngành\n{doc_skill_hd}\n{skill_index()}"
+    pm_mac_dinh = goi.cong_cu_mac_dinh_prompt()
+    return (f"<huong_dan_kuro>\n{system_append()}{agent_info}{ws_note}{pm_mac_dinh}\n\n## Skill ngành\n{doc_skill_hd}\n{skill_index()}"
             f"\n\n## Kho skill (specs/002)\nSkill trên không phủ việc thì tra kho 230 skill (DDC xây dựng, archify, "
             f"anatomy...): {kho_hd} Ghi tên skill và repo đã dùng. Dữ liệu giá CWICR cấm dùng thương mại: báo trước khi dùng.\n\n"
             f"## Tính toán\n{calc_rule}{tiet_kiem.huong_dan(can_shell)}\n</huong_dan_kuro>\n\n"
@@ -798,11 +810,18 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
         eff_model = model
         if kind == "agy" and thinking in THINK_LEVELS:
             eff_model = await cli_engines.agy_model_for_thinking(model or config.get_provider_model(cur), thinking)
+        codex_mcp, codex_dung = ({}, [])
+        if kind == "codex":
+            codex_mcp, _, codex_dung = mcp_cho_luot(prompt, resume, ws_path=ws_path)
         async for ev in cli_engines.run(kind, cli_prompt(prompt, resume is None, agent=agent, ws_dir=ws_path, key=resume,
                                                          kuro_mcp=(kind == "codex")),
-                                        resume, cwd=ws_path, model=eff_model, provider=cur, thinking=thinking):
-            if ev["type"] == "final" and ev.get("claude_id") and resume is None:
-                _QUY_TAC_DA_GUI[ev["claude_id"]] = _quy_tac(ws_path)   # lượt đầu đã gửi quy tắc trong khối hướng dẫn
+                                        resume, cwd=ws_path, model=eff_model, provider=cur, thinking=thinking,
+                                        mcp_servers=codex_mcp or None):
+            if ev["type"] == "final" and ev.get("claude_id"):
+                if resume is None:
+                    _QUY_TAC_DA_GUI[ev["claude_id"]] = _quy_tac(ws_path)   # lượt đầu đã gửi quy tắc trong khối hướng dẫn
+                if kind == "codex" and codex_dung:
+                    ghi_mcp_phien(ev["claude_id"], codex_dung)
             yield ev
         return
     try:
@@ -958,9 +977,10 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
         return answer
 
     prompt = text
-    if doc_pdf.tim_pdf(text):   # PDF thả vào chat hoặc dán đường dẫn: Kuro mở sẵn, AI nào cũng đọc được (doc_pdf.py)
+    if doc_pdf.tim_pdf(text):   # PDF thả vào chat hoặc dán đường dẫn: Kuro mở sẵn (ưu tiên PdfCraft nếu đã bật)
         if emit:
-            await emit({"type": "tool", "name": "Kuro mở PDF", "input": {"pdf": [str(p) for p in doc_pdf.tim_pdf(text)]}})
+            ten_mo = "Kuro mở PDF (PdfCraft)" if doc_pdf.pdfcraft_cli() else "Kuro mở PDF"
+            await emit({"type": "tool", "name": ten_mo, "input": {"pdf": [str(p) for p in doc_pdf.tim_pdf(text)]}})
         prompt += await asyncio.to_thread(doc_pdf.khoi, text, ws_path)
 
     # Kuro phải rẻ hơn dùng AI trực tiếp: hội thoại cũ đã quá ngưỡng thì mở mới thay vì đọc lại cả khối mỗi câu

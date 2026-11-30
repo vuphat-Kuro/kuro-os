@@ -187,6 +187,64 @@ class CaiGoi(unittest.TestCase):
         with self.assertRaises(ValueError):
             goi.cai_tu_zip(dup_core, "dup-core.zip")
 
+    def test_solidcraft_bat_duoc_khi_mcp_cu_da_ton_tai(self):
+        """Lỗi thực tế: state/mcp.json đã có mục solidcraft bản cũ (solidcraft-cli.exe) -> bật SolidCraft vẫn phải thành công."""
+        goi.go("solidcraft")
+        config.MCP_FILE.write_text(json.dumps({
+            "mcpServers": {
+                "solidcraft": {
+                    "command": r"C:\Program Files\SolidCraft\solidcraft-cli.exe",
+                    "args": ["mcp"],
+                    "_kuro": {"khi_can": True, "tu_khoa": ["solidcraft"]},
+                }
+            }
+        }, ensure_ascii=False), encoding="utf-8")
+        msg = goi.cai("solidcraft")
+        self.assertIn("solidcraft", msg)
+        self.assertTrue(goi.da_bat("solidcraft"))
+        self.assertTrue((config.BRAIN / ".claude" / "skills" / "solidcraft-3d" / "SKILL.md").is_file())
+        mcp_now = json.loads(config.MCP_FILE.read_text(encoding="utf-8"))["mcpServers"]["solidcraft"]
+        self.assertIn("mcp_chay.py", " ".join(mcp_now["args"]))
+        self.assertIn(".step", mcp_now["_kuro"]["tu_khoa"])
+        # Không lặp từ khóa trùng nhau
+        self.assertEqual(len(mcp_now["_kuro"]["tu_khoa"]), len(set(mcp_now["_kuro"]["tu_khoa"])))
+        goi.go("solidcraft")
+
+    def test_phan_mem_mac_dinh_va_mcp_tu_nap(self):
+        """Phần mềm đã bật trong Kuro được đưa vào prompt công cụ mặc định, tự nạp MCP và tự cấp quyền tool."""
+        import cli_engines
+        import engine
+        goi.go("pdfcraft")
+        self.assertNotIn("PdfCraft", goi.cong_cu_mac_dinh_prompt())
+        goi.cai("pdfcraft")
+        try:
+            prompt_pm = goi.cong_cu_mac_dinh_prompt()
+            self.assertIn("PdfCraft", prompt_pm)
+            self.assertIn("MCP `pdfcraft`", prompt_pm)
+            with tempfile.TemporaryDirectory() as ws:
+                # Câu hỏi chỉ nhắc tệp .pdf (không nhắc chữ "pdfcraft") -> vẫn tự nạp MCP pdfcraft + trỏ PDFCRAFT_ROOT
+                nap, cho, dung = engine.mcp_cho_luot("Tách trang 1-3 file bao-cao.pdf giúp mình", None, ws_path=ws)
+                self.assertIn("pdfcraft", nap)
+                self.assertEqual(nap["pdfcraft"]["env"]["PDFCRAFT_ROOT"], ws)
+                self.assertIn("pdfcraft", dung)
+                self.assertFalse(any(t == "pdfcraft" for t, _ in cho))
+                # Câu hỏi không liên quan PDF -> chưa nạp MCP pdfcraft (tiết kiệm token)
+                nap2, cho2, _ = engine.mcp_cho_luot("Tính diện tích hình chữ nhật 3x4", None, ws_path=ws)
+                self.assertNotIn("pdfcraft", nap2)
+                self.assertTrue(any(t == "pdfcraft" for t, _ in cho2))
+                # Claude options tự cho phép mcp__pdfcraft và mang khối phần mềm mặc định
+                opts = engine.options(None, cwd=ws, provider="claude", prompt="Đọc file ho-so.pdf")
+                self.assertIn("mcp__pdfcraft", opts.allowed_tools)
+                self.assertIn("Phần mềm mặc định đã bật trong Kuro", opts.system_prompt["append"])
+                # CLI prompt (Codex / Agy) cũng nhận khối phần mềm mặc định + Codex nhận cờ MCP pdfcraft
+                cp = engine.cli_prompt("Đọc file ho-so.pdf", True, ws_dir=ws, kuro_mcp=True)
+                self.assertIn("PdfCraft", cp)
+                cargs = " ".join(cli_engines._codex_mcp_args(nap))
+                self.assertIn("mcp_servers.pdfcraft.command=", cargs)
+                self.assertIn("mcp_servers.pdfcraft.env.PDFCRAFT_ROOT=", cargs)
+        finally:
+            goi.go("pdfcraft")
+
 
 class PluginsApi(unittest.TestCase):
     def setUp(self):

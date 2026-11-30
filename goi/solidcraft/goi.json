@@ -17,10 +17,18 @@
     }
   },
   "mcp_tu_khoa": [
+    "solidcraft",
     "cad 3d",
     "mô hình 3d",
     "dựng 3d",
+    "vẽ 3d",
+    "khối 3d",
     "file step",
-    "parametric"
-  ]
+    ".step",
+    ".stp",
+    ".stl",
+    "parametric",
+    "3d"
+  ],
+  "mac_dinh": "Dựng, sửa, đo, xuất mô hình CAD 3D tham số và tệp STEP/STL (ưu tiên MCP solidcraft hoặc solidcraft-cli.exe)."
 }

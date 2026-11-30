@@ -19,6 +19,10 @@
   "mcp_cai": true,
   "mcp_tu_khoa": [
     "chili3d",
-    "chili 3d"
-  ]
+    "chili 3d",
+    "cad 3d",
+    "mô hình 3d",
+    "dựng 3d"
+  ],
+  "mac_dinh": "Dựng, sửa, đo, chụp mô hình 3D trên trình duyệt qua cầu nối Chili3D (ưu tiên MCP chili3d)."
 }

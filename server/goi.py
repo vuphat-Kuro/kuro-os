@@ -170,6 +170,7 @@ def _normalize_manifest(raw: dict, gid: str, base_dir: Path, nguon: str) -> dict
         "kiem_tra": str(raw.get("kiem_tra") or "").strip(),
         "mcp_tu_khoa": [str(x) for x in raw.get("mcp_tu_khoa") or [] if str(x).strip()],   # có khóa này: MCP chỉ nạp khi câu hỏi nhắc từ khóa
         "mcp_cai": bool(raw.get("mcp_cai")),   # script kiem_tra có hành động mcp-install / mcp-uninstall (cài thành phần MCP riêng)
+        "mac_dinh": str(raw.get("mac_dinh") or "").strip(),   # mô tả ngắn nhóm việc phần mềm làm công cụ xử lý chính khi bật
     }
 
 
@@ -461,8 +462,86 @@ def _cfg_ghi(m: dict, srv: str, cfg: dict) -> dict:
     """Cấu hình MCP ghi vào state/mcp.json; thêm khóa `_kuro` (engine.mcp_cho_luot) khi gói khai `mcp_tu_khoa`."""
     out = _thay_giu_cho(cfg)
     if m.get("mcp_tu_khoa"):
-        out["_kuro"] = {"khi_can": True, "tu_khoa": [srv, *m["mcp_tu_khoa"]]}
+        out["_kuro"] = {"khi_can": True, "tu_khoa": list(dict.fromkeys([srv, *m["mcp_tu_khoa"]]))}
     return out
+
+
+def _mcp_cua_goi_khac(gid: str, st: dict | None = None) -> set[str]:
+    """Tập tên MCP thuộc về các plugin khác đang bật trong state/goi-cai.json."""
+    out: set[str] = set()
+    for ogid, entry in (st if st is not None else da_cai()).items():
+        if ogid != gid and isinstance(entry, dict):
+            out.update(entry.get("mcp") or [])
+    return out
+
+
+def da_bat(gid: str) -> bool:
+    """Kiểm tra một plugin đang được bật trong Kuro hay không."""
+    return gid in da_cai()
+
+
+def tu_khoa_mcp(srv: str) -> list[str]:
+    """Từ khóa mới nhất từ manifest của plugin sở hữu MCP `srv` (giúp máy bật từ bản cũ vẫn nhận bộ từ khóa mới)."""
+    for root, nguon in ((GOI, "builtin"), (ngoai_dir(), "external")):
+        if not root.is_dir():
+            continue
+        for p in sorted(root.glob("*/goi.json")):
+            try:
+                m = _normalize_manifest(_read_manifest_file(p), p.parent.name, p.parent, nguon)
+            except ValueError:
+                continue
+            if srv in m["mcp"] and m["mcp_tu_khoa"]:
+                return list(dict.fromkeys([srv, *m["mcp_tu_khoa"]]))
+    return []
+
+
+def mcp_duoc_phep(mcp_nap: dict | None = None) -> list[str]:
+    """Danh sách tên công cụ MCP (`mcp__<ten>`) tự động cho phép cho các plugin đang bật trong Kuro."""
+    owned: set[str] = set()
+    for gid, entry in da_cai().items():
+        if isinstance(entry, dict):
+            owned.update(entry.get("mcp") or [])
+        try:
+            _, m, _ = _find_plugin(gid)
+            owned.update((m.get("mcp") or {}).keys())
+        except ValueError:
+            pass
+    if mcp_nap is not None:
+        owned &= set(mcp_nap.keys())
+    return [f"mcp__{srv}" for srv in sorted(owned)]
+
+
+def cong_cu_mac_dinh_prompt() -> str:
+    """Khối hướng dẫn ngắn cho AI: các phần mềm đã bật trong Kuro là công cụ xử lý chính cho việc liên quan."""
+    st = da_cai()
+    if not st:
+        return ""
+    mcp_now = _doc_mcp().get("mcpServers") or {}
+    lines: list[str] = []
+    for gid in sorted(st):
+        try:
+            _, m, _ = _find_plugin(gid)
+        except ValueError:
+            continue
+        vai_tro = m.get("mac_dinh") or (m.get("mo_ta") or "").split(". ")[0].strip()
+        if not vai_tro:
+            continue
+        kenh = []
+        mcps = [s for s in sorted(m.get("mcp") or {}) if s in mcp_now]
+        if mcps:
+            kenh.append("MCP " + ", ".join(f"`{s}`" for s in mcps))
+        if m.get("skills"):
+            kenh.append("skill " + ", ".join(f"`{s}`" for s in m["skills"]))
+        meta = f" ({'; '.join(kenh)})" if kenh else ""
+        lines.append(f"- **{m['ten']}**{meta}: {vai_tro}")
+    if not lines:
+        return ""
+    return (
+        "\n\n## Phần mềm mặc định đã bật trong Kuro\n"
+        "Khi công việc liên quan đến các phần mềm đã bật dưới đây, MẶC ĐỊNH dùng chính phần mềm đó "
+        "(qua MCP, CLI hoặc skill tương ứng) làm công cụ xử lý chính trước khi dùng thư viện Python thay thế hay cách thủ công:\n"
+        + "\n".join(lines)
+    )
 
 
 def _thay_giu_cho(v):
@@ -496,11 +575,15 @@ def mcp_bat(gid: str, bat: bool) -> str:
         if rc != 0 or not res.get("ok", True):
             raise ValueError(str(res.get("thong_bao") or "Cài thành phần MCP không thành công."))
     data = _doc_mcp()
-    owned = set((da_cai().get(gid) or {}).get("mcp") or [])
+    st = da_cai()
+    owned = set((st.get(gid) or {}).get("mcp") or [])
+    other_mcp = _mcp_cua_goi_khac(gid, st)
     for srv, c in cfg.items():
         want = _cfg_ghi(m, srv, c)
         if bat:
-            if srv in data["mcpServers"] and data["mcpServers"][srv] != want and srv not in owned:
+            if srv in other_mcp:
+                raise ValueError(f"MCP '{srv}' đang thuộc về một plugin khác đã cài (không ghi đè).")
+            if nguon != "builtin" and srv in data["mcpServers"] and data["mcpServers"][srv] != want and srv not in owned:
                 raise ValueError(f"MCP '{srv}' đã có trong state/mcp.json với cấu hình khác (không ghi đè).")
             data["mcpServers"][srv] = want
         else:
@@ -514,13 +597,16 @@ def cai(gid: str) -> str:
     pip_specs = _validate_pip_specs(m["pip"])
     mcp_cfg = _validate_mcp(m["mcp"])
 
-    # Kiểm tra trùng MCP server với cấu hình có sẵn của người dùng / plugin khác
+    # Kiểm tra trùng MCP server với plugin khác; plugin tích hợp sẵn được phép cập nhật cấu hình MCP cũ của chính nó
     st = da_cai()
     owned_mcp = set((st.get(gid) or {}).get("mcp") or [])
+    other_mcp = _mcp_cua_goi_khac(gid, st)
     if mcp_cfg:
         mcp_data = _doc_mcp()
         for srv in mcp_cfg:
-            if srv in mcp_data["mcpServers"] and srv not in owned_mcp and mcp_data["mcpServers"][srv] != _cfg_ghi(m, srv, mcp_cfg[srv]):
+            if srv in other_mcp:
+                raise ValueError(f"MCP server '{srv}' đang thuộc về một plugin khác đã cài.")
+            if nguon != "builtin" and srv in mcp_data["mcpServers"] and srv not in owned_mcp and mcp_data["mcpServers"][srv] != _cfg_ghi(m, srv, mcp_cfg[srv]):
                 raise ValueError(f"MCP server '{srv}' đã tồn tại trong state/mcp.json (thuộc cấu hình khác).")
 
     _cai_pip(pip_specs, m["import"])

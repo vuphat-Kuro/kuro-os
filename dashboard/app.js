@@ -3741,6 +3741,9 @@ function setPluginStatus(text, type = "") {
   bar.hidden = false;
   bar.textContent = text;
   bar.className = "plugin-status-bar" + (type ? " " + type : "");
+  if (type === "err") {
+    bar.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
 }
 
 function _formatBytesShort(bytes) {

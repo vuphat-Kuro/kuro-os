@@ -17,6 +17,12 @@
     }
   },
   "mcp_tu_khoa": [
-    "cadcraft"
-  ]
+    "cadcraft",
+    ".dxf",
+    ".dwg",
+    "dxf",
+    "dwg",
+    "ban ve cad"
+  ],
+  "mac_dinh": "Xem thông tin, chạy lệnh CAD, đổi bản vẽ DXF/DWG sang SVG/PNG (ưu tiên MCP cadcraft hoặc cadcraft-cli.exe)."
 }

@@ -122,8 +122,31 @@ def kuro_mcp_args() -> list[str]:
             "-c", 'mcp_servers.kuro.default_tools_approval_mode="approve"']
 
 
+def _codex_mcp_args(mcp_servers: dict | None) -> list[str]:
+    """Chuyển các MCP server của plugin đã bật (state/mcp.json) thành cờ `-c mcp_servers.<ten>.*` cho Codex."""
+    if not mcp_servers:
+        return []
+    out: list[str] = []
+    for name, cfg in mcp_servers.items():
+        if name in ("kuro", "context-mode") or not re.fullmatch(r"[A-Za-z0-9_-]+", str(name)):
+            continue
+        if not isinstance(cfg, dict) or not cfg.get("command"):
+            continue
+        cmd_val = str(cfg["command"]).replace("\\", "/")
+        args_val = [str(a).replace("\\", "/") for a in (cfg.get("args") or [])]
+        out += [
+            "-c", f"mcp_servers.{name}.command={json.dumps(cmd_val)}",
+            "-c", f"mcp_servers.{name}.args={json.dumps(args_val)}",
+            "-c", f'mcp_servers.{name}.default_tools_approval_mode="approve"',
+        ]
+        for ek, ev in (cfg.get("env") or {}).items():
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", str(ek)):
+                out += ["-c", f"mcp_servers.{name}.env.{ek}={json.dumps(str(ev))}"]
+    return out
+
+
 def _cmd(kind: str, prompt: str, resume: str | None, shell: bool, model: str | None = None, write: bool = True, provider: str | None = None,
-         thinking: str | None = None) -> tuple[list[str], bytes | None]:
+         thinking: str | None = None, mcp_servers: dict | None = None) -> tuple[list[str], bytes | None]:
     """Trả (lệnh, dữ liệu stdin). codex nhận prompt qua stdin nên không vướng giới hạn dòng lệnh Windows."""
     prov = provider or ("antigravity" if kind == "agy" else "chatgpt" if kind == "codex" else None)
     chosen_model = model or config.get_provider_model(prov)
@@ -137,6 +160,7 @@ def _cmd(kind: str, prompt: str, resume: str | None, shell: bool, model: str | N
             cmd += ["-c", "windows.sandbox=\"unelevated\""]
         cmd += tiet_kiem.codex_args(shell)   # context-mode: cất kết quả dài vào kho tìm kiếm, bớt token
         cmd += kuro_mcp_args()               # skill ngành + tinh_python của Kuro: AI nào cũng dùng được như Claude
+        cmd += _codex_mcp_args(mcp_servers)  # MCP của các phần mềm đã bật trong Kuro (PdfCraft, SolidCraft, LibreCAD...)
         if thinking in _CODEX_EFFORT:
             cmd += ["-c", f'model_reasoning_effort="{_CODEX_EFFORT[thinking]}"']
         if chosen_model:
@@ -242,7 +266,7 @@ def _agy_event(e: dict, st: dict):
 
 
 async def run(kind: str, prompt: str, resume: str | None, cwd: str | None = None, model: str | None = None, provider: str | None = None,
-              thinking: str | None = None):
+              thinking: str | None = None, mcp_servers: dict | None = None):
     """Sinh sự kiện cùng khuôn với engine.run_turn; final mang mã hội thoại trần, engine gắn tiền tố id AI."""
     if not find(kind):
         yield {"type": "error", "text": f"Chưa cài `{kind}` trên máy này. Xem hướng dẫn ở ⚙ Cài đặt."}
@@ -250,7 +274,8 @@ async def run(kind: str, prompt: str, resume: str | None, cwd: str | None = None
         return
     can_shell = "Bash" in config.ALLOWED_TOOLS
     can_write = "Write" in config.ALLOWED_TOOLS or "Edit" in config.ALLOWED_TOOLS
-    cmd, stdin = _cmd(kind, prompt, resume, shell=can_shell, model=model, write=can_write, provider=provider, thinking=thinking)
+    cmd, stdin = _cmd(kind, prompt, resume, shell=can_shell, model=model, write=can_write, provider=provider, thinking=thinking,
+                      mcp_servers=mcp_servers)
     if kind == "agy":
         go_hook_agy()
     st = {"id": None, "text": False, "error": "", "tools": set(), "notes": [], "usage": None, "init_tools": []}
