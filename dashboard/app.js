@@ -2469,6 +2469,7 @@ function connect() {
       } else if (m.type === "turn_error") {
         renderPending = false;
         const errMsg = m.error || m.text || "Lỗi không xác định khi xử lý phản hồi.";
+        if (typeof window.__petCanhBao === "function") window.__petCanhBao("❌ Lỗi: " + _petGon(errMsg, 120), "loi");
         if (targetSid === session) {
           const targetEl = findPendingBotEl(sessData) || addMessage("bot", "", (m.agent || currentAgent().name).toUpperCase());
           targetEl.classList.remove("is-processing");
@@ -2530,7 +2531,7 @@ function connect() {
         if (targetSid) runningSessions.delete(targetSid);
         busy = runningSessions.size > 0;
         updateSendButtonState();
-        if (typeof window.__petBaoTinMoi === "function") window.__petBaoTinMoi();
+        if (typeof window.__petBaoTinMoi === "function") window.__petBaoTinMoi(ans);
         if (autoSyncTimer && runningSessions.size === 0) {
           clearInterval(autoSyncTimer);
           autoSyncTimer = null;
@@ -7690,29 +7691,63 @@ window.__applyKuroFloatingMode = function(mode, focusInput) {
   }
 };
 
-// Kuro pet (cửa sổ riêng của app desktop, specs/004): báo Kuro đang làm gì -> app_desktop.py -> pet.html
-var _petTinMoi = false;   // var: updateSendButtonState có thể chạy trước dòng này
+// Kuro pet (cửa sổ riêng của app desktop, specs/004, 005): báo Kuro đang làm gì -> app_desktop.py -> pet
+var _petTinMoi = false, _petLo = false;   // var: updateSendButtonState có thể chạy trước dòng này
+const _petDangXem = () => document.hasFocus() && !document.hidden;
 function capNhatPet() {
   const a = _floatingDesktopApi();
   if (!a || typeof a.pet_trang_thai !== "function") return;
-  const t = document.body.classList.contains("busy") ? (document.body.dataset.pet || "nghi") : (_petTinMoi ? "tin_moi" : "ranh");
+  const t = document.body.classList.contains("busy") ? (document.body.dataset.pet || "nghi")
+    : (_petTinMoi ? "tin_moi" : (_petLo ? "lo" : "ranh"));
   if (t === capNhatPet.cu) return;
   capNhatPet.cu = t;
   a.pet_trang_thai(t).catch(() => {});
 }
-// Trả lời xong mà cửa sổ Kuro không được mở trước mặt: pet nháy mắt báo có tin mới tới khi bấm vào Kuro
-window.__petBaoTinMoi = function() {
-  if (document.hasFocus() && !document.hidden) return;
+function _petGon(chu, n) {   // bỏ ký hiệu markdown, lấy n ký tự đầu cho bong bóng
+  const s = String(chu || "").replace(/```[\s\S]*?```/g, " ").replace(/[#*_>`|]/g, "").replace(/\s+/g, " ").trim();
+  return s.length > n ? s.slice(0, n - 1) + "…" : s;
+}
+// Trả lời xong mà cửa sổ Kuro không được mở trước mặt: pet vui + tích xanh, bong bóng tóm tắt tới khi bấm vào Kuro
+window.__petBaoTinMoi = function(ans) {
+  if (_petDangXem()) return;
   _petTinMoi = true;
   capNhatPet();
+  if (window.__petBongBong) window.__petBongBong("✅ Xong: " + (_petGon(ans, 110) || "Kuro đã trả lời"), "xong");
 };
-window.__petMoKuro = function() {   // bấm "Mở Kuro"/"Mở chat nhỏ" trên menu của pet
-  _petTinMoi = false;
+// Lỗi lượt chat, ngữ cảnh gần đầy: pet lo lắng + tam giác đỏ, bong bóng nói rõ
+window.__petCanhBao = function(chu, loai = "canh") {
+  if (_petDangXem()) return;
+  _petLo = true;
+  capNhatPet();
+  if (window.__petBongBong) window.__petBongBong(chu, loai, 10000);
+};
+window.__petMoKuro = function() {   // bấm "Mở Kuro"/"Mở chat nhỏ" trên menu hoặc bong bóng của pet
+  _petTinMoi = _petLo = false;
   capNhatPet();
   const q = $("q");
   if (q) q.focus();
 };
-window.addEventListener("focus", () => { if (_petTinMoi) { _petTinMoi = false; capNhatPet(); } });
+// Thả tệp lên pet / tệp copy trong Explorer: đường dẫn vào ô chat như khi dán (PDF Kuro tự mở, server/doc_pdf.py)
+window.__petGanTep = function(tep) {
+  if (!chatInput || !tep || !tep.length) return;
+  insertTextAtCursor(chatInput, formatFilePaths(tep) + " ");
+  chatInput.focus();
+};
+// Ảnh chụp vùng màn hình / ảnh trong clipboard: gắn như khi dán ảnh
+window.__petGanAnh = function(b64) {
+  const bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const ten = `chup-man-hinh-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.png`;
+  uploadImageFile(new File([u8], ten, { type: "image/png" }));
+  if (chatInput) chatInput.focus();
+};
+// Chữ vừa copy: trích dẫn vào ô chat, người dùng tự gõ câu hỏi và tự gửi
+window.__petHoiDoan = function(chu) {
+  if (!chatInput) return;
+  insertTextAtCursor(chatInput, `Về đoạn sau:\n"""\n${chu}\n"""\n`);
+  chatInput.focus();
+};
+window.addEventListener("focus", () => { if (_petTinMoi || _petLo) { _petTinMoi = _petLo = false; capNhatPet(); } });
 
 function initKuroFloatingMode() {
   const api = _floatingDesktopApi();
@@ -7963,6 +7998,8 @@ async function kiemTraTokenLuot(sid, el) {
         `Câu hỏi tiếp theo Kuro sẽ tự nén ngữ cảnh (AI tóm tắt, mở hội thoại mới). Muốn nén ngay: bấm ` +
         `<b>🗜 Nén ngữ cảnh</b> ở bảng Ngữ cảnh. Việc mới hẳn thì bấm <b>+</b>.`;
       el.insertAdjacentElement("afterend", div);
+      if (typeof window.__petCanhBao === "function")
+        window.__petCanhBao(`⚠️ Ngữ cảnh đã ${tkSo(t.ctx_cuoi)} / ${tkSo(t.cua_so)} token. Bấm để mở Kuro rồi bấm Nén ngữ cảnh.`, "canh");
     }
   } catch (_) {}
   capNhatNutToken();
