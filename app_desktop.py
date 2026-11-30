@@ -23,35 +23,24 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
-def _doc_pet() -> list[str]:
-    """Hình Kuro pixel của chế độ bong bóng (dashboard vẽ cùng tệp này); lỗi thì quay về bong bóng tròn."""
-    try:
-        import json as _json
-        rows = _json.loads((ROOT / "dashboard" / "kuro_pet.json").read_text(encoding="utf-8"))["rows"]
-        return rows if rows and len({len(r) for r in rows}) == 1 else []
-    except Exception:
-        return []
+PET_W, PET_H = 120, 140                    # cỡ gốc hình Kuro trong dashboard/pet.html (px CSS, viewBox)
+PET_CO = (0.6, 0.8, 1.0, 1.25, 1.5)       # 5 cỡ pet trong menu, mặc định mức 3
 
 
-_PET_ROWS = _doc_pet()
-PET_SCALE = 3   # mặc định 1 ô = 3 px: Kuro 32x36 ô = 96x108 px
-PET_MIN, PET_MAX = 2, 6
+def _cai_dat_pet(saved) -> dict:
+    """Cài đặt pet đọc từ state/floating_window.json, giá trị lạ thì về mặc định."""
+    s = saved if isinstance(saved, dict) else {}
+    co = s.get("co")
+    toa_do = lambda v: v if isinstance(v, int) and not isinstance(v, bool) else None
+    return {"x": toa_do(s.get("x")), "y": toa_do(s.get("y")),
+            "co": co if isinstance(co, int) and not isinstance(co, bool) and 1 <= co <= len(PET_CO) else 3,
+            "hien": s.get("hien") if isinstance(s.get("hien"), bool) else True}
 
 
-def _pet_runs() -> list[tuple[int, int, int]]:
-    """(hàng, cột đầu, cột cuối+1) của các đoạn ô có màu liền nhau."""
-    out = []
-    for y, r in enumerate(_PET_ROWS):
-        x = 0
-        while x < len(r):
-            if r[x] == ".":
-                x += 1
-                continue
-            x0 = x
-            while x < len(r) and r[x] != ".":
-                x += 1
-            out.append((y, x0, x))
-    return out
+def _kep_vao_man_hinh(x, y, w, h, vx, vy, vw, vh) -> tuple[int, int]:
+    """Kéo cửa sổ w x h vào trong màn hình ảo (vx, vy, vw, vh), chừa ít nhất toàn bộ thân pet."""
+    return max(vx, min(x, vx + vw - w)), max(vy, min(y, vy + vh - h))
+
 
 # Đảm bảo stdout và stderr luôn tồn tại và dùng UTF-8 (tránh crash UnicodeEncodeError cp1252 trên Windows)
 if sys.stdout is None or sys.stderr is None:
@@ -285,7 +274,7 @@ def _apply_windows_titlebar_theme(window, theme: str = "light") -> bool:
 class FloatingWindowController:
     """
     Điều khiển chế độ Bóng chat nổi trên cùng 1 cửa sổ Kuro Desktop (Single Window Morph):
-    - 3 trạng thái: full <-> mini (370x510 nổi trên CAD) <-> bubble (bong bóng tròn 64x64)
+    - 2 trạng thái: full <-> mini (370x510 nổi trên CAD); Kuro pet là cửa sổ riêng (PetController)
     - Phím tắt toàn cục Windows: Alt + K (hoạt động ngay cả khi đang vẽ trong AutoCAD/Revit)
     - Tự làm mờ mượt khi rời chuột (Auto-Dim bằng Win32 WS_EX_LAYERED), rê chuột vào tự rõ 100%
     """
@@ -328,11 +317,11 @@ class FloatingWindowController:
 
     def __init__(self, initial_theme: str = "light"):
         self.window = None
-        self.mode = "full"  # full | mini | bubble
+        self.mode = "full"  # full | mini
         self.theme = _normalize_ui_theme(initial_theme)
         self.auto_dim = True
         self.dim_opacity = 0.72
-        self.pet_scale = PET_SCALE   # cỡ Kuro pixel (px mỗi ô), đổi bằng menu khi bấm vào Kuro
+        self.pet = _cai_dat_pet(None)   # vị trí, cỡ, ẩn/hiện của Kuro pet (PetController đọc/ghi)
         self._current_alpha = 255
         self._hwnd = 0
         self._stop_event = threading.Event()
@@ -420,6 +409,8 @@ class FloatingWindowController:
             g32.DeleteObject.restype = wintypes.BOOL
             u32.GetDpiForWindow.argtypes = [wintypes.HWND]
             u32.GetDpiForWindow.restype = wintypes.UINT
+            u32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+            u32.IsWindowVisible.argtypes = [wintypes.HWND]
 
             dwm.DwmSetWindowAttribute.argtypes = [
                 wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD
@@ -473,7 +464,6 @@ class FloatingWindowController:
     def _default_layout(self) -> dict:
         sw, sh = self._get_work_area()
         mini_w, mini_h = 370, 510
-        bubble_sz = len(_PET_ROWS) * PET_SCALE if _PET_ROWS else 64
         full_w = min(1340, max(960, sw - 80))
         full_h = min(880, max(620, sh - 60))
         return {
@@ -489,12 +479,6 @@ class FloatingWindowController:
                 "w": mini_w,
                 "h": mini_h,
             },
-            "bubble": {
-                "x": max(20, sw - bubble_sz - 28),
-                "y": max(20, sh - bubble_sz - 36),
-                "w": bubble_sz,
-                "h": bubble_sz,
-            },
         }
 
     def _load_state(self) -> dict:
@@ -502,15 +486,14 @@ class FloatingWindowController:
         try:
             if _FLOATING_LAYOUT_FILE.is_file():
                 saved = json.loads(_FLOATING_LAYOUT_FILE.read_text(encoding="utf-8"))
-                for k in ("full", "mini", "bubble"):
+                for k in ("full", "mini"):
                     if isinstance(saved.get(k), dict):
                         base[k].update(saved[k])
                 if isinstance(saved.get("auto_dim"), bool):
                     self.auto_dim = saved["auto_dim"]
                 if isinstance(saved.get("dim_opacity"), (int, float)):
                     self.dim_opacity = max(0.45, min(1.0, float(saved["dim_opacity"])))
-                if isinstance(saved.get("pet_scale"), int):
-                    self.pet_scale = max(PET_MIN, min(PET_MAX, saved["pet_scale"]))
+                self.pet = _cai_dat_pet(saved.get("pet"))
         except Exception:
             pass
         return base
@@ -521,10 +504,9 @@ class FloatingWindowController:
             payload = {
                 "full": self._layout["full"],
                 "mini": self._layout["mini"],
-                "bubble": self._layout["bubble"],
                 "auto_dim": self.auto_dim,
                 "dim_opacity": self.dim_opacity,
-                "pet_scale": self.pet_scale,
+                "pet": self.pet,
             }
             _FLOATING_LAYOUT_FILE.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         except Exception:
@@ -602,80 +584,12 @@ class FloatingWindowController:
         except Exception:
             pass
 
-    def _bubble_size(self, hwnd) -> tuple[int, int]:
-        """Kuro pixel phóng PET_SCALE lần, nhân tỉ lệ màn hình (125%, 150%...); không có kuro_pet.json thì tròn 64."""
-        if not _PET_ROWS:
-            return 64, 64
-        try:
-            k = (self._user32.GetDpiForWindow(hwnd) or 96) / 96 if hwnd else 1.0
-        except Exception:
-            k = 1.0
-        o = max(1, round(self.pet_scale * k))   # mỗi ô số px nguyên: pixel nét, vùng cắt khớp từng điểm ảnh
-        return len(_PET_ROWS[0]) * o, len(_PET_ROWS) * o
-
-    def pet_menu(self) -> bool:
-        """Bấm vào Kuro pixel: menu Windows (hiện được ra ngoài cửa sổ đã cắt theo hình nhân vật)."""
-        if self.mode != "bubble" or self.window is None:
-            return False
-
-        def _show():
-            try:
-                from System.Windows.Forms import ContextMenuStrip, Cursor, ToolStripSeparator
-                from System.Drawing import Font, FontStyle
-                m = ContextMenuStrip()
-                m.ShowImageMargin = False
-
-                def them(chu, fn, bat=True, dam=False):
-                    it = m.Items.Add(chu)
-                    it.Enabled = bat
-                    if dam:
-                        it.Font = Font(it.Font, FontStyle.Bold)
-                    it.Click += lambda s, e: threading.Thread(target=fn, daemon=True).start()
-
-                them("💬  Mở chat nhỏ", lambda: self.set_mode("mini", focus_input=True), dam=True)
-                them("🖥  Mở Kuro đầy đủ", lambda: self.set_mode("full"))
-                m.Items.Add(ToolStripSeparator())
-                them("➕  Phóng to Kuro", lambda: self.set_pet_scale(self.pet_scale + 1), self.pet_scale < PET_MAX)
-                them("➖  Thu nhỏ Kuro", lambda: self.set_pet_scale(self.pet_scale - 1), self.pet_scale > PET_MIN)
-                m.Show(Cursor.Position)
-            except Exception as e:
-                print(f"[Floating] Lỗi menu Kuro: {e}")
-
-        self._invoke_ui(_show)
-        return True
-
-    def set_pet_scale(self, scale: int) -> dict:
-        self.pet_scale = max(PET_MIN, min(PET_MAX, int(scale)))
-        self._save_state()
-        return self.set_mode("bubble", notify_js=False) if self.mode == "bubble" else {"ok": True}
-
-    def _apply_region(self, hwnd: int, circular: bool):
+    def _apply_region(self, hwnd: int, circular: bool = False):
+        """Bỏ vùng cắt của cửa sổ chính (bản cũ có chế độ bong bóng cắt tròn)."""
         if not self._win32_ready or not hwnd:
             return
         try:
-            import ctypes
-            if circular and _PET_ROWS:
-                # Cắt cửa sổ theo đúng hình Kuro pixel: mỗi đoạn ô liền nhau trên một hàng là một hình chữ nhật
-                rc = self._RECT()
-                if self._user32.GetWindowRect(hwnd, ctypes.byref(rc)):
-                    w, h = max(1, rc.right - rc.left), max(1, rc.bottom - rc.top)
-                    cols, nrow = len(_PET_ROWS[0]), len(_PET_ROWS)
-                    rgn = self._gdi32.CreateRectRgn(0, 0, 0, 0)
-                    for y, x0, x1 in _pet_runs():
-                        o = self._gdi32.CreateRectRgn(round(x0 * w / cols), round(y * h / nrow),
-                                                      round(x1 * w / cols), round((y + 1) * h / nrow))
-                        self._gdi32.CombineRgn(rgn, rgn, o, 2)   # RGN_OR
-                        self._gdi32.DeleteObject(o)
-                    self._user32.SetWindowRgn(hwnd, rgn, True)   # Windows giữ rgn, không xoá
-            elif circular:
-                rc = self._RECT()
-                if self._user32.GetWindowRect(hwnd, ctypes.byref(rc)):
-                    w = max(1, rc.right - rc.left)
-                    h = max(1, rc.bottom - rc.top)
-                    rgn = self._gdi32.CreateEllipticRgn(0, 0, w + 1, h + 1)
-                    self._user32.SetWindowRgn(hwnd, rgn, True)
-            else:
-                self._user32.SetWindowRgn(hwnd, 0, True)
+            self._user32.SetWindowRgn(hwnd, 0, True)
         except Exception as e:
             print(f"[Floating] Lỗi áp vùng cửa sổ: {e}")
 
@@ -687,10 +601,11 @@ class FloatingWindowController:
         }
 
     def set_mode(self, new_mode: str, focus_input: bool = False, notify_js: bool = True) -> dict:
-        if not self._win32_ready or self.window is None or new_mode not in ("full", "mini", "bubble"):
+        if new_mode == "bubble":   # bản cũ còn gọi chế độ bong bóng: nay là chat nhỏ (pet thay bong bóng)
+            new_mode = "mini"
+        if not self._win32_ready or self.window is None or new_mode not in ("full", "mini"):
             return {"ok": False, "mode": self.mode}
 
-        old_mode = self.mode
 
         def _apply():
             native = _get_native_form(self.window)
@@ -752,29 +667,9 @@ class FloatingWindowController:
                     native.Opacity = 1.0
                 except Exception:
                     pass
-                if focus_input or old_mode == "bubble":
+                if focus_input:
                     native.Activate()
 
-            elif new_mode == "bubble":
-                bw, bh = self._bubble_size(_get_window_hwnd(self.window))
-                x, y, w, h = self._clamp_bounds(cfg["x"], cfg["y"], bw, bh)
-                native.SuspendLayout()
-                native.WindowState = FormWindowState.Normal
-                native.MinimumSize = Size(bw, bh)
-                native.FormBorderStyle = getattr(FormBorderStyle, "None")
-                native.Location = Point(x, y)
-                native.Size = Size(bw, bh)
-                native.TopMost = True
-                native.ResumeLayout(True)
-
-                hwnd = _get_window_hwnd(self.window)
-                self._hwnd = hwnd or self._hwnd
-                self._set_corner_preference(hwnd, self.DWMWCP_DONOTROUND)
-                self._user32.SetWindowPos(
-                    hwnd, self.HWND_TOPMOST, 0, 0, 0, 0,
-                    self.SWP_NOMOVE | self.SWP_NOSIZE | self.SWP_NOACTIVATE | self.SWP_FRAMECHANGED
-                )
-                self._apply_region(hwnd, circular=True)
 
         self._invoke_ui(_apply, wait=False)
 
@@ -795,17 +690,15 @@ class FloatingWindowController:
         return {"ok": True, "mode": new_mode}
 
     def cycle_hotkey_mode(self):
-        """Alt + K: full -> mini -> bubble -> mini (tự focus vào ô chat khi bung mini)."""
+        """Alt + K: full <-> mini (tự focus vào ô chat khi bung mini)."""
         now = time.monotonic()
         if now - self._last_toggle_ts < 0.18:
             return
         self._last_toggle_ts = now
         if self.mode == "full":
             self.set_mode("mini", focus_input=True, notify_js=True)
-        elif self.mode == "mini":
-            self.set_mode("bubble", focus_input=False, notify_js=True)
         else:
-            self.set_mode("mini", focus_input=True, notify_js=True)
+            self.set_mode("full", focus_input=True, notify_js=True)
 
     def start_drag(self) -> bool:
         if not self._win32_ready or self.mode == "full":
@@ -923,8 +816,7 @@ class FloatingWindowController:
             if hovered or (focused and self.mode == "mini"):
                 target = 255
             else:
-                factor = min(0.90, self.dim_opacity + 0.08) if self.mode == "bubble" else self.dim_opacity
-                target = int(round(255 * factor))
+                target = int(round(255 * self.dim_opacity))
 
             cur = self._current_alpha
             if cur != target:
@@ -933,11 +825,327 @@ class FloatingWindowController:
                 self._set_alpha(nxt)
 
 
+class PetController:
+    """Kuro pet (specs/004): cửa sổ phân lớp Win32 riêng (UpdateLayeredWindow), chạy song song cửa sổ chính, luôn nổi,
+    không lấy tiêu điểm, không có nút taskbar, trong suốt từng điểm ảnh (chỗ trong suốt tự cho chuột bấm xuyên qua).
+    Khung hình do cửa sổ chính vẽ từ hình vector (dashboard/pet.js) rồi gửi sang (DesktopApi.pet_khung).
+    Đo 2026-11-30: cửa sổ WebView2 làm pet KHÔNG trong suốt được (transparent=True, TransparencyKey, SetWindowRgn đều
+    để lại khung tối vì WebView2 vẽ bằng DirectComposition), nên pet không dùng WebView2."""
+
+    WS_POPUP = 0x80000000
+    WS_EX = 0x80000 | 0x80 | 0x8 | 0x08000000   # LAYERED | TOOLWINDOW (không nút taskbar) | TOPMOST | NOACTIVATE
+    WM_DESTROY, WM_TIMER, WM_LBUTTONDOWN, WM_RBUTTONUP, WM_MOUSEACTIVATE = 0x2, 0x113, 0x201, 0x205, 0x21
+    WM_KHUNG, WM_TRANG_THAI = 0x8001, 0x8002   # WM_APP + n: luồng khác báo có khung hình mới / trạng thái mới
+    SWP_NOSIZE, SWP_NOZORDER, SWP_NOACTIVATE = 0x1, 0x4, 0x10
+    SW_HIDE, SW_SHOWNOACTIVATE = 0, 4
+    TRANG_THAI = ("ranh", "nghi", "lam", "viet", "tin_moi")
+    NHUN = (0, -1, -2, -1)   # nhún khi rảnh/có tin mới: dời cả cửa sổ (px CSS, nhân tỉ lệ màn hình)
+
+    def __init__(self, floating: "FloatingWindowController"):
+        self.f = floating
+        self.hwnd = 0
+        self.trang_thai = "ranh"
+        self.khung: dict = {}         # trạng thái -> [(hbitmap, ms)]
+        self.co = (0, 0)              # cỡ khung hình hiện tại (px thật)
+        self._cho = None              # khung mới từ luồng khác, chờ luồng cửa sổ nhận
+        self._i = self._n = 0
+        self._keo = False
+        self._luong = None
+        self._mdc = None
+
+    @property
+    def cai(self) -> dict:
+        return self.f.pet
+
+    def san_sang(self) -> bool:
+        return bool(self.hwnd and self.khung)
+
+    # ---------- Win32
+    def _api(self):
+        import ctypes
+        from ctypes import wintypes as w
+        u, g = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
+        LRESULT = ctypes.c_ssize_t
+        self.WNDPROC = ctypes.WINFUNCTYPE(LRESULT, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
+        u.DefWindowProcW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+        u.DefWindowProcW.restype = LRESULT
+        u.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                      ctypes.c_int, w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID]
+        u.CreateWindowExW.restype = w.HWND
+        u.UpdateLayeredWindow.argtypes = [w.HWND, w.HDC, ctypes.POINTER(w.POINT), ctypes.POINTER(w.SIZE), w.HDC,
+                                          ctypes.POINTER(w.POINT), w.COLORREF, ctypes.c_void_p, w.DWORD]
+        u.SetWindowPos.argtypes = [w.HWND, w.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.UINT]
+        u.SetTimer.argtypes = [w.HWND, ctypes.c_size_t, w.UINT, ctypes.c_void_p]
+        u.DragDetect.argtypes = [w.HWND, w.POINT]
+        u.SendMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+        u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+        u.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
+        u.IsWindowVisible.argtypes = [w.HWND]
+        u.GetWindowRect.argtypes = [w.HWND, ctypes.POINTER(w.RECT)]
+        u.GetDpiForWindow.argtypes = [w.HWND]
+        u.LoadCursorW.argtypes = [w.HINSTANCE, ctypes.c_void_p]
+        u.LoadCursorW.restype = w.HANDLE
+        g.CreateCompatibleDC.argtypes = [w.HDC]
+        g.CreateCompatibleDC.restype = w.HDC
+        g.SelectObject.argtypes = [w.HDC, w.HGDIOBJ]
+        g.SelectObject.restype = w.HGDIOBJ
+        g.DeleteObject.argtypes = [w.HGDIOBJ]
+        g.CreateDIBSection.argtypes = [w.HDC, ctypes.c_void_p, w.UINT, ctypes.POINTER(ctypes.c_void_p), w.HANDLE, w.DWORD]
+        g.CreateDIBSection.restype = w.HBITMAP
+        self._u, self._g, self._w, self._c = u, g, w, ctypes
+
+    def tao(self):
+        """Gọi khi trang chính tải xong (spec 004 SC-001: không làm chậm lúc mở app)."""
+        if self._luong is None and self.f._win32_ready:
+            self._luong = threading.Thread(target=self._chay, daemon=True, name="kuro-pet")
+            self._luong.start()
+
+    def _chay(self):
+        try:
+            self._api()
+            w, c = self._w, self._c
+
+            class WNDCLASSEXW(c.Structure):
+                _fields_ = [("cbSize", w.UINT), ("style", w.UINT), ("lpfnWndProc", self.WNDPROC), ("cbClsExtra", c.c_int),
+                            ("cbWndExtra", c.c_int), ("hInstance", w.HINSTANCE), ("hIcon", w.HICON), ("hCursor", w.HANDLE),
+                            ("hbrBackground", w.HBRUSH), ("lpszMenuName", w.LPCWSTR), ("lpszClassName", w.LPCWSTR),
+                            ("hIconSm", w.HICON)]
+            self._proc = self.WNDPROC(self._wndproc)   # giữ tham chiếu, không thì Python dọn mất -> crash
+            wc = WNDCLASSEXW(cbSize=c.sizeof(WNDCLASSEXW), lpfnWndProc=self._proc, lpszClassName="KuroPet",
+                             hCursor=self._u.LoadCursorW(None, 32649))   # IDC_HAND
+            self._u.RegisterClassExW(c.byref(wc))
+            self.hwnd = self._u.CreateWindowExW(self.WS_EX, "KuroPet", "Kuro pet", self.WS_POPUP, 0, 0, 1, 1,
+                                                None, None, None, None)
+            self._mdc = self._g.CreateCompatibleDC(None)
+            self._u.SetTimer(self.hwnd, 2, 320, None)   # nhún
+            threading.Thread(target=self._xin_khung, daemon=True).start()
+            msg = w.MSG()
+            while self._u.GetMessageW(c.byref(msg), None, 0, 0) > 0:
+                self._u.TranslateMessage(c.byref(msg))
+                self._u.DispatchMessageW(c.byref(msg))
+        except Exception as e:
+            self.hwnd = 0
+            print(f"[Pet] Không tạo được Kuro pet: {e}")
+
+    def _co_px(self) -> tuple[int, int]:
+        k = (self._u.GetDpiForWindow(self.hwnd) or 96) / 96
+        c = PET_CO[self.cai["co"] - 1]
+        return round(PET_W * c * k), round(PET_H * c * k)
+
+    def _xin_khung(self):
+        """Nhờ cửa sổ chính vẽ khung hình đúng cỡ (dashboard/pet.js). Thử lại vài lần nếu trang chưa sẵn sàng."""
+        w, h = self._co_px()
+        js = (f"(typeof window.__petVeKhung === 'function' && !!(window.pywebview && window.pywebview.api && "
+              f"window.pywebview.api.pet_khung)) ? (window.__petVeKhung({w}, {h}), true) : false")
+        for _ in range(20):
+            try:
+                if self.f.window is not None and self.f.window.evaluate_js(js):
+                    return
+            except Exception:
+                pass
+            time.sleep(0.5)
+        print("[Pet] Cửa sổ chính không vẽ được khung hình pet")
+
+    def nhan_khung(self, w: int, h: int, ra: dict):
+        """Khung hình PNG (base64) từ cửa sổ chính -> bitmap BGRA nhân trước alpha, giao cho luồng cửa sổ."""
+        import base64, io
+        from PIL import Image
+        moi = {}
+        for tt, ds in ra.items():
+            if tt not in self.TRANG_THAI:
+                continue
+            moi[tt] = []
+            for k in ds:
+                im = Image.open(io.BytesIO(base64.b64decode(k["png"]))).convert("RGBa")
+                if im.size != (w, h):
+                    im = im.resize((w, h))
+                du_lieu = im.tobytes("raw", "BGRa")
+                bmi = (self._c.c_int32 * 11)(40, w, -h, 1 | (32 << 16), 0, 0, 0, 0, 0, 0, 0)   # BITMAPINFOHEADER, từ trên xuống
+                bits = self._c.c_void_p()
+                hb = self._g.CreateDIBSection(None, self._c.byref(bmi), 0, self._c.byref(bits), None, 0)
+                self._c.memmove(bits, du_lieu, len(du_lieu))
+                moi[tt].append((hb, max(60, int(k.get("ms") or 300))))
+        if "ranh" not in moi:
+            return False
+        self._cho = ((w, h), moi)
+        self._u.PostMessageW(self.hwnd, self.WM_KHUNG, 0, 0)
+        return True
+
+    def _wndproc(self, hwnd, msg, wp, lp):
+        try:
+            if msg == self.WM_TIMER:
+                if wp == 1:
+                    self._i += 1
+                    self._ve()
+                elif wp == 2 and self.trang_thai in ("ranh", "tin_moi") and not self._keo and self.san_sang():
+                    self._n = (self._n + 1) % len(self.NHUN)
+                    self._dat_vi_tri()
+                return 0
+            if msg == self.WM_KHUNG:
+                self._nhan_cho()
+                return 0
+            if msg == self.WM_TRANG_THAI:
+                self._i = 0
+                self._ve()
+                return 0
+            if msg == self.WM_MOUSEACTIVATE:
+                return 3   # MA_NOACTIVATE: bấm vào pet không lấy tiêu điểm của AutoCAD/Kuro
+            if msg == self.WM_LBUTTONDOWN:
+                pt = self._w.POINT()
+                self._u.GetCursorPos(self._c.byref(pt))
+                if self._u.DragDetect(hwnd, pt):
+                    self._keo_di()
+                else:
+                    self.menu()
+                return 0
+            if msg == self.WM_RBUTTONUP:
+                self.menu()
+                return 0
+            if msg == self.WM_DESTROY:
+                self._u.PostQuitMessage(0)
+                return 0
+        except Exception as e:
+            print(f"[Pet] Lỗi xử lý thông điệp {msg}: {e}")
+        return self._u.DefWindowProcW(hwnd, msg, wp, lp)
+
+    def _nhan_cho(self):
+        """Luồng cửa sổ: thay bộ khung hình, đặt chỗ (lần đầu hoặc đổi cỡ giữ chân pet), hiện pet."""
+        if not self._cho:
+            return
+        (w, h), moi = self._cho
+        self._cho = None
+        cu, (w0, h0) = self.khung, self.co
+        self.khung, self.co = moi, (w, h)
+        for ds in cu.values():
+            for hb, _ in ds:
+                self._g.DeleteObject(hb)
+        if w0 and self.cai["x"] is not None:
+            x, y = self.cai["x"] + (w0 - w) // 2, self.cai["y"] + h0 - h
+        elif self.cai["x"] is not None:
+            x, y = self.cai["x"], self.cai["y"]
+        else:
+            sw, sh = self.f._get_work_area()
+            x, y = sw - w - 24, sh - h - 6   # mặc định: góc phải dưới, đứng trên taskbar
+        gm = self._u.GetSystemMetrics
+        self.cai["x"], self.cai["y"] = _kep_vao_man_hinh(x, y, w, h, gm(76), gm(77), gm(78), gm(79))
+        self._i = 0
+        self._ve()
+        if self.cai["hien"]:
+            self._u.ShowWindow(self.hwnd, self.SW_SHOWNOACTIVATE)
+
+    def _ve(self):
+        ds = self.khung.get(self.trang_thai) or self.khung.get("ranh")
+        if not ds:
+            return
+        hb, ms = ds[self._i % len(ds)]
+        w, c = self._w, self._c
+        self._g.SelectObject(self._mdc, hb)
+        blend = (c.c_ubyte * 4)(0, 0, 255, 1)   # AC_SRC_OVER, 0, alpha 255, AC_SRC_ALPHA
+        self._u.UpdateLayeredWindow(self.hwnd, None, c.byref(w.POINT(*self._vi_tri())), c.byref(w.SIZE(*self.co)),
+                                    self._mdc, c.byref(w.POINT(0, 0)), 0, c.byref(blend), 2)   # ULW_ALPHA
+        self._u.SetTimer(self.hwnd, 1, ms, None)
+
+    def _vi_tri(self) -> tuple[int, int]:
+        lech = 0
+        if self.trang_thai in ("ranh", "tin_moi") and not self._keo:
+            lech = round(self.NHUN[self._n] * (self._u.GetDpiForWindow(self.hwnd) or 96) / 96)
+        return self.cai["x"], self.cai["y"] + lech
+
+    def _dat_vi_tri(self):
+        x, y = self._vi_tri()
+        self._u.SetWindowPos(self.hwnd, None, x, y, 0, 0, self.SWP_NOSIZE | self.SWP_NOZORDER | self.SWP_NOACTIVATE)
+
+    def _keo_di(self):
+        """Kéo pet (vòng kéo của Windows, chặn tới khi thả chuột) rồi lưu vị trí."""
+        self._keo = True
+        try:
+            self._dat_vi_tri()
+            self._u.ReleaseCapture()
+            self._u.SendMessageW(self.hwnd, 0x00A1, 2, 0)   # WM_NCLBUTTONDOWN, HTCAPTION
+            rc = self._w.RECT()
+            self._u.GetWindowRect(self.hwnd, self._c.byref(rc))
+            self.cai["x"], self.cai["y"] = rc.left, rc.top
+            self.f._save_state()
+        finally:
+            self._keo = False
+
+    # ---------- điều khiển từ cửa sổ chính / menu
+    def gui_trang_thai(self, t: str):
+        if t in self.TRANG_THAI and t != self.trang_thai:
+            self.trang_thai = t
+            if self.hwnd:
+                self._u.PostMessageW(self.hwnd, self.WM_TRANG_THAI, 0, 0)
+
+    def hien(self, bat: bool) -> bool:
+        self.cai["hien"] = bool(bat)
+        self.f._save_state()
+        if self.san_sang():
+            self._u.ShowWindow(self.hwnd, self.SW_SHOWNOACTIVATE if bat else self.SW_HIDE)
+        return self.cai["hien"]
+
+    def doi_co(self, buoc: int):
+        co = max(1, min(len(PET_CO), self.cai["co"] + buoc))
+        if co != self.cai["co"]:
+            self.cai["co"] = co
+            self.f._save_state()
+            threading.Thread(target=self._xin_khung, daemon=True).start()
+
+    def mo_kuro(self, mode: str):
+        """Mở cửa sổ chính (đầy đủ hoặc chat nhỏ), đưa lên trước, đặt con trỏ vào ô chat, tắt báo tin mới."""
+        def _len_truoc():
+            native = _get_native_form(self.f.window)
+            if native is not None:
+                from System.Windows.Forms import FormWindowState
+                if native.WindowState == FormWindowState.Minimized:
+                    native.WindowState = FormWindowState.Normal
+                native.Activate()
+        self.f.set_mode(mode, focus_input=True, notify_js=True)
+        self.f._invoke_ui(_len_truoc)
+
+        def _js():
+            time.sleep(0.15)
+            try:
+                self.f.window.evaluate_js("window.__petMoKuro && window.__petMoKuro()")
+            except Exception:
+                pass
+        threading.Thread(target=_js, daemon=True).start()
+
+    def menu(self):
+        """Bảng tuỳ chọn khi bấm vào pet: menu Windows ở con trỏ chuột."""
+        def _show():
+            try:
+                from System.Windows.Forms import ContextMenuStrip, Cursor, ToolStripSeparator
+                from System.Drawing import Font, FontStyle
+                m = ContextMenuStrip()
+                m.ShowImageMargin = False
+
+                def them(chu, fn, bat=True, dam=False):
+                    it = m.Items.Add(chu)
+                    it.Enabled = bat
+                    if dam:
+                        it.Font = Font(it.Font, FontStyle.Bold)
+                    it.Click += lambda s, e: threading.Thread(target=fn, daemon=True).start()
+
+                co = self.cai["co"]
+                them("🖥  Mở Kuro", lambda: self.mo_kuro("full"), dam=True)
+                them("💬  Mở chat nhỏ", lambda: self.mo_kuro("mini"))
+                m.Items.Add(ToolStripSeparator())
+                them("➕  Phóng to", lambda: self.doi_co(1), co < len(PET_CO))
+                them("➖  Thu nhỏ", lambda: self.doi_co(-1), co > 1)
+                m.Items.Add(ToolStripSeparator())
+                them("🙈  Ẩn Kuro pet (bật lại bằng nút Pet trên thanh trên cùng)", lambda: self.hien(False))
+                m.Show(Cursor.Position)
+            except Exception as e:
+                print(f"[Pet] Lỗi menu: {e}")
+        self.f._invoke_ui(_show)
+
+
 class DesktopApi:
     """Cầu nối API giữa JavaScript giao diện và hệ điều hành Windows."""
     def __init__(self, floating: FloatingWindowController | None = None):
         self._window = None
         self._floating = floating
+        self._pet: PetController | None = None
 
     def set_window(self, window):
         self._window = window
@@ -957,7 +1165,7 @@ class DesktopApi:
         return _apply_windows_titlebar_theme(self._window, norm)
 
     def set_floating_mode(self, mode: str = "full", focus_input: bool = False) -> dict:
-        """Chuyển chế độ hiển thị: full | mini | bubble."""
+        """Chuyển chế độ hiển thị: full | mini."""
         if self._floating is None:
             return {"ok": False, "mode": "full"}
         return self._floating.set_mode(mode, focus_input=bool(focus_input), notify_js=False)
@@ -968,9 +1176,21 @@ class DesktopApi:
             return {"mode": "full", "auto_dim": True, "dim_opacity": 0.72}
         return self._floating.get_state()
 
-    def pet_menu(self) -> bool:
-        """Bấm vào Kuro pixel: menu mở chat nhỏ, mở đầy đủ, phóng to, thu nhỏ."""
-        return bool(self._floating and self._floating.pet_menu())
+    def pet_trang_thai(self, t: str = "ranh") -> bool:
+        """Cửa sổ chính báo Kuro đang làm gì: ranh | nghi | lam | viet | tin_moi."""
+        if self._pet is not None:
+            self._pet.gui_trang_thai(t)
+        return self._pet is not None
+
+    def pet_khung(self, w: int, h: int, ra: dict) -> bool:
+        """dashboard/pet.js gửi khung hình pet đã vẽ (PNG base64 theo trạng thái)."""
+        return bool(self._pet is not None and self._pet.nhan_khung(int(w), int(h), ra))
+
+    def pet_hien(self, bat: bool | None = None) -> bool | None:
+        """Ẩn/hiện Kuro pet (nút trên thanh trên cùng); bat=None chỉ hỏi trạng thái. None = máy không có pet."""
+        if self._pet is None or not self._pet.san_sang():
+            return None
+        return self._pet.cai["hien"] if bat is None else self._pet.hien(bool(bat))
 
     def start_window_drag(self) -> bool:
         """Kéo di chuyển cửa sổ frameless ở chế độ Mini hoặc Bong bóng."""
@@ -1276,6 +1496,8 @@ def main():
         initial_theme = _load_saved_ui_theme()
         floating = FloatingWindowController(initial_theme=initial_theme)
         api = DesktopApi(floating=floating)
+        pet = PetController(floating)
+        api._pet = pet
         icon_path = (ROOT / "kuro_logo.ico").resolve()
         icon_str = str(icon_path) if icon_path.is_file() else None
 
@@ -1293,6 +1515,10 @@ def main():
         )
         api.set_window(window)
 
+        def on_loaded():
+            # Pet tạo sau khi trang chính tải xong: không làm chậm lúc mở app (spec 004 SC-001)
+            pet.tao()
+
         def on_shown():
             theme_now = _load_saved_ui_theme()
             floating.set_theme(theme_now)
@@ -1305,6 +1531,7 @@ def main():
             os._exit(0)
 
         window.events.shown += on_shown
+        window.events.loaded += on_loaded
         window.events.closed += on_closed
 
         # 3. Khởi chạy cửa sổ ứng dụng Windows Native (Edge WebView2)

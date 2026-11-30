@@ -523,6 +523,29 @@ class CliEngines(unittest.TestCase):
         self.assertEqual(([o["text"] for o in out], st["error"]), (["OK"], ""))   # không lặp lại response
 
 
+class KuroPet(unittest.TestCase):
+    """specs/004: cài đặt pet đọc từ state, kéo vào màn hình, cắt cửa sổ theo dáng đo trên canvas."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        import app_desktop
+        cls.ad = app_desktop
+
+    def test_cai_dat(self):
+        cd = self.ad._cai_dat_pet
+        self.assertEqual(cd(None), {"x": None, "y": None, "co": 3, "hien": True})
+        self.assertEqual(cd({"x": 10, "y": -5, "co": 5, "hien": False}), {"x": 10, "y": -5, "co": 5, "hien": False})
+        lech = cd({"x": "10", "y": True, "co": 9, "hien": "co"})          # tệp state hỏng: về mặc định
+        self.assertEqual(lech, {"x": None, "y": None, "co": 3, "hien": True})
+
+    def test_kep_vao_man_hinh(self):
+        kep = self.ad._kep_vao_man_hinh
+        self.assertEqual(kep(5000, 3000, 180, 210, 0, 0, 2560, 1600), (2380, 1390))      # rút màn hình phụ
+        self.assertEqual(kep(-3000, 100, 180, 210, -1920, 0, 4480, 1600), (-1920, 100))  # màn hình bên trái
+        self.assertEqual(kep(100, 100, 180, 210, 0, 0, 2560, 1600), (100, 100))
+
+
 class Bundled(unittest.TestCase):
     def test_update_but_keep_user_edits(self):
         keep = (config.ROOT, config.BRAIN, config.STATE)

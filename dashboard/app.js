@@ -498,6 +498,7 @@ function updateSendButtonState() {
   document.body.classList.toggle("busy", isBusy);
   if (!isBusy) delete document.body.dataset.pet;
   else if (!document.body.dataset.pet) document.body.dataset.pet = "nghi";
+  capNhatPet();
 
   const stateEl = $("state");
   if (stateEl) {
@@ -2199,7 +2200,7 @@ function startSessionAutoSync(targetSid) {
           $("log").scrollTop = $("log").scrollHeight;
         }
         setBusy(false, curSid);
-        if (typeof window.__markKuroBubbleUnread === "function") window.__markKuroBubbleUnread();
+        if (typeof window.__petBaoTinMoi === "function") window.__petBaoTinMoi();
         clearInterval(autoSyncTimer);
         autoSyncTimer = null;
         loadSessions(selectedAgent);
@@ -2421,7 +2422,10 @@ function connect() {
       if (sessData && (m.type === "text" || m.type === "tool" || m.type === "error")) {
         sessData.lastEventAt = Date.now();
       }
-      if (sessData && (m.type === "tool" || m.type === "text")) document.body.dataset.pet = m.type === "tool" ? "lam" : "viet";
+      if (sessData && (m.type === "tool" || m.type === "text")) {
+        document.body.dataset.pet = m.type === "tool" ? "lam" : "viet";
+        capNhatPet();
+      }
 
       if (m.type === "text") {
         if (sessData) {
@@ -2526,7 +2530,7 @@ function connect() {
         if (targetSid) runningSessions.delete(targetSid);
         busy = runningSessions.size > 0;
         updateSendButtonState();
-        if (typeof window.__markKuroBubbleUnread === "function") window.__markKuroBubbleUnread();
+        if (typeof window.__petBaoTinMoi === "function") window.__petBaoTinMoi();
         if (autoSyncTimer && runningSessions.size === 0) {
           clearInterval(autoSyncTimer);
           autoSyncTimer = null;
@@ -7663,15 +7667,9 @@ function syncKuroMiniTitle() {
 }
 
 window.__applyKuroFloatingMode = function(mode, focusInput) {
-  const next = (mode === "mini" || mode === "bubble") ? mode : "full";
+  const next = mode === "mini" ? "mini" : "full";
   _kuroFloatingMode = next;
   document.body.classList.toggle("kuro-floating-mini", next === "mini");
-  document.body.classList.toggle("kuro-floating-bubble", next === "bubble");
-
-  const bubbleEl = $("kuro-bubble-view");
-  if (bubbleEl && next !== "bubble") {
-    bubbleEl.classList.remove("has-unread");
-  }
   if (next === "mini") {
     syncKuroMiniTitle();
     const logEl = $("log");
@@ -7689,12 +7687,29 @@ window.__applyKuroFloatingMode = function(mode, focusInput) {
   }
 };
 
-window.__markKuroBubbleUnread = function() {
-  if (_kuroFloatingMode === "bubble") {
-    const bubbleEl = $("kuro-bubble-view");
-    if (bubbleEl) bubbleEl.classList.add("has-unread");
-  }
+// Kuro pet (cửa sổ riêng của app desktop, specs/004): báo Kuro đang làm gì -> app_desktop.py -> pet.html
+var _petTinMoi = false;   // var: updateSendButtonState có thể chạy trước dòng này
+function capNhatPet() {
+  const a = _floatingDesktopApi();
+  if (!a || typeof a.pet_trang_thai !== "function") return;
+  const t = document.body.classList.contains("busy") ? (document.body.dataset.pet || "nghi") : (_petTinMoi ? "tin_moi" : "ranh");
+  if (t === capNhatPet.cu) return;
+  capNhatPet.cu = t;
+  a.pet_trang_thai(t).catch(() => {});
+}
+// Trả lời xong mà cửa sổ Kuro không được mở trước mặt: pet nháy mắt báo có tin mới tới khi bấm vào Kuro
+window.__petBaoTinMoi = function() {
+  if (document.hasFocus() && !document.hidden) return;
+  _petTinMoi = true;
+  capNhatPet();
 };
+window.__petMoKuro = function() {   // bấm "Mở Kuro"/"Mở chat nhỏ" trên menu của pet
+  _petTinMoi = false;
+  capNhatPet();
+  const q = $("q");
+  if (q) q.focus();
+};
+window.addEventListener("focus", () => { if (_petTinMoi) { _petTinMoi = false; capNhatPet(); } });
 
 function initKuroFloatingMode() {
   const api = _floatingDesktopApi();
@@ -7762,9 +7777,6 @@ function initKuroFloatingMode() {
   const btnToMini = $("btn-floating-mini");
   if (btnToMini) btnToMini.addEventListener("click", () => switchMode("mini", true));
 
-  const btnToBubble = $("btn-mini-to-bubble");
-  if (btnToBubble) btnToBubble.addEventListener("click", () => switchMode("bubble", false));
-
   const btnToFull = $("btn-mini-to-full");
   if (btnToFull) btnToFull.addEventListener("click", () => switchMode("full", false));
 
@@ -7822,88 +7834,20 @@ function initKuroFloatingMode() {
     });
   }
 
-  // Phím Esc khi đang ở Mini (và không mở dialog/popover) -> thu gọn thành bong bóng tròn
-  window.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || _kuroFloatingMode !== "mini") return;
-    if (document.querySelector("dialog[open]")) return;
-    const popovers = ["slash-menu", "attach-menu-popover", "model-menu-popover", "thinking-menu-popover", "mode-menu-popover", "quota-menu-popover", "file-action-popover"];
-    const anyOpen = popovers.some((id) => {
-      const el = $(id);
-      return el && el.style.display !== "none" && getComputedStyle(el).display !== "none";
-    });
-    if (anyOpen) return;
-    switchMode("bubble", false);
-  });
-
-  // Bong bóng tròn: phân biệt Click mở Mini vs Kéo di chuyển, Chuột phải mở Full
-  const bubbleEl = $("kuro-bubble-view");
-  if (bubbleEl) {
-    veKuroPet(bubbleEl);
-    let downPt = null;
-    let dragged = false;
-    bubbleEl.addEventListener("mousedown", (e) => {
-      if (e.button !== 0 || _kuroFloatingMode !== "bubble") return;
-      downPt = { x: e.screenX, y: e.screenY };
-      dragged = false;
-    });
-    window.addEventListener("mousemove", (e) => {
-      if (!downPt || dragged || _kuroFloatingMode !== "bubble") return;
-      if (Math.abs(e.screenX - downPt.x) > 5 || Math.abs(e.screenY - downPt.y) > 5) {
-        dragged = true;
-        downPt = null;
-        const a = _floatingDesktopApi();
-        if (a && typeof a.start_window_drag === "function") {
-          a.start_window_drag().catch(() => {});
-        }
-      }
-    });
-    window.addEventListener("mouseup", () => {
-      if (downPt && !dragged && _kuroFloatingMode === "bubble") {
-        downPt = null;
-        moMenuKuro();
-      } else {
-        downPt = null;
-        dragged = false;
-      }
-    });
-    bubbleEl.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      if (_kuroFloatingMode === "bubble") moMenuKuro();
-    });
-    // Menu Windows (chat nhỏ, đầy đủ, phóng to, thu nhỏ); bản desktop cũ chưa có menu thì mở chat nhỏ như trước
-    function moMenuKuro() {
-      const a = _floatingDesktopApi();
-      if (a && typeof a.pet_menu === "function") a.pet_menu().catch(() => switchMode("mini", true));
-      else switchMode("mini", true);
-    }
+  // Nút ẩn/hiện Kuro pet trên thanh trên cùng; máy không tạo được pet thì nút ẩn
+  const btnPet = $("btn-pet");
+  if (btnPet && typeof api.pet_hien === "function") {
+    const ve = (bat) => {
+      btnPet.hidden = bat === null || bat === undefined;
+      btnPet.classList.toggle("is-on", !!bat);
+      btnPet.title = bat ? "Ẩn Kuro pet" : "Hiện Kuro pet";
+    };
+    const hoi = () => api.pet_hien(null).then(ve).catch(() => {});
+    setTimeout(hoi, 1500);   // pet tạo sau khi trang tải xong
+    setTimeout(hoi, 5000);
+    window.addEventListener("focus", hoi);   // ẩn pet từ menu của pet thì nút cập nhật khi quay lại Kuro
+    btnPet.addEventListener("click", () => api.pet_hien(!btnPet.classList.contains("is-on")).then(ve).catch(() => {}));
   }
-}
-
-// Kuro pixel thay ảnh trong bong bóng. Vẽ từ kuro_pet.json (app_desktop.py cắt cửa sổ theo cùng tệp này).
-// Rảnh: mắt chớp; tin mới (.has-unread): nháy mắt. Đang trả lời (body.busy) theo body[data-pet]: nghi = mắt đảo + "...",
-// lam (chạy công cụ) = nhìn xuống bảng gõ chữ, viet (ra chữ) = miệng mấp máy. data-pet đặt ở updateSendButtonState và luồng ws.
-async function veKuroPet(el) {
-  try {
-    const d = await (await fetch("/kuro_pet.json", { cache: "no-cache" })).json();
-    const R = d.rows, W = R[0].length, H = R.length;
-    let o = "";
-    R.forEach((r, y) => {
-      let x = 0;
-      while (x < W) {   // gộp ô cùng màu liền nhau thành một hình chữ nhật
-        const c = r[x];
-        let x1 = x + 1;
-        while (x1 < W && r[x1] === c) x1++;
-        if (c !== ".") o += `<rect x="${x}" y="${y}" width="${x1 - x}" height="1" fill="${d.palette[c]}"/>`;
-        x = x1;
-      }
-    });
-    const px = (pts, cls) => `<g class="${cls}">` + pts.map(([x, y, w = 1, h = 1]) =>
-      `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join("") + "</g>";
-    for (const k of Object.keys(d.mat)) o += px(d.mat[k], `pet-g pet-${k}`);
-    el.innerHTML = `<svg class="kuro-pet" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" shape-rendering="crispEdges">${o}</svg>`
-      + '<span class="kuro-bubble-badge" aria-hidden="true"></span>';
-    el.classList.add("co-pet");
-  } catch (e) { /* không đọc được hình: giữ bong bóng tròn cũ */ }
 }
 
 if (_floatingDesktopApi()) {

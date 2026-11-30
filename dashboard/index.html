@@ -5428,7 +5428,7 @@
   }
 
   /* ============================================================================
-     CHẾ ĐỘ BÓNG CHAT NỔI (SINGLE WINDOW MORPH: FULL <-> MINI <-> BONG BÓNG TRÒN)
+     CHẾ ĐỘ BÓNG CHAT NỔI (SINGLE WINDOW MORPH: FULL <-> MINI)
      Đặt sau mọi @media để đảm bảo ưu tiên tuyệt đối ở kích thước nhỏ (370px / 64px)
      ============================================================================ */
   #btn-floating-mini {
@@ -5707,135 +5707,13 @@
     height: 30px !important;
   }
 
-  /* Giao diện BONG BÓNG TRÒN 64x64 */
-  #kuro-bubble-view {
-    display: none;
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    background: radial-gradient(circle at 30% 25%, #243f75, #122142 78%);
-    border: 2.5px solid var(--accent);
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    user-select: none;
-    overflow: hidden;
-    z-index: 9995;
-  }
-  #kuro-bubble-view img {
-    width: 44px;
-    height: 44px;
-    object-fit: contain;
-    display: block;
-    pointer-events: none;
-  }
-  .kuro-bubble-badge {
-    display: none;
-    position: absolute;
-    top: 6px;
-    right: 7px;
-    width: 13px;
-    height: 13px;
-    border-radius: 50%;
-    background: #ef4444;
-    border: 2px solid #ffffff;
-    box-shadow: 0 0 6px rgba(239, 68, 68, 0.85);
-  }
-  #kuro-bubble-view.has-unread .kuro-bubble-badge {
-    display: block;
-  }
-  body.busy #kuro-bubble-view {
-    border-color: #fbbf24;
-    animation: kuroBubblePulse 1.2s infinite;
-  }
-
-  body.kuro-floating-bubble {
-    padding: 0 !important;
-    margin: 0 !important;
-    overflow: hidden !important;
-    background: #122142 !important;
-  }
-  body.kuro-floating-bubble::before,
-  body.kuro-floating-bubble::after,
-  body.kuro-floating-bubble #agents-sidebar,
-  body.kuro-floating-bubble main,
-  body.kuro-floating-bubble #history-sidebar,
-  body.kuro-floating-bubble .sidebar-backdrop,
-  body.kuro-floating-bubble .kuro-resize-handle {
-    display: none !important;
-  }
-  body.kuro-floating-bubble #kuro-bubble-view {
-    display: flex !important;
-  }
-
-  /* Kuro pixel thay bong bóng tròn: cửa sổ đã cắt theo hình nhân vật nên bỏ nền tròn, viền */
-  #kuro-bubble-view.co-pet,
-  body.busy #kuro-bubble-view.co-pet {
-    border: 0;
-    border-radius: 0;
-    background: #0f1a33;
-    animation: none;
-  }
-  body.kuro-floating-bubble:has(.co-pet) { background: #0f1a33 !important; }
-  .kuro-pet { width: 100%; height: 100%; display: block; pointer-events: none; }
-  #kuro-bubble-view.co-pet .kuro-bubble-badge { display: none !important; }   /* tin mới: Kuro nháy mắt thay chấm đỏ */
-  /* Các nhóm ô vẽ đè (kuro_pet.json "mat"). Cử động bằng bước nhảy (steps) cho ra chất pixel. */
-  .pet-g { display: none; fill: #5fd0ff; filter: drop-shadow(0 0 0.6px #5fd0ff); }
-  .pet-g rect { transform-box: fill-box; }
-  .pet-bang { fill: #9fe3ff; filter: none; }
-  .pet-tai, .pet-nguc { fill: #d6f3ff; filter: drop-shadow(0 0 0.8px #9fe3ff); }
-  /* Rảnh: chớp mắt; có tin mới: nháy mắt */
-  .pet-thuong { display: inline; animation: kuroPetChop 4.5s infinite; }
-  #kuro-bubble-view.has-unread .pet-thuong { display: none; }
-  #kuro-bubble-view.has-unread .pet-nhay { display: inline; }
-  /* Đang trả lời: đèn tai sáng nhịp */
-  body.busy #kuro-bubble-view .pet-thuong,
-  body.busy #kuro-bubble-view .pet-nhay { display: none; }
-  body.busy #kuro-bubble-view .pet-tai { display: inline; animation: kuroPetDen 1.6s ease-in-out infinite; }
-  /* Đang nghĩ: mắt đảo trái, lên, phải rồi hiện "..." */
-  body.busy[data-pet="nghi"] #kuro-bubble-view .pet-nghi { display: inline; animation: kuroPetNhin 3.6s steps(1, end) infinite; }
-  body.busy[data-pet="nghi"] #kuro-bubble-view .pet-ban { display: inline; animation: kuroPetBa 3.6s steps(1, end) infinite; }
-  .pet-ban rect { animation: kuroPetCham 0.9s infinite; opacity: 0.25; }
-  .pet-ban rect:nth-child(2) { animation-delay: 0.15s; }
-  .pet-ban rect:nth-child(3) { animation-delay: 0.3s; }
-  /* Đang làm việc (chạy công cụ): nhìn xuống bảng, bảng gõ chữ, đèn ngực nháy nhanh */
-  body.busy[data-pet="lam"] #kuro-bubble-view .pet-lam { display: inline; animation: kuroPetLiec 2.4s steps(1, end) infinite; }
-  body.busy[data-pet="lam"] #kuro-bubble-view .pet-bang { display: inline; }
-  body.busy[data-pet="lam"] #kuro-bubble-view .pet-nguc { display: inline; animation: kuroPetDen 0.7s steps(2, end) infinite; }
-  body.busy[data-pet="lam"] #kuro-bubble-view .pet-tai { animation-duration: 0.7s; }
-  .pet-bang rect { transform-origin: left; animation: kuroPetGo 1.8s steps(5, end) infinite; }
-  .pet-bang rect:nth-child(2) { animation-delay: 0.6s; }
-  .pet-bang rect:nth-child(3) { animation-delay: 1.2s; }
-  /* Đang viết trả lời: mắt thường + miệng mấp máy */
-  body.busy[data-pet="viet"] #kuro-bubble-view .pet-thuong { display: inline; }
-  body.busy[data-pet="viet"] #kuro-bubble-view .pet-mieng { display: inline; animation: kuroPetNoi 0.5s steps(1, end) infinite; }
-  .pet-mieng rect { transform-origin: center; }
-  @keyframes kuroPetChop { 0%, 93%, 100% { opacity: 1; } 95%, 97% { opacity: 0; } }
-  @keyframes kuroPetCham { 0%, 60%, 100% { opacity: 0.25; } 30% { opacity: 1; } }
-  @keyframes kuroPetDen { 0%, 100% { opacity: 0.15; } 50% { opacity: 1; } }
-  @keyframes kuroPetNhin {
-    0% { transform: translate(0, 0); opacity: 1; } 12% { transform: translate(-2px, 0); }
-    24% { transform: translate(-2px, -1px); } 36% { transform: translate(1px, -1px); }
-    48% { transform: translate(2px, 0); } 58% { transform: translate(0, 0); } 62%, 100% { opacity: 0; }
-  }
-  @keyframes kuroPetBa { 0%, 61% { opacity: 0; } 62%, 100% { opacity: 1; } }
-  @keyframes kuroPetLiec { 0%, 100% { transform: translate(0, 0); } 40% { transform: translate(1px, 0); } 70% { transform: translate(0, -1px); } 75% { transform: translate(0, 0); } }
-  @keyframes kuroPetGo { 0% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
-  @keyframes kuroPetNoi { 0%, 100% { transform: scale(1, 1); } 33% { transform: scale(0.5, 1); } 66% { transform: scale(0.75, 1); } }
-  @media (prefers-reduced-motion: reduce) {
-    .pet-g, .pet-g rect, body.busy #kuro-bubble-view .pet-g { animation: none !important; }
-    .pet-ban rect { opacity: 1; }
-  }
+  /* Nút ẩn/hiện Kuro pet (cửa sổ riêng, specs/004) */
+  .btn-pet-img { width: 16px; height: 16px; display: block; }
+  #btn-pet:not(.is-on) .btn-pet-img { opacity: .5; filter: grayscale(1); }
 
   @keyframes kuroMiniPulse {
     0%, 100% { transform: scale(1); opacity: 1; }
     50% { transform: scale(1.22); opacity: 0.72; }
-  }
-  @keyframes kuroBubblePulse {
-    0%, 100% { box-shadow: inset 0 0 0 2px rgba(251, 191, 36, 0.55); }
-    50% { box-shadow: inset 0 0 0 6px rgba(251, 191, 36, 0.95); }
   }
 </style>
 </head>
@@ -6091,9 +5969,6 @@
       <button type="button" class="kuro-mini-icon-btn" id="btn-mini-theme" title="Đổi giao diện Sáng / Tối">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor" stroke="none"/></svg>
       </button>
-      <button type="button" class="kuro-mini-icon-btn" id="btn-mini-to-bubble" title="Thu thành bong bóng tròn (Alt+K / Esc)">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>
-      </button>
       <button type="button" class="kuro-mini-icon-btn" id="btn-mini-to-full" title="Mở rộng về giao diện đầy đủ">
         <svg viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
       </button>
@@ -6155,6 +6030,10 @@
       <button id="btn-floating-mini" class="btn-hdr" type="button" title="Thu gọn thành bóng chat nổi trên CAD / phần mềm khác (Alt+K)">
         <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-message-circle-more"/></svg></span>
         <span class="btn-text">Bóng chat</span>
+      </button>
+      <button id="btn-pet" class="btn-hdr" type="button" title="Ẩn/hiện Kuro pet" hidden>
+        <span class="btn-icon"><img src="/kuro_os_64.png" alt="" class="btn-pet-img"></span>
+        <span class="btn-text">Pet</span>
       </button>
       <button id="btn-token-stats" class="btn-hdr" type="button" title="Quản lý token đã đốt: Kuro, Claude, Codex">
         <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-gauge"/></svg></span>
@@ -7437,11 +7316,6 @@
 <!-- POPOVER TÙY CHỌN MỞ FILE XUẤT RA TRONG TIN NHẮN KURO -->
 <div id="file-action-popover" class="file-action-popover" style="display:none;" role="menu"></div>
 
-<!-- BONG BÓNG TRÒN NỔI (64x64) KHI THU GỌN TỐI ĐA -->
-<div id="kuro-bubble-view" title="Bấm: Menu (chat nhỏ, đầy đủ, phóng to, thu nhỏ) | Kéo: Di chuyển | Alt+K: Ẩn/hiện nhanh">
-  <img src="/kuro_os_128.png" alt="Kuro" draggable="false">
-  <span class="kuro-bubble-badge" aria-hidden="true"></span>
-</div>
 
 <!-- VIỀN KÉO ĐỔI KÍCH THƯỚC CHO CHẾ ĐỘ BÓNG CHAT MINI -->
 <div class="kuro-resize-handle kuro-rh-n" data-edge="top"></div>
@@ -7453,6 +7327,7 @@
 <div class="kuro-resize-handle kuro-rh-sw" data-edge="bottom-left"></div>
 <div class="kuro-resize-handle kuro-rh-se" data-edge="bottom-right"></div>
 
-<script src="app.js?v=75"></script>
+<script src="pet.js?v=1"></script>
+<script src="app.js?v=77"></script>
 </body>
 </html>
