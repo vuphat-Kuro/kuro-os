@@ -545,6 +545,24 @@ class KuroPet(unittest.TestCase):
         self.assertEqual(kep(-3000, 100, 180, 210, -1920, 0, 4480, 1600), (-1920, 100))  # màn hình bên trái
         self.assertEqual(kep(100, 100, 180, 210, 0, 0, 2560, 1600), (100, 100))
 
+    def test_bieu_cam_uu_tien(self):
+        """specs/005: bị kéo > động tác một lần > chờ chụp màn hình > ngủ khi rảnh lâu > trạng thái Kuro báo."""
+        import time as _t
+        f = type("F", (), {"pet": self.ad._cai_dat_pet(None)})()
+        p = self.ad.PetController(f)
+        p.khung = {"ranh": [1], "ngu": [1]}
+        self.assertEqual(p._dang_hien(), "ranh")
+        p._ranh_tu = _t.time() - 400
+        self.assertEqual(p._dang_hien(), "ngu")
+        p.trang_thai = "lam"
+        self.assertEqual(p._dang_hien(), "lam")                     # đang làm thì không ngủ
+        p._cho_chup = True
+        self.assertEqual(p._dang_hien(), "nghe")
+        p._phu = "an"
+        self.assertEqual(p._dang_hien(), "an")
+        p._keo = True
+        self.assertEqual(p._dang_hien(), "keo")
+
 
 class Bundled(unittest.TestCase):
     def test_update_but_keep_user_edits(self):
