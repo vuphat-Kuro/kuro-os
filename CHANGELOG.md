@@ -1,5 +1,10 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.3] - 2026-11-30
+- **Sua loi phan hoi cua Kuro khong dan link toi tep ket qua (khong co tuy chon mo tep):**
+  - `dashboard/app.js`: ten tep tuong doi viet thang trong van ban (vd `04_Gold_Views/BCSL/x.xlsx`, `BAO_CAO.md`) va thu muc co dau cach trong `code` (vd `05 Du an mau\XL01_MR_HCMC_LT`) nay thanh nut co menu mo tep. May chu tu tim duong dan that. Chua nhan: thu muc chi co dau `/` trong `code`, chu kieu `buoc38a den 38d`.
+  - `index.html`: `app.js?v=79` de trinh duyet nap ban moi. Moi thu regex bang node, chua thu tren giao dien that.
+
 ## [1.9.2] - 2026-11-30
 - **Sua loi "Kuro OS chua khoi dong duoc may chu: SyntaxError (doc_pdf.py)" sau khi bam cap nhat tu GitHub:**
   - Nguyen nhan: `git stash pop` cua trinh cap nhat bi xung dot voi ban moi, de lai dau `<<<<<<<` trong `server/doc_pdf.py`. Da gop ban `phong_to` (GitHub) voi duong PdfCraft (may nay), `doc()` dung chung `thu_muc()`.

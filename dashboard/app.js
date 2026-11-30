@@ -71,6 +71,12 @@ const _WIN_ABS_PATH_RE = /^[A-Za-z]:[\\/][^\r\n<>|"*?]+$/;
 const _UNC_PATH_RE = /^\\\\[^\\\s<>|"*?]+\\[^\r\n<>|"*?]+$/;
 const _REL_FILE_RE = new RegExp(`^(?:[\\w.\\-\\/\\\\]+[\\/\\\\])?[\\w.\\-\\u00C0-\\u1EF9][\\w.\\-\\u00C0-\\u1EF9 ]*\\.(${_KNOWN_EXT_PATTERN})$`, "i");
 const _INLINE_WIN_FILE_RE = new RegExp(`((?:[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\\\s<>|"*?]+\\\\)[^\\s<>|"*?(),;'"\`]+\\.(?:${_KNOWN_EXT_PATTERN}))`, "gi");
+// Tệp tương đối viết thẳng trong văn bản (vd 04_Gold_Views/BCSL/x.xlsx, hay chỉ BAO_CAO.md): không có khoảng trắng, đuôi đã biết.
+// Máy chủ tự tìm đường dẫn thật (resolve_open_target), nên chỉ cần nhận ra tên tệp. Không bắt khi đứng sau "/", ":" (URL) hay chữ.
+const _VN = "\u00C0-\u1EF9";
+const _INLINE_REL_FILE_RE = new RegExp(String.raw`(?<![\w\\/.:@${_VN}-])((?:[\w.${_VN}-]+[\\/])*[\w${_VN}-][\w.${_VN}-]*\.(?:${_KNOWN_EXT_PATTERN}))(?![\w\\/${_VN}])`, "gi");
+// Thư mục viết trong `code` (có "\\" hoặc "/", cho phép dấu cách): 05 Du an mau\XL01_MR_HCMC_LT
+const _FOLDER_PATH_RE = new RegExp(String.raw`^(?:[\w.${_VN}-]+[ ]?)+(?:[\\/][\w.${_VN} -]+)+$`);
 // Cho phép giao thức file:// và đường dẫn ổ đĩa Windows (C:/..., D:\...) qua DOMPurify để giữ nguyên liên kết tệp
 const KURO_ALLOWED_URI_RE = /^(?:(?:(?:f|ht)tps?|file|mailto|tel|callto|sms|cid|xmpp):|(?:[A-Za-z]:[\\/])|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i;
 
@@ -188,6 +194,11 @@ function looksLikeFilePath(text) {
   return false;
 }
 
+function looksLikeFolderPath(text) {
+  const s = (text || "").trim();
+  return s.length <= 200 && s.includes("\\") && !/^https?:/i.test(s) && _FOLDER_PATH_RE.test(s);
+}
+
 function makeFileLinkEl(doc, filePath, displayText) {
   const meta = getFileMeta(filePath);
   const fullPath = resolveFullDisplayPath(filePath);
@@ -244,7 +255,7 @@ function enhanceFilePathsInHtml(cleanHtml) {
   root.querySelectorAll("code").forEach((code) => {
     if (code.closest("pre") || code.closest("a") || code.closest("button")) return;
     const text = (code.textContent || "").trim();
-    if (looksLikeFilePath(text)) {
+    if (looksLikeFilePath(text) || looksLikeFolderPath(text)) {
       code.replaceWith(makeFileLinkEl(document, text, text));
     }
   });
@@ -256,23 +267,29 @@ function enhanceFilePathsInHtml(cleanHtml) {
   while ((node = walker.nextNode())) {
     const p = node.parentElement;
     if (!p || p.closest("pre, code, a, button, script, style, .katex")) continue;
-    if (node.nodeValue && (node.nodeValue.includes(":\\") || node.nodeValue.includes(":/") || node.nodeValue.includes("\\\\"))) {
+    if (node.nodeValue && (node.nodeValue.includes(":\\") || node.nodeValue.includes(":/") || node.nodeValue.includes("\\\\") || node.nodeValue.includes("."))) {
       textNodes.push(node);
     }
   }
   textNodes.forEach((tn) => {
     const val = tn.nodeValue;
-    _INLINE_WIN_FILE_RE.lastIndex = 0;
-    if (!_INLINE_WIN_FILE_RE.test(val)) return;
-    _INLINE_WIN_FILE_RE.lastIndex = 0;
+    // Ghép các chỗ khớp của hai regex (tuyệt đối trước, tương đối sau), bỏ chỗ chồng lấn
+    const hits = [];
+    for (const re of [_INLINE_WIN_FILE_RE, _INLINE_REL_FILE_RE]) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(val)) !== null) {
+        if (!hits.some((h) => m.index < h.end && m.index + m[1].length > h.start)) hits.push({ start: m.index, end: m.index + m[1].length, p: m[1] });
+      }
+    }
+    if (!hits.length) return;
+    hits.sort((a, b) => a.start - b.start);
     const frag = document.createDocumentFragment();
     let last = 0;
-    let m;
-    while ((m = _INLINE_WIN_FILE_RE.exec(val)) !== null) {
-      if (m.index > last) frag.append(document.createTextNode(val.slice(last, m.index)));
-      const p = m[1];
-      frag.append(makeFileLinkEl(document, p, p));
-      last = m.index + p.length;
+    for (const h of hits) {
+      if (h.start > last) frag.append(document.createTextNode(val.slice(last, h.start)));
+      frag.append(makeFileLinkEl(document, h.p, h.p));
+      last = h.end;
     }
     if (last < val.length) frag.append(document.createTextNode(val.slice(last)));
     tn.replaceWith(frag);
