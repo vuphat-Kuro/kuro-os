@@ -37,6 +37,42 @@ def _cai_dat_pet(saved) -> dict:
             "hien": s.get("hien") if isinstance(s.get("hien"), bool) else True}
 
 
+LENH_NHANH_TEP = ROOT / "state" / "pet-lenh-nhanh.txt"
+LENH_NHANH_MAC_DINH = """# Lệnh nhanh của Kuro pet: mỗi dòng "Tên | câu hỏi mẫu". {copy} = chữ vừa copy, {thang} {nam} = tháng, năm hiện tại.
+# Bấm vào pet > Lệnh nhanh > chọn một dòng: chat nhỏ mở với câu hỏi điền sẵn, sửa rồi tự gửi. Dòng bắt đầu bằng # bị bỏ qua.
+Bóc khối lượng bản vẽ PDF | Bóc khối lượng từ bản vẽ PDF sau, lập bảng theo hạng mục (đơn vị, khối lượng, diễn giải, nguồn trang/hình chiếu), lưu ra Excel:
+Tóm tắt văn bản vừa copy | Tóm tắt ngắn văn bản sau, nêu việc phải làm, thời hạn, ai chịu trách nhiệm: {copy}
+Tra BCSL tháng này | Tra báo cáo sản lượng tháng {thang}/{nam} của gói thầu:
+Soát hồ sơ nghiệm thu | Soát bộ hồ sơ nghiệm thu sau theo skill qc-nghiem-thu-ho-so, liệt kê chỗ thiếu, sai, mâu thuẫn:
+Lập biện pháp thi công | Lập biện pháp thi công cho hạng mục:
+Tra hợp đồng | Tra hợp đồng qua tệp danh mục (không quét cả thư mục), số hợp đồng hoặc tên dự án:
+"""
+
+
+def _doc_lenh_nhanh(tep=None) -> list[tuple[str, str]]:
+    """(tên, câu hỏi mẫu) từ tệp lệnh nhanh; chưa có tệp thì tạo từ mẫu mặc định."""
+    tep = tep or LENH_NHANH_TEP
+    try:
+        noi_dung = tep.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        tep.parent.mkdir(parents=True, exist_ok=True)
+        tep.write_text(LENH_NHANH_MAC_DINH, encoding="utf-8")
+        noi_dung = LENH_NHANH_MAC_DINH
+    ra = []
+    for dong in noi_dung.splitlines():
+        if dong.strip() and not dong.lstrip().startswith("#") and "|" in dong:
+            ten, mau = dong.split("|", 1)
+            if ten.strip() and mau.strip():
+                ra.append((ten.strip(), mau.strip()))
+    return ra[:20]
+
+
+def _dien_mau(mau: str, copy: str = "", luc=None) -> str:
+    import datetime as _dt
+    luc = luc or _dt.datetime.now()
+    return mau.replace("{thang}", f"{luc.month:02d}").replace("{nam}", str(luc.year)).replace("{copy}", copy[:6000])
+
+
 def _kep_vao_man_hinh(x, y, w, h, vx, vy, vw, vh) -> tuple[int, int]:
     """Kéo cửa sổ w x h vào trong màn hình ảo (vx, vy, vw, vh), chừa ít nhất toàn bộ thân pet."""
     return max(vx, min(x, vx + vw - w)), max(vy, min(y, vy + vh - h))
@@ -839,7 +875,8 @@ class PetController:
     WM_DROPFILES = 0x233
     WM_KHUNG, WM_VE, WM_BONG = 0x8001, 0x8002, 0x8003   # WM_APP + n: luồng khác báo khung mới / vẽ lại / bong bóng
     SW_HIDE, SW_SHOWNOACTIVATE = 0, 4
-    TRANG_THAI = ("ranh", "nghi", "lam", "viet", "tin_moi", "lo")   # do cửa sổ chính báo
+    TRANG_THAI = ("ranh", "nghi", "lam", "viet", "tin_moi", "lo", "noi")   # do cửa sổ chính báo (noi: đang điều khiển CAD)
+    DONG_TAC_JS = ("nhac", "cap_nhat", "an", "ket_noi", "yeu", "vay")      # động tác một lần cửa sổ chính được gọi
     MOT_LAN = ("vay", "nhay", "ngo", "yeu")                          # rảnh lâu thì chọn ngẫu nhiên một động tác
     NGU_SAU_S = 300
 
@@ -1021,6 +1058,7 @@ class PetController:
                 if hwnd == self.hwnd_bb:
                     self._an_bong_bong()
                     self.mo_kuro("mini")
+                    self._js("window.__petBamBongBong && window.__petBamBongBong()", cho=0.5)
                     return 0
                 pt = self._w.POINT()
                 self._u.GetCursorPos(self._c.byref(pt))
@@ -1163,6 +1201,14 @@ class PetController:
             self._mot_lan("an")
             self.gan_cho_kuro("tep", tep)
 
+    def dong_tac(self, ten: str) -> bool:
+        """Cửa sổ chính gọi một động tác một lần (nhắc việc, có bản mới, tệp mới...)."""
+        if ten not in self.DONG_TAC_JS or ten not in self.khung:
+            return False
+        self._phu, self._phu_luc, self._i, self._ranh_tu = ten, time.time(), 0, time.time()
+        self._u.PostMessageW(self.hwnd, self.WM_VE, 1, 0)
+        return True
+
     def _mot_lan(self, ten: str):
         if ten in self.khung:
             self._phu, self._phu_luc, self._i, self._ranh_tu = ten, time.time(), 0, time.time()
@@ -1216,6 +1262,39 @@ class PetController:
             else:
                 self._js(f"window.__petBongBong && window.__petBongBong({json.dumps('Clipboard đang trống: copy chữ, ảnh hoặc tệp rồi bấm lại.')}, 'canh', 5000)")
 
+    def lenh_nhanh(self, mau: str):
+        """Câu hỏi mẫu điền sẵn vào chat nhỏ; người dùng sửa rồi tự gửi."""
+        self.mo_kuro("mini")
+        self._js(f"window.__petDien && window.__petDien({json.dumps(_dien_mau(mau, _doc_clipboard_chu()))})", cho=0.45)
+
+    def sua_lenh_nhanh(self):
+        _doc_lenh_nhanh()   # chưa có tệp thì tạo từ mẫu
+        try:
+            os.startfile(str(LENH_NHANH_TEP))
+        except OSError as e:
+            print(f"[Pet] Không mở được {LENH_NHANH_TEP}: {e}")
+
+    def noi_cau_hoi(self):
+        """Chat nhỏ + bật nhập giọng nói của Windows (Win+H) vào ô chat."""
+        import ctypes
+        self.mo_kuro("mini")
+        time.sleep(0.8)
+        kb = ctypes.windll.user32.keybd_event
+        kb(0x5B, 0, 0, 0); kb(0x48, 0, 0, 0); kb(0x48, 0, 2, 0); kb(0x5B, 0, 2, 0)   # Win + H
+
+    def kiem_tra_ket_noi(self):
+        """AutoCAD (cả Civil 3D), Revit, Tekla, Navisworks đang mở chưa: Kuro chỉ điều khiển được app đang mở."""
+        import psutil
+        ten = {p.info["name"].lower() for p in psutil.process_iter(["name"]) if p.info["name"]}
+        app = [("AutoCAD / Civil 3D", "acad.exe"), ("Revit", "revit.exe"), ("Tekla", "teklastructures.exe"),
+               ("Navisworks", "roamer.exe")]
+        mo = [nhan for nhan, exe in app if exe in ten]
+        chua = [nhan for nhan, exe in app if exe not in ten]
+        self.dong_tac("ket_noi")
+        chu = (f"🔌 Đang mở: {', '.join(mo)}. Kuro điều khiển được." if mo else "🔌 Chưa mở AutoCAD/Revit/Tekla/Navisworks.") + (
+            f" Chưa mở: {', '.join(chua)}." if mo and chua else "")
+        self._js(f"window.__petBongBong && window.__petBongBong({json.dumps(chu)}, 'xong', 8000)")
+
     # ---------- điều khiển từ cửa sổ chính / menu
     def gui_trang_thai(self, t: str):
         if t in self.TRANG_THAI and t != self.trang_thai:
@@ -1259,7 +1338,7 @@ class PetController:
 
         def _show():
             try:
-                from System.Windows.Forms import ContextMenuStrip, Cursor, ToolStripSeparator
+                from System.Windows.Forms import ContextMenuStrip, Cursor, ToolStripMenuItem, ToolStripSeparator
                 from System.Drawing import Font, FontStyle
                 m = ContextMenuStrip()
                 m.ShowImageMargin = False
@@ -1274,9 +1353,20 @@ class PetController:
                 co = self.cai["co"]
                 them("🖥  Mở Kuro", lambda: self.mo_kuro("full"), dam=True)
                 them("💬  Mở chat nhỏ", lambda: self.mo_kuro("mini"))
+                them("🎤  Nói câu hỏi (giọng nói Windows)", self.noi_cau_hoi)
                 m.Items.Add(ToolStripSeparator())
+                nhanh = ToolStripMenuItem("⚡  Lệnh nhanh")
+                for ten, mau in _doc_lenh_nhanh():
+                    con = nhanh.DropDownItems.Add(ten)
+                    con.Click += (lambda mau: lambda s, e: threading.Thread(target=self.lenh_nhanh, args=(mau,),
+                                                                             daemon=True).start())(mau)
+                nhanh.DropDownItems.Add(ToolStripSeparator())
+                sua = nhanh.DropDownItems.Add("✏️  Sửa danh sách lệnh nhanh (Notepad)")
+                sua.Click += lambda s, e: threading.Thread(target=self.sua_lenh_nhanh, daemon=True).start()
+                m.Items.Add(nhanh)
                 them("📷  Chụp màn hình hỏi Kuro", self.chup_man_hinh)
                 them("📋  Hỏi về thứ vừa copy (chữ, ảnh, tệp)", self.hoi_thu_vua_copy)
+                them("🔌  Kiểm tra AutoCAD / Revit", self.kiem_tra_ket_noi)
                 m.Items.Add(ToolStripSeparator())
                 them("➕  Phóng to", lambda: self.doi_co(1), co < len(PET_CO))
                 them("➖  Thu nhỏ", lambda: self.doi_co(-1), co > 1)
@@ -1363,6 +1453,10 @@ class DesktopApi:
     def pet_khung(self, w: int, h: int, ra: dict) -> bool:
         """dashboard/pet.js gửi khung hình pet đã vẽ (PNG base64 theo trạng thái)."""
         return bool(self._pet is not None and self._pet.nhan_khung(int(w), int(h), ra))
+
+    def pet_dong_tac(self, ten: str) -> bool:
+        """Động tác một lần của pet do giao diện gọi: nhac, cap_nhat, an, ket_noi, yeu, vay."""
+        return bool(self._pet is not None and self._pet.san_sang() and self._pet.dong_tac(str(ten)))
 
     def pet_bong_bong(self, png: str, w: int, h: int, ms: int = 8000) -> bool:
         """dashboard/pet.js gửi bong bóng chữ đã vẽ (PNG base64) để hiện cạnh pet."""

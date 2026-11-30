@@ -93,7 +93,19 @@ def luu_khoi_luong(ten: str, bang: list[list], nguon: str, ghi_chu: str = "") ->
         return f"[LỖI] {e}"
 
 
-TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "chay_ma_kho", "phong_to_pdf", "luu_khoi_luong"]
+@srv.tool(description="Đặt/xem/xoá NHẮC VIỆC theo lịch của người dùng (vd 'nhắc tôi ngày 25 hằng tháng 8h làm BCSL'); "
+                      "đến giờ Kuro pet hiện bong bóng nhắc, không gọi AI. hanh_dong: them | xem | xoa; ten: việc cần nhắc; "
+                      "cron 5 trường 'phút giờ ngày tháng thứ' (vd '0 8 25 * *' = 8h ngày 25 hằng tháng, '30 16 * * 5' = "
+                      "16h30 thứ Sáu); noi_dung: lời nhắc; mot_lan: chỉ nhắc 1 lần; id: mã khi xoá.")
+def hen_nhac(hanh_dong: str = "xem", ten: str = "", cron: str = "", noi_dung: str = "", mot_lan: bool = False,
+             id: str = "") -> str:
+    with contextlib.redirect_stdout(sys.stderr):
+        import scheduler   # nhập muộn: kéo theo engine, chỉ cần khi AI đặt nhắc
+    return scheduler.lenh_nhac(hanh_dong, ten, cron, noi_dung, mot_lan, id)
+
+
+TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "chay_ma_kho", "phong_to_pdf", "luu_khoi_luong",
+         "hen_nhac"]
 
 if __name__ == "__main__":
     srv.run("stdio")

@@ -37,6 +37,7 @@ import cli_engines
 import config
 import engine
 from tra_cuu_hop_dong import tra_cuu_hop_dong
+import pet_theo_doi
 import scheduler
 import store
 import telegram
@@ -108,13 +109,37 @@ async def fs_watcher_loop() -> None:
             await asyncio.sleep(3)
 
 
+async def pet_tep_moi_loop() -> None:
+    """Kuro pet báo tệp mới trong thư mục dự án (specs/006). Chỉ quét khi có cửa sổ Kuro đang mở."""
+    td = pet_theo_doi.TheoDoi()
+    while True:
+        try:
+            await asyncio.sleep(10)
+            if not manager.active_connections:
+                continue
+            moi = await asyncio.to_thread(td.quet, engine.active_workspace_dir())
+            if moi:
+                await manager.broadcast({"type": "tep_moi", "tep": moi})
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            print(f"[pet] quét tệp mới: {type(e).__name__}: {e}")
+
+
+async def _bao_lich_xong(phien: str, ten: str, ket_qua: str) -> None:
+    """Việc hẹn chạy xong (nhắc việc hoặc việc có AI): Kuro pet hiện bong bóng, bấm mở phiên kết quả."""
+    await manager.broadcast({"type": "nhac", "phien": phien, "ten": ten, "text": ket_qua[:400]})
+
+
 @asynccontextmanager
 async def lifespan(app):
     config.ensure_dirs()
     store.init()
+    scheduler.khi_xong = _bao_lich_xong
     tasks = [
         asyncio.create_task(scheduler.loop(telegram.notify if config.TG_TOKEN else None)),
         asyncio.create_task(fs_watcher_loop()),
+        asyncio.create_task(pet_tep_moi_loop()),
     ]
     if config.TG_TOKEN:
         tasks.append(asyncio.create_task(telegram.loop()))

@@ -11,6 +11,8 @@
     ranh: "idle", nghi: "thinking", lam: "working", viet: "replying", tin_moi: "success", lo: "error",
     ngu: "sleeping", nghe: "connecting", keo: "idle", an: "updating",
     vay: "replying", nhay: "success", ngo: "idle", yeu: "replying",   // động tác một lần khi rảnh lâu
+    noi: "connecting",                                                // đang điều khiển AutoCAD/Revit (specs/006)
+    nhac: "idle", cap_nhat: "updating", ket_noi: "connecting",        // nhắc việc (đồng hồ), có bản mới, kiểm tra kết nối
   };
   // Cử động: mỗi khung [dx, dy, góc (độ), co giãn], ms mỗi khung
   const DONG = {
@@ -28,6 +30,11 @@
     nhay: { ms: 130, f: [[0, 1, 0, 0.97], [0, -7], [0, -12], [0, -7], [0, 1, 0, 0.97], [0, 0]] },
     ngo: { ms: 340, f: [[-2, 0, -3], [-2, 0, -3], [0, 0, 0], [2, 0, 3], [2, 0, 3], [0, 0, 0]] },
     yeu: { ms: 260, f: [[0, 0, 0, 1], [0, -1, 0, 1.04], [0, 0, 0, 1], [0, -1, 0, 1.04]] },
+    noi: { ms: 300, f: [[0, 0, -1], [0, -1, 0], [0, 0, 1], [0, -1, 0]] },
+    nhac: { ms: 120, f: [[0, -4, -4], [0, -6, 4], [0, -4, -4], [0, -6, 4], [0, -2, -3], [0, -3, 3], [0, 0, 0], [0, 0, 0],
+                         [0, -4, -4], [0, -6, 4], [0, -4, -4], [0, -6, 4], [0, 0, 0]] },
+    cap_nhat: { ms: 260, f: [[0, 0], [0, -2], [0, 0, 0, 1.03], [0, -2], [0, 0], [0, -2], [0, 0, 0, 1.03], [0, 0]] },
+    ket_noi: { ms: 260, f: [[0, 0, -1], [0, -1, 0], [0, 0, 1], [0, -1, 0], [0, 0, -1], [0, 0, 0]] },
   };
 
   async function taiAnh() {
@@ -77,9 +84,11 @@
   };
 
   // Bong bóng chữ cạnh pet (khi cửa sổ Kuro không được chọn): vẽ ra PNG, Python hiện trên cửa sổ phân lớp thứ hai
-  window.__petBongBong = async function (chu, loai = "xong", ms = 8000) {
+  // hanhDong: hàm chạy ở cửa sổ chính khi người dùng bấm bong bóng (mở phiên, gắn tệp, cập nhật...)
+  window.__petBongBong = async function (chu, loai = "xong", ms = 8000, hanhDong = null) {
     const a = api();
     if (!a || typeof a.pet_bong_bong !== "function" || !chu) return false;
+    window.__petBamBongBong = hanhDong;
     const k = window.devicePixelRatio || 1, toiDa = 250, dong = [];
     const c = document.createElement("canvas"), g = c.getContext("2d");
     const font = `600 ${13 * k}px "Segoe UI", Arial, sans-serif`;
@@ -105,7 +114,6 @@
     g.lineWidth = 2 * k; g.strokeStyle = vien; g.stroke();
     g.fillStyle = "#13203f"; g.textBaseline = "top";
     dong.forEach((d, i) => g.fillText(d, x0 + dem, y0 + dem + i * cao));
-    await a.pet_bong_bong(sangPng(c), c.width, c.height, ms);
-    return true;
+    return !!(await a.pet_bong_bong(sangPng(c), c.width, c.height, ms));   // false: pet chưa sẵn sàng hoặc đang ẩn
   };
 })();

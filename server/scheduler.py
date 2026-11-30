@@ -63,6 +63,7 @@ MAC_DINH = [
     {"id": "kiem-tra-kho", "ten": "Kiểm tra kho skill có bản mới", "cron": "0 9 * * 1", "enabled": True,
      "kieu": "kiem-tra-kho"},
 ]
+khi_xong = None   # main.py gán: async (phien, ten, ket_qua) -> báo Kuro pet (specs/006)
 BO_THU_MUC = {".git", ".venv", "node_modules", "__pycache__", ".agents", ".claude", "state"}
 
 
@@ -85,6 +86,60 @@ def ensure_defaults() -> list[dict]:
     if them:
         save(viec + them)
     return viec + them
+
+
+def them_nhac(ten: str, cron: str, noi_dung: str = "", mot_lan: bool = False) -> dict:
+    """Việc nhắc của người dùng (chỉ nhắc, không gọi AI). Cron 5 trường, sai thì ValueError."""
+    ten, cron = (ten or "").strip(), " ".join((cron or "").split())
+    if not ten:
+        raise ValueError("thiếu tên việc cần nhắc")
+    cron_match(cron, datetime.now())   # cron sai -> ValueError có lời giải thích
+    viec = ensure_defaults()
+    v = {"id": f"nhac{int(time.time() * 1000)}", "ten": ten, "cron": cron, "enabled": True, "kieu": "nhac",
+         "noi_dung": (noi_dung or "").strip(), "mot_lan": bool(mot_lan)}
+    save(viec + [v])
+    return v
+
+
+def xoa_nhac(vid: str) -> bool:
+    """Xoá việc nhắc người dùng tạo; việc cài sẵn (báo cáo tuần, soát hồ sơ...) chỉ tắt được, không xoá."""
+    viec = ensure_defaults()
+    con = [v for v in viec if not (v["id"] == vid and v.get("kieu") == "nhac")]
+    if len(con) == len(viec):
+        return False
+    save(con)
+    return True
+
+
+DESC_HEN_NHAC = ("Đặt/xem/xoá NHẮC VIỆC theo lịch của người dùng (vd 'nhắc tôi ngày 25 hằng tháng 8h làm BCSL'). Đến giờ "
+                 "Kuro pet hiện bong bóng nhắc (và Telegram nếu có), không gọi AI. hanh_dong: them | xem | xoa. ten: việc "
+                 "cần nhắc; cron: 5 trường 'phút giờ ngày tháng thứ' giờ máy (vd '0 8 25 * *' = 8h ngày 25 hằng tháng, "
+                 "'30 16 * * 5' = 16h30 thứ Sáu, thứ: 0=CN..6=T7); noi_dung: lời nhắc chi tiết; mot_lan: true nếu chỉ "
+                 "nhắc 1 lần (đặt cron đúng ngày tháng đó); id: mã việc khi xoá. Đặt xong nhắc lại cho người dùng giờ nhắc.")
+
+
+def lenh_nhac(hanh_dong: str, ten: str = "", cron: str = "", noi_dung: str = "", mot_lan: bool = False,
+              id: str = "") -> str:
+    """Công cụ hen_nhac (Claude: calc.py, Codex: kuro_mcp.py)."""
+    try:
+        if hanh_dong == "them":
+            v = them_nhac(ten, cron, noi_dung, mot_lan)
+            return f"Đã đặt nhắc '{v['ten']}' (mã {v['id']}, cron {v['cron']}{', một lần' if v['mot_lan'] else ''})."
+        if hanh_dong == "xoa":
+            return "Đã xoá." if xoa_nhac(id) else f"Không có việc nhắc mã '{id}' (việc cài sẵn chỉ tắt được trong Cài đặt)."
+        ds = [f"- {v['id']}: {v.get('ten')} | cron {v['cron']} | {'bật' if v.get('enabled', True) else 'tắt'}"
+              f"{' | nhắc' if v.get('kieu') == 'nhac' else ''}" for v in ensure_defaults()]
+        return "Các việc hẹn:\n" + "\n".join(ds)
+    except ValueError as e:
+        return f"[LỖI] {e}"
+
+
+def _tat(vid: str) -> None:
+    viec = load()
+    for v in viec:
+        if v["id"] == vid:
+            v["enabled"] = False
+    save(viec)
 
 
 def _ghi_lan_chay(vid: str, ket_qua: str) -> None:
@@ -139,6 +194,9 @@ async def run_job(r: dict, notify=None) -> str:
             _luu_khong_ai(sid, ten, answer)
         else:
             answer = await engine.chat(sid, f"{r['prompt']}\n\nThư mục: {goc}\nTệp mới ({len(moi)}):\n- " + "\n- ".join(moi))
+    elif kieu == "nhac":
+        answer = r.get("noi_dung") or ten
+        _luu_khong_ai(sid, ten, f"⏰ {answer}")
     elif kieu == "kiem-tra-kho":
         moi = await asyncio.to_thread(kho.kiem_tra_nguon)
         answer = ("Kho skill có bản mới, người bảo trì chạy tools/dong_bo_kho.py để đọc duyệt và cập nhật:\n- "
@@ -149,8 +207,15 @@ async def run_job(r: dict, notify=None) -> str:
     else:
         answer = await engine.chat(sid, r["prompt"])
     _ghi_lan_chay(r["id"], answer)
+    if r.get("mot_lan"):
+        _tat(r["id"])
     if notify:
         await notify(f"⏰ {ten}\n\n{answer}")
+    if khi_xong:
+        try:
+            await khi_xong(sid, ten, answer)
+        except Exception as e:   # pet không báo được thì thôi, việc hẹn vẫn xong
+            print(f"[nhắc hẹn] báo pet: {e}")
     return answer
 
 

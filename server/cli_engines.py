@@ -104,7 +104,7 @@ async def agy_model_for_thinking(model: str | None, thinking: str | None) -> str
 
 
 KURO_MCP_TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "chay_ma_kho", "phong_to_pdf",
-                  "luu_khoi_luong"]   # = kuro_mcp.TOOLS
+                  "luu_khoi_luong", "hen_nhac"]   # = kuro_mcp.TOOLS
 
 
 def kuro_mcp_args() -> list[str]:

@@ -19,6 +19,30 @@ import store  # noqa: E402
 
 
 class Cron(unittest.TestCase):
+    def test_nhac_viec(self):
+        """specs/006: đặt nhắc (cron sai bị từ chối), nhắc một lần tự tắt sau khi báo, báo pet qua khi_xong."""
+        import asyncio
+        with tempfile.TemporaryDirectory() as d:
+            cu = (config.REMINDERS_FILE, config.STATE, scheduler._luu_khong_ai, scheduler.khi_xong)
+            config.REMINDERS_FILE, config.STATE = Path(d) / "nhac.json", Path(d)
+            scheduler._luu_khong_ai = lambda *a: None   # không ghi vào kho phiên thật
+            bao = []
+
+            async def _bao(*a):
+                bao.append(a)
+            scheduler.khi_xong = _bao
+            try:
+                self.assertIn("[LỖI]", scheduler.lenh_nhac("them", "BCSL", "0 8 25 *"))          # thiếu 1 trường
+                self.assertIn("Đã đặt", scheduler.lenh_nhac("them", "Nộp BCSL", "0 8 25 * *", "gửi phòng KT", True))
+                v = next(v for v in scheduler.load() if v.get("kieu") == "nhac")
+                self.assertEqual(asyncio.run(scheduler.run_job(v)), "gửi phòng KT")
+                self.assertFalse(next(x for x in scheduler.load() if x["id"] == v["id"])["enabled"])   # một lần: tự tắt
+                self.assertEqual(bao[0][1:], ("Nộp BCSL", "gửi phòng KT"))
+                self.assertIn("Đã xoá", scheduler.lenh_nhac("xoa", id=v["id"]))
+                self.assertIn("Không có", scheduler.lenh_nhac("xoa", id="bao-cao-tuan"))           # việc cài sẵn: không xoá
+            finally:
+                config.REMINDERS_FILE, config.STATE, scheduler._luu_khong_ai, scheduler.khi_xong = cu
+
     def test_monday_7am(self):
         self.assertTrue(scheduler.cron_match("0 7 * * 1", datetime(2026, 11, 2, 7, 0)))   # thứ Hai
         self.assertFalse(scheduler.cron_match("0 7 * * 1", datetime(2026, 11, 3, 7, 0)))  # thứ Ba
@@ -544,6 +568,37 @@ class KuroPet(unittest.TestCase):
         self.assertEqual(kep(5000, 3000, 180, 210, 0, 0, 2560, 1600), (2380, 1390))      # rút màn hình phụ
         self.assertEqual(kep(-3000, 100, 180, 210, -1920, 0, 4480, 1600), (-1920, 100))  # màn hình bên trái
         self.assertEqual(kep(100, 100, 180, 210, 0, 0, 2560, 1600), (100, 100))
+
+    def test_quet_tep_moi(self):
+        """specs/006: lần quét đầu chỉ ghi nhận; tệp mới báo khi đã đứng yên 2 lần quét; chỉ quét 01_TAI_LIEU."""
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server"))
+        import pet_theo_doi
+        with tempfile.TemporaryDirectory() as d:
+            goc = Path(d)
+            (goc / "01_TAI_LIEU").mkdir()
+            (goc / "02_KURO_XU_LY").mkdir()
+            (goc / "01_TAI_LIEU" / "cu.pdf").write_bytes(b"x")
+            td = pet_theo_doi.TheoDoi()
+            self.assertEqual(td.quet(goc), [])                                   # lần đầu: chỉ ghi nhận
+            moi = goc / "01_TAI_LIEU" / "Tru P5.pdf"
+            moi.write_bytes(b"pdf")
+            (goc / "02_KURO_XU_LY" / "ket_qua.xlsx").write_bytes(b"k")         # tệp Kuro tạo: không báo
+            (goc / "01_TAI_LIEU" / "ghi.txt").write_bytes(b"t")                # không phải tệp hồ sơ
+            self.assertEqual(td.quet(goc), [])                                   # còn đang chép?
+            self.assertEqual(td.quet(goc), [str(moi)])
+            self.assertEqual(td.quet(goc), [])                                   # không báo lại
+
+    def test_lenh_nhanh(self):
+        """specs/006: tệp lệnh nhanh tạo từ mẫu khi chưa có; điền {thang} {nam} {copy}."""
+        from datetime import datetime as _dt
+        with tempfile.TemporaryDirectory() as d:
+            tep = Path(d) / "pet-lenh-nhanh.txt"
+            ds = self.ad._doc_lenh_nhanh(tep)
+            self.assertTrue(tep.is_file())
+            self.assertEqual(ds[0][0], "Bóc khối lượng bản vẽ PDF")
+            tep.write_text("# ghi chú\nA | hỏi {thang}/{nam}: {copy}\nhỏng không có gạch\n", encoding="utf-8")
+            self.assertEqual(self.ad._doc_lenh_nhanh(tep), [("A", "hỏi {thang}/{nam}: {copy}")])
+        self.assertEqual(self.ad._dien_mau("hỏi {thang}/{nam}: {copy}", "x", _dt(2026, 3, 9)), "hỏi 03/2026: x")
 
     def test_bieu_cam_uu_tien(self):
         """specs/005: bị kéo > động tác một lần > chờ chụp màn hình > ngủ khi rảnh lâu > trạng thái Kuro báo."""

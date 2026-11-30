@@ -2373,6 +2373,14 @@ function connect() {
       }
 
       // 4b. Các sự kiện hệ thống KHÔNG phải luồng streaming AI (tránh gắn nhầm trạng thái "Đang xử lý")
+      if (m.type === "tep_moi") {   // tệp mới trong thư mục dự án (server/pet_theo_doi.py)
+        if (window.__petTepMoi) window.__petTepMoi(m.tep || []);
+        return;
+      }
+      if (m.type === "nhac") {      // việc hẹn chạy xong / đến giờ nhắc (server/scheduler.py)
+        if (window.__petNhac) window.__petNhac(m);
+        return;
+      }
       if (m.type === "fs_changed") {
         scheduleFsAutoRefresh();
         return;
@@ -2423,7 +2431,9 @@ function connect() {
         sessData.lastEventAt = Date.now();
       }
       if (sessData && (m.type === "tool" || m.type === "text")) {
-        document.body.dataset.pet = m.type === "tool" ? "lam" : "viet";
+        // công cụ điều khiển AutoCAD/Revit/IFC: pet hiện hình kết nối thay cho làm việc
+        document.body.dataset.pet = m.type !== "tool" ? "viet"
+          : (/autocad|revit|acad|ifc|tekla|civil|navis|solidcraft/i.test(m.name || "") ? "noi" : "lam");
         capNhatPet();
       }
 
@@ -5308,6 +5318,7 @@ async function checkUpdate(force = false) {
     if (!res.ok) return;
     const u = await res.json();
     versionData = u;
+    if (u.update_available && window.__petBaoBanMoi) window.__petBaoBanMoi(u.latest);
 
     // Cập nhật các nhãn số phiên bản
     const curText = "v" + (u.current || "1.5.11");
@@ -7745,6 +7756,37 @@ window.__petHoiDoan = function(chu) {
   chatInput.focus();
 };
 window.addEventListener("focus", () => { if (_petTinMoi || _petLo) { _petTinMoi = _petLo = false; capNhatPet(); } });
+// Lệnh nhanh của pet: câu hỏi mẫu điền sẵn (thay nội dung ô chat), người dùng sửa rồi tự gửi
+window.__petDien = function(chu) {
+  if (!chatInput) return;
+  chatInput.value = chu;
+  chatInput.dispatchEvent(new Event("input", { bubbles: true }));
+  chatInput.focus();
+  chatInput.setSelectionRange(chu.length, chu.length);
+};
+const _petDongTac = (ten) => { const a = _floatingDesktopApi(); if (a && a.pet_dong_tac) a.pet_dong_tac(ten).catch(() => {}); };
+// Tệp mới trong thư mục dự án: bấm bong bóng -> đường dẫn vào chat nhỏ
+window.__petTepMoi = function(tep) {
+  if (!tep.length || !window.__petBongBong) return;
+  const ten = tep.map((p) => p.split(/[\\/]/).pop());
+  _petDongTac("an");
+  window.__petBongBong(`📄 Có tệp mới: ${ten.slice(0, 2).join(", ")}${ten.length > 2 ? ` (+${ten.length - 2})` : ""}. Bấm để hỏi Kuro.`,
+    "moi", 12000, () => window.__petGanTep(tep));
+};
+// Nhắc việc / việc hẹn xong: bấm bong bóng -> mở phiên kết quả
+window.__petNhac = function(m) {
+  if (!window.__petBongBong) return;
+  _petDongTac("nhac");
+  window.__petBongBong(`⏰ ${m.ten}: ${_petGon(m.text, 100)}`, "canh", 15000, () => { if (m.phien) openSession(m.phien); });
+};
+// Có Kuro bản mới: báo một lần mỗi phiên bản; bấm bong bóng -> cập nhật (có hỏi lại)
+var _petDaBaoBanMoi = "";
+window.__petBaoBanMoi = async function(ban) {
+  if (!ban || _petDaBaoBanMoi === ban || !window.__petBongBong) return;
+  _petDongTac("cap_nhat");
+  if (await window.__petBongBong(`⬆️ Có Kuro bản mới v${ban}. Bấm để cập nhật.`, "moi", 15000, () => runSelfUpdate(false)))
+    _petDaBaoBanMoi = ban;
+};
 
 function initKuroFloatingMode() {
   const api = _floatingDesktopApi();
