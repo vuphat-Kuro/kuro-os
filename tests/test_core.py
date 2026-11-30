@@ -18,6 +18,29 @@ import scheduler  # noqa: E402
 import store  # noqa: E402
 
 
+class McpNgoai(unittest.TestCase):
+    def test_revit_cho_codex_va_claude(self):
+        """MCP ngoài (gói revit) nạp khi câu hỏi nhắc Revit; Codex nhận cờ -c, tool được duyệt sẵn."""
+        import cli_engines
+        import engine
+        with tempfile.TemporaryDirectory() as d:
+            cu = config.MCP_FILE
+            config.MCP_FILE = Path(d) / "mcp.json"
+            config.MCP_FILE.write_text(json.dumps({"mcpServers": {"revit-mcp": {
+                "command": "node", "args": ["C:/x/index.js"], "_kuro": {"khi_can": True, "tu_khoa": ["revit"]}}}}),
+                encoding="utf-8")
+            try:
+                self.assertEqual(cli_engines.mcp_ngoai_args("tính dầm", None), [])            # không nhắc: không nạp
+                a = cli_engines.mcp_ngoai_args("vẽ vào Revit đang mở", None)
+                self.assertIn('mcp_servers.revit-mcp.command="node"', a)
+                self.assertIn('mcp_servers.revit-mcp.args=["C:/x/index.js"]', a)
+                self.assertIn('mcp_servers.revit-mcp.default_tools_approval_mode="approve"', a)
+                nap = engine.mcp_cho_luot("vẽ vào Revit", None)[0]
+                self.assertNotIn("_kuro", nap["revit-mcp"])                                    # khoá riêng Kuro bỏ trước khi đưa AI
+            finally:
+                config.MCP_FILE = cu
+
+
 class Cron(unittest.TestCase):
     def test_nhac_viec(self):
         """specs/006: đặt nhắc (cron sai bị từ chối), nhắc một lần tự tắt sau khi báo, báo pet qua khi_xong."""

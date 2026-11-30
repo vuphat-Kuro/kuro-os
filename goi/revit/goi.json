@@ -1,0 +1,22 @@
+{
+  "ten": "Revit - điều khiển mô hình đang mở (MCP)",
+  "mo_ta": "Kuro đọc và dựng trực tiếp trong Revit đang mở: lọc cấu kiện, thống kê, khối lượng vật liệu, tạo level, lưới trục, tường, dầm, cột, phòng, chạy mã C# trong Revit. Dùng mcp-servers-for-revit v1.0.0 (MIT, GitHub): cài plugin cho đúng bản Revit 2020-2026 trên máy (tải có kiểm SHA-256) và máy chủ MCP npm mcp-server-for-revit@1.0.0 (cài vào state/goi/revit-mcp). Cần Node.js. Revit 2026: Kuro cài thêm add-in nhỏ tự bật dịch vụ MCP mỗi khi mở Revit (mã nguồn trong goi/revit/tu-bat; Revit hỏi thì chọn Always Load). Bản Revit khác: bấm Revit MCP Switch trên tab Add-ins trước khi nhờ Kuro.",
+  "pip": [],
+  "import": [],
+  "phien_ban": "1.0.0",
+  "kiem_tra": "scripts/revit_setup.py status",
+  "mcp_cai": true,
+  "mcp": {
+    "revit-mcp": {
+      "command": "node",
+      "args": [
+        "${KURO_ROOT}/state/goi/revit-mcp/node_modules/mcp-server-for-revit/build/index.js"
+      ]
+    }
+  },
+  "mcp_tu_khoa": [
+    "revit",
+    "mô hình bim",
+    "mô hình revit"
+  ]
+}

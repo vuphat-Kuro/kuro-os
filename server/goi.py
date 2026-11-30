@@ -482,19 +482,26 @@ def _mcp_da_dang_ky(m: dict) -> bool:
     return bool(ten) and all(t in have for t in ten)
 
 
+def _mcp_cai_chay(gid: str, base: Path, m: dict, nguon: str, bat: bool) -> str:
+    """Thành phần MCP cần cài riêng (vd plugin Revit, cầu nối npm): chạy script trước khi ghi cấu hình MCP."""
+    if not m.get("mcp_cai"):
+        return ""
+    found = _setup_script(base, m, nguon)
+    if not found:
+        raise ValueError(f"Plugin '{gid}' khai mcp_cai nhưng thiếu script kiem_tra.")
+    rc, res = _run_setup_cmd(found[0], ["mcp-install" if bat else "mcp-uninstall"], timeout=300)
+    if rc != 0 or not res.get("ok", True):
+        raise ValueError(str(res.get("thong_bao") or "Cài thành phần MCP không thành công."))
+    return str(res.get("thong_bao") or "")
+
+
 def mcp_bat(gid: str, bat: bool) -> str:
     """Thêm/bớt RIÊNG khối MCP của plugin trong state/mcp.json (không đụng skill). Có hiệu lực cho phiên chat mới."""
     base, m, nguon = _find_plugin(gid)
     cfg = _validate_mcp(m["mcp"])
     if not cfg:
         raise ValueError(f"Plugin '{gid}' không có MCP.")
-    if m.get("mcp_cai"):   # thành phần MCP cần cài riêng (vd cầu nối npm): chạy script trước khi ghi cấu hình
-        found = _setup_script(base, m, nguon)
-        if not found:
-            raise ValueError(f"Plugin '{gid}' khai mcp_cai nhưng thiếu script kiem_tra.")
-        rc, res = _run_setup_cmd(found[0], ["mcp-install" if bat else "mcp-uninstall"], timeout=170)
-        if rc != 0 or not res.get("ok", True):
-            raise ValueError(str(res.get("thong_bao") or "Cài thành phần MCP không thành công."))
+    _mcp_cai_chay(gid, base, m, nguon, bat)
     data = _doc_mcp()
     owned = set((da_cai().get(gid) or {}).get("mcp") or [])
     for srv, c in cfg.items():
@@ -524,6 +531,7 @@ def cai(gid: str) -> str:
                 raise ValueError(f"MCP server '{srv}' đã tồn tại trong state/mcp.json (thuộc cấu hình khác).")
 
     _cai_pip(pip_specs, m["import"])
+    ghi_chu_mcp = _mcp_cai_chay(gid, base, m, nguon, True) if mcp_cfg else ""
 
     if mcp_cfg:
         mcp_data = _doc_mcp()
@@ -559,9 +567,8 @@ def cai(gid: str) -> str:
         parts.append("Skill " + ", ".join(f"`{s}`" for s in m["skills"]) + " tự nạp khi việc liên quan")
     if m["agents"]:
         parts.append(f"{len(m['agents'])} cộng sự (agent) mới")
-    if mcp_cfg:
-        mcp_tools = ", ".join(f"`mcp__{k}`" for k in sorted(mcp_cfg.keys()))
-        parts.append(f"MCP {', '.join(sorted(mcp_cfg.keys()))} (nhớ thêm {mcp_tools} vào Tool được phép nếu cần)")
+    if mcp_cfg:   # công cụ của MCP Kuro nạp được cho phép tự động (engine.options), không phải thêm tay
+        parts.append(f"MCP {', '.join(sorted(mcp_cfg.keys()))}" + (f" ({ghi_chu_mcp.strip()})" if ghi_chu_mcp else ""))
     detail = (". " + "; ".join(parts) + ".") if parts else "."
     return (f"Đã cài plugin '{gid}' ({m['ten']}){detail} "
             "Mở cuộc trò chuyện mới để AI nhận đầy đủ kỹ năng mới.")

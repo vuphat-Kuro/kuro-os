@@ -490,7 +490,9 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
         # Hai lớp chặn: `tools` gỡ hẳn tool built-in ngoài danh sách (dontAsk một mình vẫn cho chạy
         # lệnh Bash "chỉ đọc" như echo - đã thử thật); dontAsk từ chối MCP tool chưa được liệt kê.
         tools=[t for t in config.ALLOWED_TOOLS if not t.startswith("mcp__")] + (["Skill"] if du_an_co_skill else []) + ["Agent"],
-        allowed_tools=config.ALLOWED_TOOLS + ["Agent"] + calc.KHO_TOOLS + ctx_allowed,   # kho luôn bật (specs/002); mã vẫn phải duyệt
+        # kho luôn bật (specs/002); MCP ngoài (Revit, AutoCAD...) người dùng đã cài qua gói/state/mcp.json: cho dùng mọi tool của
+        # nó (trước đây phải thêm tay mcp__<tên> vào KURO_ALLOWED_TOOLS, không thì dontAsk chặn hết -> "không có kết nối revit-mcp")
+        allowed_tools=config.ALLOWED_TOOLS + ["Agent"] + calc.KHO_TOOLS + ctx_allowed + [f"mcp__{t}" for t in mcp_nap],
         agents=load_agents(),
         permission_mode="dontAsk",
         hooks={"PreToolUse": [HookMatcher(hooks=[chan_xoa_kho_mang])]},
