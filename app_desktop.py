@@ -22,6 +22,37 @@ if str(SERVER_DIR) not in sys.path:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+
+def _doc_pet() -> list[str]:
+    """Hình Kuro pixel của chế độ bong bóng (dashboard vẽ cùng tệp này); lỗi thì quay về bong bóng tròn."""
+    try:
+        import json as _json
+        rows = _json.loads((ROOT / "dashboard" / "kuro_pet.json").read_text(encoding="utf-8"))["rows"]
+        return rows if rows and len({len(r) for r in rows}) == 1 else []
+    except Exception:
+        return []
+
+
+_PET_ROWS = _doc_pet()
+PET_SCALE = 3   # mặc định 1 ô = 3 px: Kuro 32x36 ô = 96x108 px
+PET_MIN, PET_MAX = 2, 6
+
+
+def _pet_runs() -> list[tuple[int, int, int]]:
+    """(hàng, cột đầu, cột cuối+1) của các đoạn ô có màu liền nhau."""
+    out = []
+    for y, r in enumerate(_PET_ROWS):
+        x = 0
+        while x < len(r):
+            if r[x] == ".":
+                x += 1
+                continue
+            x0 = x
+            while x < len(r) and r[x] != ".":
+                x += 1
+            out.append((y, x0, x))
+    return out
+
 # Đảm bảo stdout và stderr luôn tồn tại và dùng UTF-8 (tránh crash UnicodeEncodeError cp1252 trên Windows)
 if sys.stdout is None or sys.stderr is None:
     try:
@@ -301,6 +332,7 @@ class FloatingWindowController:
         self.theme = _normalize_ui_theme(initial_theme)
         self.auto_dim = True
         self.dim_opacity = 0.72
+        self.pet_scale = PET_SCALE   # cỡ Kuro pixel (px mỗi ô), đổi bằng menu khi bấm vào Kuro
         self._current_alpha = 255
         self._hwnd = 0
         self._stop_event = threading.Event()
@@ -380,6 +412,14 @@ class FloatingWindowController:
 
             g32.CreateEllipticRgn.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int]
             g32.CreateEllipticRgn.restype = wintypes.HRGN
+            g32.CreateRectRgn.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+            g32.CreateRectRgn.restype = wintypes.HRGN
+            g32.CombineRgn.argtypes = [wintypes.HRGN, wintypes.HRGN, wintypes.HRGN, ctypes.c_int]
+            g32.CombineRgn.restype = ctypes.c_int
+            g32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+            g32.DeleteObject.restype = wintypes.BOOL
+            u32.GetDpiForWindow.argtypes = [wintypes.HWND]
+            u32.GetDpiForWindow.restype = wintypes.UINT
 
             dwm.DwmSetWindowAttribute.argtypes = [
                 wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD
@@ -433,7 +473,7 @@ class FloatingWindowController:
     def _default_layout(self) -> dict:
         sw, sh = self._get_work_area()
         mini_w, mini_h = 370, 510
-        bubble_sz = 64
+        bubble_sz = len(_PET_ROWS) * PET_SCALE if _PET_ROWS else 64
         full_w = min(1340, max(960, sw - 80))
         full_h = min(880, max(620, sh - 60))
         return {
@@ -469,6 +509,8 @@ class FloatingWindowController:
                     self.auto_dim = saved["auto_dim"]
                 if isinstance(saved.get("dim_opacity"), (int, float)):
                     self.dim_opacity = max(0.45, min(1.0, float(saved["dim_opacity"])))
+                if isinstance(saved.get("pet_scale"), int):
+                    self.pet_scale = max(PET_MIN, min(PET_MAX, saved["pet_scale"]))
         except Exception:
             pass
         return base
@@ -482,6 +524,7 @@ class FloatingWindowController:
                 "bubble": self._layout["bubble"],
                 "auto_dim": self.auto_dim,
                 "dim_opacity": self.dim_opacity,
+                "pet_scale": self.pet_scale,
             }
             _FLOATING_LAYOUT_FILE.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         except Exception:
@@ -559,12 +602,72 @@ class FloatingWindowController:
         except Exception:
             pass
 
+    def _bubble_size(self, hwnd) -> tuple[int, int]:
+        """Kuro pixel phóng PET_SCALE lần, nhân tỉ lệ màn hình (125%, 150%...); không có kuro_pet.json thì tròn 64."""
+        if not _PET_ROWS:
+            return 64, 64
+        try:
+            k = (self._user32.GetDpiForWindow(hwnd) or 96) / 96 if hwnd else 1.0
+        except Exception:
+            k = 1.0
+        o = max(1, round(self.pet_scale * k))   # mỗi ô số px nguyên: pixel nét, vùng cắt khớp từng điểm ảnh
+        return len(_PET_ROWS[0]) * o, len(_PET_ROWS) * o
+
+    def pet_menu(self) -> bool:
+        """Bấm vào Kuro pixel: menu Windows (hiện được ra ngoài cửa sổ đã cắt theo hình nhân vật)."""
+        if self.mode != "bubble" or self.window is None:
+            return False
+
+        def _show():
+            try:
+                from System.Windows.Forms import ContextMenuStrip, Cursor, ToolStripSeparator
+                from System.Drawing import Font, FontStyle
+                m = ContextMenuStrip()
+                m.ShowImageMargin = False
+
+                def them(chu, fn, bat=True, dam=False):
+                    it = m.Items.Add(chu)
+                    it.Enabled = bat
+                    if dam:
+                        it.Font = Font(it.Font, FontStyle.Bold)
+                    it.Click += lambda s, e: threading.Thread(target=fn, daemon=True).start()
+
+                them("💬  Mở chat nhỏ", lambda: self.set_mode("mini", focus_input=True), dam=True)
+                them("🖥  Mở Kuro đầy đủ", lambda: self.set_mode("full"))
+                m.Items.Add(ToolStripSeparator())
+                them("➕  Phóng to Kuro", lambda: self.set_pet_scale(self.pet_scale + 1), self.pet_scale < PET_MAX)
+                them("➖  Thu nhỏ Kuro", lambda: self.set_pet_scale(self.pet_scale - 1), self.pet_scale > PET_MIN)
+                m.Show(Cursor.Position)
+            except Exception as e:
+                print(f"[Floating] Lỗi menu Kuro: {e}")
+
+        self._invoke_ui(_show)
+        return True
+
+    def set_pet_scale(self, scale: int) -> dict:
+        self.pet_scale = max(PET_MIN, min(PET_MAX, int(scale)))
+        self._save_state()
+        return self.set_mode("bubble", notify_js=False) if self.mode == "bubble" else {"ok": True}
+
     def _apply_region(self, hwnd: int, circular: bool):
         if not self._win32_ready or not hwnd:
             return
         try:
             import ctypes
-            if circular:
+            if circular and _PET_ROWS:
+                # Cắt cửa sổ theo đúng hình Kuro pixel: mỗi đoạn ô liền nhau trên một hàng là một hình chữ nhật
+                rc = self._RECT()
+                if self._user32.GetWindowRect(hwnd, ctypes.byref(rc)):
+                    w, h = max(1, rc.right - rc.left), max(1, rc.bottom - rc.top)
+                    cols, nrow = len(_PET_ROWS[0]), len(_PET_ROWS)
+                    rgn = self._gdi32.CreateRectRgn(0, 0, 0, 0)
+                    for y, x0, x1 in _pet_runs():
+                        o = self._gdi32.CreateRectRgn(round(x0 * w / cols), round(y * h / nrow),
+                                                      round(x1 * w / cols), round((y + 1) * h / nrow))
+                        self._gdi32.CombineRgn(rgn, rgn, o, 2)   # RGN_OR
+                        self._gdi32.DeleteObject(o)
+                    self._user32.SetWindowRgn(hwnd, rgn, True)   # Windows giữ rgn, không xoá
+            elif circular:
                 rc = self._RECT()
                 if self._user32.GetWindowRect(hwnd, ctypes.byref(rc)):
                     w = max(1, rc.right - rc.left)
@@ -653,14 +756,14 @@ class FloatingWindowController:
                     native.Activate()
 
             elif new_mode == "bubble":
-                sz = 64
-                x, y, w, h = self._clamp_bounds(cfg["x"], cfg["y"], sz, sz)
+                bw, bh = self._bubble_size(_get_window_hwnd(self.window))
+                x, y, w, h = self._clamp_bounds(cfg["x"], cfg["y"], bw, bh)
                 native.SuspendLayout()
                 native.WindowState = FormWindowState.Normal
-                native.MinimumSize = Size(sz, sz)
+                native.MinimumSize = Size(bw, bh)
                 native.FormBorderStyle = getattr(FormBorderStyle, "None")
                 native.Location = Point(x, y)
-                native.Size = Size(sz, sz)
+                native.Size = Size(bw, bh)
                 native.TopMost = True
                 native.ResumeLayout(True)
 
@@ -864,6 +967,10 @@ class DesktopApi:
         if self._floating is None:
             return {"mode": "full", "auto_dim": True, "dim_opacity": 0.72}
         return self._floating.get_state()
+
+    def pet_menu(self) -> bool:
+        """Bấm vào Kuro pixel: menu mở chat nhỏ, mở đầy đủ, phóng to, thu nhỏ."""
+        return bool(self._floating and self._floating.pet_menu())
 
     def start_window_drag(self) -> bool:
         """Kéo di chuyển cửa sổ frameless ở chế độ Mini hoặc Bong bóng."""

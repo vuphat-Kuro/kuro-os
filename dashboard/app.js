@@ -496,6 +496,8 @@ function updateSendButtonState() {
   }
 
   document.body.classList.toggle("busy", isBusy);
+  if (!isBusy) delete document.body.dataset.pet;
+  else if (!document.body.dataset.pet) document.body.dataset.pet = "nghi";
 
   const stateEl = $("state");
   if (stateEl) {
@@ -2419,6 +2421,7 @@ function connect() {
       if (sessData && (m.type === "text" || m.type === "tool" || m.type === "error")) {
         sessData.lastEventAt = Date.now();
       }
+      if (sessData && (m.type === "tool" || m.type === "text")) document.body.dataset.pet = m.type === "tool" ? "lam" : "viet";
 
       if (m.type === "text") {
         if (sessData) {
@@ -7835,6 +7838,7 @@ function initKuroFloatingMode() {
   // Bong bóng tròn: phân biệt Click mở Mini vs Kéo di chuyển, Chuột phải mở Full
   const bubbleEl = $("kuro-bubble-view");
   if (bubbleEl) {
+    veKuroPet(bubbleEl);
     let downPt = null;
     let dragged = false;
     bubbleEl.addEventListener("mousedown", (e) => {
@@ -7856,7 +7860,7 @@ function initKuroFloatingMode() {
     window.addEventListener("mouseup", () => {
       if (downPt && !dragged && _kuroFloatingMode === "bubble") {
         downPt = null;
-        switchMode("mini", true);
+        moMenuKuro();
       } else {
         downPt = null;
         dragged = false;
@@ -7864,9 +7868,42 @@ function initKuroFloatingMode() {
     });
     bubbleEl.addEventListener("contextmenu", (e) => {
       e.preventDefault();
-      if (_kuroFloatingMode === "bubble") switchMode("full", false);
+      if (_kuroFloatingMode === "bubble") moMenuKuro();
     });
+    // Menu Windows (chat nhỏ, đầy đủ, phóng to, thu nhỏ); bản desktop cũ chưa có menu thì mở chat nhỏ như trước
+    function moMenuKuro() {
+      const a = _floatingDesktopApi();
+      if (a && typeof a.pet_menu === "function") a.pet_menu().catch(() => switchMode("mini", true));
+      else switchMode("mini", true);
+    }
   }
+}
+
+// Kuro pixel thay ảnh trong bong bóng. Vẽ từ kuro_pet.json (app_desktop.py cắt cửa sổ theo cùng tệp này).
+// Rảnh: mắt chớp; tin mới (.has-unread): nháy mắt. Đang trả lời (body.busy) theo body[data-pet]: nghi = mắt đảo + "...",
+// lam (chạy công cụ) = nhìn xuống bảng gõ chữ, viet (ra chữ) = miệng mấp máy. data-pet đặt ở updateSendButtonState và luồng ws.
+async function veKuroPet(el) {
+  try {
+    const d = await (await fetch("/kuro_pet.json", { cache: "no-cache" })).json();
+    const R = d.rows, W = R[0].length, H = R.length;
+    let o = "";
+    R.forEach((r, y) => {
+      let x = 0;
+      while (x < W) {   // gộp ô cùng màu liền nhau thành một hình chữ nhật
+        const c = r[x];
+        let x1 = x + 1;
+        while (x1 < W && r[x1] === c) x1++;
+        if (c !== ".") o += `<rect x="${x}" y="${y}" width="${x1 - x}" height="1" fill="${d.palette[c]}"/>`;
+        x = x1;
+      }
+    });
+    const px = (pts, cls) => `<g class="${cls}">` + pts.map(([x, y, w = 1, h = 1]) =>
+      `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join("") + "</g>";
+    for (const k of Object.keys(d.mat)) o += px(d.mat[k], `pet-g pet-${k}`);
+    el.innerHTML = `<svg class="kuro-pet" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" shape-rendering="crispEdges">${o}</svg>`
+      + '<span class="kuro-bubble-badge" aria-hidden="true"></span>';
+    el.classList.add("co-pet");
+  } catch (e) { /* không đọc được hình: giữ bong bóng tròn cũ */ }
 }
 
 if (_floatingDesktopApi()) {
