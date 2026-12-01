@@ -154,7 +154,17 @@ async def luu_khoi_luong(args):
     return _text(text)
 
 
+@tool("hen_nhac", ("Đặt/xem/xoá NHẮC VIỆC theo lịch (Kuro pet báo đúng giờ, không gọi AI). hanh_dong: them | xem | xoa; "
+                   "cron 5 trường 'phút giờ ngày tháng thứ' (vd '0 8 25 * *' = 8h ngày 25 hằng tháng); mot_lan: nhắc 1 lần; "
+                   "id: mã khi xoá."),
+      {"hanh_dong": str, "ten": str, "cron": str, "noi_dung": str, "mot_lan": bool, "id": str})
+async def hen_nhac(args):
+    import scheduler
+    return _text(scheduler.lenh_nhac(args.get("hanh_dong", "xem"), args.get("ten", ""), args.get("cron", ""),
+                                     args.get("noi_dung", ""), bool(args.get("mot_lan")), args.get("id", "")))
+
+
 KHO_TOOLS = ["mcp__kuro__tim_skill", "mcp__kuro__doc_skill", "mcp__kuro__chay_ma_kho", "mcp__kuro__dien_hoa",
-             "mcp__kuro__goi_tien_ich", "mcp__kuro__phong_to_pdf", "mcp__kuro__luu_khoi_luong"]
+             "mcp__kuro__goi_tien_ich", "mcp__kuro__phong_to_pdf", "mcp__kuro__luu_khoi_luong", "mcp__kuro__hen_nhac"]
 SERVER = create_sdk_mcp_server("kuro", tools=[tinh_python, tim_skill, doc_skill, chay_ma_kho, dien_hoa_tool, goi_tien_ich,
-                                              phong_to_pdf, luu_khoi_luong])
+                                              phong_to_pdf, luu_khoi_luong, hen_nhac])

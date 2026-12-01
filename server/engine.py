@@ -489,7 +489,7 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
     shell = "Bash" in config.ALLOWED_TOOLS
     ctx_mcp, ctx_allowed = tiet_kiem.mcp_claude(shell)
     plugin_mcp_allowed = goi.mcp_duoc_phep(mcp_nap)
-    allowed = list(dict.fromkeys(config.ALLOWED_TOOLS + ["Agent"] + calc.KHO_TOOLS + ctx_allowed + plugin_mcp_allowed))
+    allowed = list(dict.fromkeys(config.ALLOWED_TOOLS + ["Agent"] + calc.KHO_TOOLS + ctx_allowed + plugin_mcp_allowed + [f"mcp__{t}" for t in mcp_nap]))
     return ClaudeAgentOptions(
         system_prompt={"type": "preset", "preset": "claude_code", "append": system_append(gio=False) + extra + ws_note + DOC_TEP_LON + pm_mac_dinh + SKILL_NGANH.format(skills=skill_index()) + tiet_kiem.huong_dan(shell) + mcp_goi_y},
         cwd=ws_path,
@@ -501,7 +501,7 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
         # Hai lớp chặn: `tools` gỡ hẳn tool built-in ngoài danh sách (dontAsk một mình vẫn cho chạy
         # lệnh Bash "chỉ đọc" như echo - đã thử thật); dontAsk từ chối MCP tool chưa được liệt kê.
         tools=[t for t in config.ALLOWED_TOOLS if not t.startswith("mcp__")] + (["Skill"] if du_an_co_skill else []) + ["Agent"],
-        allowed_tools=allowed,   # kho + MCP của plugin đã bật trong Kuro luôn được phép; mã kho vẫn phải duyệt
+        allowed_tools=allowed,   # kho + MCP plugin/ngoài (Revit, AutoCAD...) đã bật trong Kuro luôn được phép; mã kho vẫn phải duyệt
         agents=load_agents(),
         permission_mode="dontAsk",
         hooks={"PreToolUse": [HookMatcher(hooks=[chan_xoa_kho_mang])]},
@@ -821,7 +821,7 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
         async for ev in cli_engines.run(kind, cli_prompt(prompt, resume is None, agent=agent, ws_dir=ws_path, key=resume,
                                                          kuro_mcp=(kind == "codex")),
                                         resume, cwd=ws_path, model=eff_model, provider=cur, thinking=thinking,
-                                        mcp_servers=codex_mcp or None):
+                                        mcp_servers=codex_mcp if kind == "codex" else None):
             if ev["type"] == "final" and ev.get("claude_id"):
                 if resume is None:
                     _QUY_TAC_DA_GUI[ev["claude_id"]] = _quy_tac(ws_path)   # lượt đầu đã gửi quy tắc trong khối hướng dẫn

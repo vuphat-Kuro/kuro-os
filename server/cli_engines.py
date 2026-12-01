@@ -140,7 +140,7 @@ async def resolve_agy_model(model: str | None = None, thinking: str | None = Non
 
 
 KURO_MCP_TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "chay_ma_kho", "phong_to_pdf",
-                  "luu_khoi_luong"]   # = kuro_mcp.TOOLS
+                  "luu_khoi_luong", "hen_nhac"]   # = kuro_mcp.TOOLS
 
 
 def kuro_mcp_args() -> list[str]:
@@ -181,6 +181,21 @@ def _codex_mcp_args(mcp_servers: dict | None) -> list[str]:
     return out
 
 
+def mcp_ngoai_args(prompt: str, resume: str | None) -> list[str]:
+    """Cờ -c cho codex: MCP ngoài người dùng đã cài (Revit, AutoCAD... trong state/mcp.json), cùng luật nạp-khi-cần
+    với đường Claude (engine.mcp_cho_luot). Chỉ MCP chạy lệnh (stdio); tool được duyệt sẵn như MCP của Kuro."""
+    import engine   # nhập muộn: engine nhập cli_engines
+    out = []
+    for ten, c in engine.mcp_cho_luot(prompt, resume)[0].items():
+        if not c.get("command") or not re.fullmatch(r"[A-Za-z0-9_-]+", ten):   # tên phải là khoá TOML trần
+            continue
+        k = f"mcp_servers.{ten}"
+        out += ["-c", f"{k}.command={json.dumps(c['command'])}", "-c", f"{k}.args={json.dumps(c.get('args') or [])}",
+                "-c", f'{k}.default_tools_approval_mode="approve"']
+        out += [x for a, b in (c.get("env") or {}).items() for x in ("-c", f"{k}.env.{a}={json.dumps(str(b))}")]
+    return out
+
+
 def _cmd(kind: str, prompt: str, resume: str | None, shell: bool, model: str | None = None, write: bool = True, provider: str | None = None,
          thinking: str | None = None, mcp_servers: dict | None = None) -> tuple[list[str], bytes | None]:
     """Trả (lệnh, dữ liệu stdin). codex nhận prompt qua stdin nên không vướng giới hạn dòng lệnh Windows."""
@@ -196,7 +211,7 @@ def _cmd(kind: str, prompt: str, resume: str | None, shell: bool, model: str | N
             cmd += ["-c", "windows.sandbox=\"unelevated\""]
         cmd += tiet_kiem.codex_args(shell)   # context-mode: cất kết quả dài vào kho tìm kiếm, bớt token
         cmd += kuro_mcp_args()               # skill ngành + tinh_python của Kuro: AI nào cũng dùng được như Claude
-        cmd += _codex_mcp_args(mcp_servers)  # MCP của các phần mềm đã bật trong Kuro (PdfCraft, SolidCraft, LibreCAD...)
+        cmd += _codex_mcp_args(mcp_servers) if mcp_servers is not None else mcp_ngoai_args(prompt, resume)   # MCP plugin & MCP ngoài (Revit, AutoCAD...) đã cài
         if thinking in _CODEX_EFFORT:
             cmd += ["-c", f'model_reasoning_effort="{_CODEX_EFFORT[thinking]}"']
         if chosen_model:
