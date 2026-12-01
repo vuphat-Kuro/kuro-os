@@ -10,6 +10,11 @@
 - Ponytail (KURO_PONYTAIL=lite|full|ultra|off, mặc định full; MIT, github.com/DietrichGebert/ponytail, chép skill bản
   ebd8654 vào server/ponytail): luật "viết ít mã nhất mà đủ" cho script tính toán, mã Revit/AutoCAD/Excel AI viết.
   Benchmark của tác giả trên Claude Code: -53% mã, -45% token. Chỉ là khối chữ trong prompt, không chạy gì.
+- Headroom (KURO_HEADROOM=1 mặc định, cần `headroom` cài bằng gói headroom; Apache-2.0, github.com/headroomlabs-ai/headroom,
+  đã thử 0.40.0): proxy nén kết quả công cụ (log, JSON, bảng) trước khi gửi lên Anthropic, tác giả đo -21..57%. Kuro tự
+  mở `headroom proxy` ở 127.0.0.1:KURO_HEADROOM_PORT (8787) với beacon ẩn danh TẮT (mặc định của Headroom là bật), rồi
+  trỏ Claude Code (tài khoản Claude hoặc Anthropic API key) qua đó. Proxy chưa lên/chết thì lượt đó đi thẳng, không hỏng chat.
+  Codex/agy/hãng khác không qua Headroom (Codex đăng nhập ChatGPT không đi api.openai.com).
 """
 import functools
 import os
@@ -17,6 +22,8 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+
+import httpx
 
 import config
 
@@ -139,3 +146,54 @@ def huong_dan(shell: bool) -> str:
         out += ("\n\n## Lệnh shell gọn (RTK)\nCó sẵn `rtk`: chạy lệnh qua nó để đầu ra ngắn, vd `rtk git status`, "
                 "`rtk grep mẫu thư_mục`, `rtk read tệp`, `rtk ls`, `rtk find`, `rtk log tệp.log`, `rtk err lệnh`.")
     return out
+
+
+# ---- Headroom: proxy nén ngữ cảnh cho đường Claude Code ----
+HEADROOM_ENV = {"HEADROOM_BEACON": "off", "DO_NOT_TRACK": "1"}   # không gửi số liệu ẩn danh ra ngoài
+HEADROOM_HANG = ("claude", "anthropic")   # đi thẳng api.anthropic.com: proxy Headroom chuyển tiếp được (đã thử tài khoản Claude)
+_headroom = {"proc": None, "url": None}
+
+
+def headroom_exe() -> str | None:
+    """headroom.exe: PATH hoặc ~/.local/bin (uv tool install đặt ở đó; Kuro mở từ lối tắt có thể thiếu PATH này)."""
+    p = shutil.which("headroom") or Path.home() / ".local" / "bin" / "headroom.exe"
+    return str(p) if p and Path(p).is_file() else None
+
+
+def headroom_bat() -> bool:
+    return os.getenv("KURO_HEADROOM", "1").strip() != "0" and bool(headroom_exe())
+
+
+def headroom_mo() -> None:
+    """Mở `headroom proxy` chạy nền (nếu chưa mở); log ở state/headroom.log."""
+    p = _headroom["proc"]
+    if not headroom_bat() or (p and p.poll() is None):
+        return
+    cong = os.getenv("KURO_HEADROOM_PORT", "8787").strip() or "8787"
+    with open(config.STATE / "headroom.log", "ab") as log:
+        _headroom["proc"] = subprocess.Popen([headroom_exe(), "proxy", "--port", cong], env={**os.environ, **HEADROOM_ENV},
+                                             stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+async def headroom_kiem() -> str | None:
+    """Đầu lượt: proxy trả /readyz 200 thì nhớ địa chỉ cho headroom_env(); chưa có thì mở và lượt này đi thẳng."""
+    _headroom["url"] = None
+    if not headroom_bat():
+        return None
+    url = f"http://127.0.0.1:{os.getenv('KURO_HEADROOM_PORT', '8787').strip() or '8787'}"
+    try:
+        async with httpx.AsyncClient(timeout=2) as c:
+            if (await c.get(url + "/readyz")).status_code == 200:
+                _headroom["url"] = url
+                return url
+    except httpx.HTTPError:
+        pass
+    headroom_mo()
+    return None
+
+
+def headroom_env(provider: str | None) -> dict[str, str]:
+    """ANTHROPIC_BASE_URL trỏ vào proxy cho Claude/Anthropic khi proxy đã sẵn sàng (headroom_kiem gọi trước)."""
+    prov = provider or config.PROVIDER or "claude"
+    return {"ANTHROPIC_BASE_URL": _headroom["url"]} if _headroom["url"] and prov in HEADROOM_HANG else {}

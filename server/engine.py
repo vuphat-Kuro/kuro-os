@@ -508,7 +508,7 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
         system_prompt={"type": "preset", "preset": "claude_code", "append": system_append(gio=False) + extra + ws_note + DOC_TEP_LON + pm_mac_dinh + SKILL_NGANH.format(skills=skill_index()) + tiet_kiem.huong_dan(shell) + mcp_goi_y},
         cwd=ws_path,
         model=chosen_model,
-        env={**config.provider_env(chosen_model, provider=prov), **tiet_kiem.ENV},
+        env={**config.provider_env(chosen_model, provider=prov), **tiet_kiem.ENV, **tiet_kiem.headroom_env(prov)},
         resume=claude_id,
         skills="all" if du_an_co_skill else [],
         setting_sources=["project"],      # chỉ đọc cấu hình trong brain, KHÔNG nạp ~/.claude của máy
@@ -872,6 +872,7 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
                                             f"đồng hồ) rồi hỏi lại."}
             yield {"type": "final", "text": ""}
             return
+    await tiet_kiem.headroom_kiem()   # proxy Headroom sẵn sàng thì lượt này nén ngữ cảnh qua nó (chỉ Claude/Anthropic)
     try:
         think = {}
         if thinking in THINK_LEVELS:

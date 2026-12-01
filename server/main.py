@@ -135,6 +135,7 @@ async def _bao_lich_xong(phien: str, ten: str, ket_qua: str) -> None:
 async def lifespan(app):
     config.ensure_dirs()
     store.init()
+    engine.tiet_kiem.headroom_mo()   # mở sẵn proxy Headroom (~7 s mới sẵn sàng) để lượt chat đầu đã nén được
     scheduler.khi_xong = _bao_lich_xong
     tasks = [
         asyncio.create_task(scheduler.loop(telegram.notify if config.TG_TOKEN else None)),

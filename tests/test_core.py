@@ -145,6 +145,25 @@ class FreeLLMAPI(unittest.TestCase):
                     os.environ[k] = v
 
 
+class Headroom(unittest.TestCase):
+    def test_chi_claude_qua_proxy_khi_san_sang(self):
+        """Proxy sẵn sàng: Claude/Anthropic trỏ ANTHROPIC_BASE_URL vào proxy; hãng khác không; proxy chết: đi thẳng.
+        Beacon ẩn danh của Headroom luôn tắt."""
+        import tiet_kiem
+        cu = dict(tiet_kiem._headroom)
+        try:
+            tiet_kiem._headroom["url"] = "http://127.0.0.1:8787"
+            self.assertEqual(tiet_kiem.headroom_env("claude"), {"ANTHROPIC_BASE_URL": "http://127.0.0.1:8787"})
+            self.assertEqual(tiet_kiem.headroom_env("anthropic"), {"ANTHROPIC_BASE_URL": "http://127.0.0.1:8787"})
+            self.assertEqual(tiet_kiem.headroom_env("openrouter"), {})
+            self.assertEqual(tiet_kiem.headroom_env("freellmapi"), {})
+            tiet_kiem._headroom["url"] = None
+            self.assertEqual(tiet_kiem.headroom_env("claude"), {})
+            self.assertEqual(tiet_kiem.HEADROOM_ENV["HEADROOM_BEACON"], "off")
+        finally:
+            tiet_kiem._headroom.update(cu)
+
+
 class Ponytail(unittest.TestCase):
     def test_muc_va_tat(self):
         """Luật Ponytail vào khối hướng dẫn của mọi AI; chỉ dòng bảng của mức đang chọn; off/mức lạ thì tắt."""
