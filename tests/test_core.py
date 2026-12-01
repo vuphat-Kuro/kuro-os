@@ -56,6 +56,12 @@ class Store(unittest.TestCase):
         self.assertEqual([m["text"] for m in store.messages(sid)], ["chào"])
         self.assertEqual(store.ensure(sid, "khác"), sid)          # không tạo trùng
         self.assertTrue(any(s["id"] == sid for s in store.sessions()))
+        before_upd = store.get(sid)["updated"]
+        saved_title = store.set_title(sid, "  Kiểm toán   dầm\ncầu  ")
+        self.assertEqual(saved_title, "Kiểm toán dầm cầu")
+        after = store.get(sid)
+        self.assertEqual(after["title"], "Kiểm toán dầm cầu")
+        self.assertEqual(after["updated"], before_upd)             # đổi tên không đảo thứ tự updated
 
 
 class Agents(unittest.TestCase):
@@ -562,6 +568,58 @@ class CliEngines(unittest.TestCase):
             {"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": "OK"}},
             {"event": "result", "result": {"status": "SUCCESS", "response": "OK\n"}}])
         self.assertEqual(([o["text"] for o in out], st["error"]), (["OK"], ""))   # không lặp lại response
+
+    def test_agy_default_model_and_cleanup(self):
+        import asyncio
+        import cli_engines
+        root = Path(tempfile.mkdtemp())
+        (root / ".env").write_text("", encoding="utf-8")
+        keep_cfg = (config.ROOT, dict(os.environ))
+        keep_cli = (cli_engines.models, cli_engines.find, dict(cli_engines._models))
+        try:
+            config.ROOT = root
+            for k in [k for k in os.environ if k.startswith("KURO_MODEL") or k == "KURO_PROVIDER"]:
+                del os.environ[k]
+            config.save_env({"KURO_PROVIDER": "antigravity", "KURO_MODEL_ANTIGRAVITY": "gemini-3.8-flash-medium"})
+            cli_engines.find = lambda b: "agy.exe"
+
+            cmd_empty, _ = cli_engines._cmd("agy", "hi", None, False, model="")
+            self.assertNotIn("--model", cmd_empty)
+
+            config.save_env({"KURO_MODEL_ANTIGRAVITY": ""})
+            cmd_none, _ = cli_engines._cmd("agy", "hi", None, False, model=None)
+            self.assertNotIn("--model", cmd_none)
+
+            config.save_env({"KURO_MODEL_ANTIGRAVITY": "gemini-3.8-flash-medium"})
+            async def fake_models(kind):
+                return [
+                    {"id": "gemini-4-neon-high", "ten": "Gemini 4 Neon (High)"},
+                    {"id": "gemini-4-neon-medium", "ten": "Gemini 4 Neon (Medium)"},
+                ]
+            cli_engines.models = fake_models
+            resolved_stale = asyncio.run(cli_engines.resolve_agy_model("gemini-3.8-flash-medium"))
+            self.assertEqual(resolved_stale, "")
+            self.assertEqual(config.get_provider_model("antigravity"), "")
+            self.assertEqual(os.getenv("KURO_MODEL_ANTIGRAVITY"), "")
+
+            resolved_think = asyncio.run(cli_engines.resolve_agy_model("gemini-4-neon-high", thinking="medium"))
+            self.assertEqual(resolved_think, "gemini-4-neon-medium")
+
+            config.save_env({"KURO_MODEL_ANTIGRAVITY": "gemini-3.8-flash-medium"})
+            async def fake_empty(kind):
+                return []
+            cli_engines.models = fake_empty
+            resolved_unavail = asyncio.run(cli_engines.resolve_agy_model("gemini-3.8-flash-medium"))
+            self.assertEqual(resolved_unavail, "gemini-3.8-flash-medium")
+            self.assertEqual(config.get_provider_model("antigravity"), "gemini-3.8-flash-medium")
+        finally:
+            cli_engines.models, cli_engines.find = keep_cli[0], keep_cli[1]
+            cli_engines._models.clear()
+            cli_engines._models.update(keep_cli[2])
+            config.ROOT = keep_cfg[0]
+            os.environ.clear()
+            os.environ.update(keep_cfg[1])
+            config.load_runtime()
 
 
 class KuroPet(unittest.TestCase):

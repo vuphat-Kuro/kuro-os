@@ -103,6 +103,42 @@ async def agy_model_for_thinking(model: str | None, thinking: str | None) -> str
     return model
 
 
+async def cleanup_stale_agy_default(avail: list[dict] | None = None) -> bool:
+    """Nếu KURO_MODEL_ANTIGRAVITY trong .env là model đã bị Google gỡ khỏi `agy`, xóa về mặc định của agy."""
+    cur = config.get_provider_model("antigravity").strip()
+    if not cur:
+        return False
+    items = avail if avail is not None else await models("agy")
+    if not items:
+        return False
+    if cur.lower() not in {x["id"].lower() for x in items}:
+        config.save_env({"KURO_MODEL_ANTIGRAVITY": ""})
+        print(f"[model] Antigravity model '{cur}' không còn trên agy -> chuyển về mặc định của agy")
+        return True
+    return False
+
+
+async def resolve_agy_model(model: str | None = None, thinking: str | None = None, clean_env: bool = True) -> str:
+    """Chuẩn hóa model cho `agy`; trả về '' (mặc định của agy) nếu rỗng hoặc model không còn tồn tại trên `agy`."""
+    raw = (config.get_provider_model("antigravity") if model is None else model).strip()
+    if not raw:
+        return ""
+    avail = await models("agy")
+    if avail:
+        id_map = {x["id"].lower(): x["id"] for x in avail}
+        if raw.lower() not in id_map:
+            if clean_env:
+                await cleanup_stale_agy_default(avail)
+            return ""
+        canonical = id_map[raw.lower()]
+        if thinking:
+            return (await agy_model_for_thinking(canonical, thinking)) or canonical
+        return canonical
+    if thinking:
+        return (await agy_model_for_thinking(raw, thinking)) or raw
+    return raw
+
+
 KURO_MCP_TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "chay_ma_kho", "phong_to_pdf",
                   "luu_khoi_luong"]   # = kuro_mcp.TOOLS
 
@@ -149,7 +185,7 @@ def _cmd(kind: str, prompt: str, resume: str | None, shell: bool, model: str | N
          thinking: str | None = None, mcp_servers: dict | None = None) -> tuple[list[str], bytes | None]:
     """Trả (lệnh, dữ liệu stdin). codex nhận prompt qua stdin nên không vướng giới hạn dòng lệnh Windows."""
     prov = provider or ("antigravity" if kind == "agy" else "chatgpt" if kind == "codex" else None)
-    chosen_model = model or config.get_provider_model(prov)
+    chosen_model = config.get_provider_model(prov) if model is None else model
     if kind == "codex":
         cmd = [find("codex"), "exec"] + (["resume", resume] if resume else []) + [
             # --ignore-user-config: không nạp MCP và cấu hình cá nhân trong ~/.codex (đăng nhập vẫn giữ), cùng
@@ -307,6 +343,10 @@ async def run(kind: str, prompt: str, resume: str | None, cwd: str | None = None
             st["error"] = (err.strip().splitlines() or st["notes"] or
                            [f"{kind} thoát mã {code}" if code else "AI không trả lời gì."])[-1][:500]
         if st["error"]:
+            if kind == "agy":
+                err_low = st["error"].lower()
+                if "invalid model" in err_low or "not recognized as a known model" in err_low:
+                    _models.pop("agy", None)
             yield {"type": "error", "text": st["error"]}
         final_ev = {"type": "final", "text": "", "claude_id": st["id"]}   # engine gắn tiền tố <id AI>:
         if st["usage"]:

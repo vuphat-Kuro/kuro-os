@@ -629,6 +629,8 @@ async def mot_lan(prompt: str, timeout: int = 120, provider: str | None = None, 
     try:
         async with asyncio.timeout(timeout):
             if kind := cli_kind(prov):
+                if kind == "agy":
+                    eff_model = await cli_engines.resolve_agy_model(eff_model)
                 async for ev in cli_engines.run(kind, prompt, None, model=eff_model, provider=prov):
                     text += ev["text"] if ev["type"] == "text" else ""
                     err = ev["text"] if ev["type"] == "error" else err
@@ -808,8 +810,11 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
     ws_path = cwd or str(active_workspace_dir())
     if kind := cli_kind(cur):
         eff_model = model
-        if kind == "agy" and thinking in THINK_LEVELS:
-            eff_model = await cli_engines.agy_model_for_thinking(model or config.get_provider_model(cur), thinking)
+        if kind == "agy":
+            eff_model = await cli_engines.resolve_agy_model(
+                model if model is not None else config.get_provider_model(cur),
+                thinking if thinking in THINK_LEVELS else None,
+            )
         codex_mcp, codex_dung = ({}, [])
         if kind == "codex":
             codex_mcp, _, codex_dung = mcp_cho_luot(prompt, resume, ws_path=ws_path)

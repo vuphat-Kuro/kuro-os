@@ -1449,11 +1449,75 @@ function getShortModelName(modelId, providerId = "") {
   return s.length > 22 ? s.slice(0, 20) + "…" : s;
 }
 
+function startRenameSession(el, s) {
+  if (el.classList.contains("editing")) return;
+  const titleEl = el.querySelector(".session-title");
+  if (!titleEl) return;
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "session-title-input";
+  input.maxLength = 120;
+  input.value = s.title || "";
+  input.onclick = (ev) => ev.stopPropagation();
+  input.ondblclick = (ev) => ev.stopPropagation();
+
+  el.classList.add("editing");
+  titleEl.replaceWith(input);
+  input.focus();
+  input.select();
+
+  let finished = false;
+  const commit = async () => {
+    if (finished) return;
+    finished = true;
+    const nextTitle = input.value.replace(/\s+/g, " ").trim().slice(0, 120);
+    if (!nextTitle || nextTitle === (s.title || "")) {
+      renderSessionList();
+      return;
+    }
+    try {
+      const res = await fetch(`/api/sessions/${encodeURIComponent(s.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: nextTitle }),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const savedTitle = data.title || nextTitle;
+        s.title = savedTitle;
+        const item = currentSessions.find(x => x.id === s.id);
+        if (item) item.title = savedTitle;
+      }
+    } catch {}
+    renderSessionList();
+  };
+  const cancel = () => {
+    if (finished) return;
+    finished = true;
+    renderSessionList();
+  };
+
+  input.onkeydown = (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      commit();
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      cancel();
+    }
+  };
+  input.onblur = () => commit();
+}
+
 function createSessionItem(s) {
   const el = document.createElement("div");
   el.className = "session-item" + (s.id === session ? " on" : "");
   el.setAttribute("data-sid", s.id);
-  el.onclick = () => openSession(s.id);
+  el.onclick = () => {
+    if (el.classList.contains("editing")) return;
+    openSession(s.id);
+  };
 
   const prov = s.provider || "";
   const provShort = getProviderShort(prov);
@@ -1461,18 +1525,32 @@ function createSessionItem(s) {
   const modelText = s.model ? getShortModelName(s.model, prov) : (provShort ? "Mặc định" : "");
   const badgeLabel = provShort ? (s.model ? `${provShort} · ${modelText}` : provShort) : modelText;
   const badgeTitle = `${prov ? (window._providers?.[prov]?.ten || prov) + " · " : ""}${s.model || "Model mặc định"}`;
-  const modelBadge = badgeLabel ? `<span class="session-model-badge ${provCls}" title="${DOMPurify.sanitize(badgeTitle)}">${DOMPurify.sanitize(badgeLabel)}</span>` : "";
+  const modelBadge = badgeLabel ? `<span class="session-model-badge ${provCls}" title="${escapeHtml(badgeTitle)}">${escapeHtml(badgeLabel)}</span>` : "";
   const runningBadge = isSessionBusy(s.id) ? `<span class="session-running-indicator" style="font-size:10px; color:#22d3ee; margin-left:6px; font-weight:600; padding:1px 4px; background:rgba(34,211,238,0.12); border-radius:3px; border:1px solid rgba(34,211,238,0.3);"><span class="spinner-dot" style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#22d3ee; margin-right:3px; animation:blink .8s infinite;"></span>Đang xử lý</span>` : "";
+  const safeTitle = escapeHtml(s.title || "");
 
   el.innerHTML = `
-    <div class="session-title" title="${DOMPurify.sanitize(s.title)}">${DOMPurify.sanitize(s.title)}</div>
+    <div class="session-title" title="${safeTitle}">${safeTitle}</div>
     <div class="session-item-sub">
       <span class="session-time">${formatSessionTime(s.updated)}</span>
       ${modelBadge}
       ${runningBadge}
     </div>
-    <button class="btn-del-session" type="button" title="Xóa phiên này">${kuroIcon("ic-trash-2", "ic-xs")}</button>
+    <div class="session-actions">
+      <button class="btn-rename-session" type="button" title="Đổi tên phiên này">${kuroIcon("ic-pencil", "ic-xs")}</button>
+      <button class="btn-del-session" type="button" title="Xóa phiên này">${kuroIcon("ic-trash-2", "ic-xs")}</button>
+    </div>
   `;
+
+  el.querySelector(".session-title").ondblclick = (e) => {
+    e.stopPropagation();
+    startRenameSession(el, s);
+  };
+
+  el.querySelector(".btn-rename-session").onclick = (e) => {
+    e.stopPropagation();
+    startRenameSession(el, s);
+  };
 
   el.querySelector(".btn-del-session").onclick = async (e) => {
     e.stopPropagation();
@@ -2324,6 +2402,15 @@ function connect() {
           await openSession(m.session);
         } else if (changed) {
           await loadSessions(selectedAgent);
+        }
+        return;
+      }
+
+      if (m.type === "session_renamed" && m.id && m.title) {
+        const existing = currentSessions.find(s => s.id === m.id);
+        if (existing) {
+          existing.title = m.title;
+          renderSessionList();
         }
         return;
       }

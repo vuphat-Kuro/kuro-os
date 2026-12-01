@@ -210,6 +210,13 @@ def set_model(sid: str, model: str, provider: str | None = None) -> None:
         _q("UPDATE sessions SET model=?, updated=? WHERE id=?", (model or "", time.time(), sid))
 
 
+def set_title(sid: str, title: str) -> str:
+    """Đổi tên phiên chat (giữ nguyên updated để không xáo trộn thứ tự danh sách)."""
+    clean = " ".join((title or "").split())[:120]
+    _q("UPDATE sessions SET title=? WHERE id=?", (clean, sid))
+    return clean
+
+
 def delete_session(sid: str) -> None:
     _q("DELETE FROM messages WHERE session_id=?", (sid,))
     _q("DELETE FROM sessions WHERE id=?", (sid,))

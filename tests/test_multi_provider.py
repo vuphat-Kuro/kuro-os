@@ -252,6 +252,16 @@ class MultiProviderApi(unittest.TestCase):
         a_detail = self.client.get("/api/agents/ky-su-code").json()
         self.assertEqual((a_detail["provider"], a_detail["model"]), ("claude", "sonnet"))
 
+        # 8. Kiểm tra PATCH /api/sessions/{sid} (đổi tên hợp lệ, rỗng -> 400, không tồn tại -> 404)
+        ren_ok = self.client.patch(f"/api/sessions/{sid}", json={"title": "  Kiểm   toán trụ T1  "})
+        self.assertEqual(ren_ok.status_code, 200)
+        self.assertEqual(ren_ok.json()["title"], "Kiểm toán trụ T1")
+        self.assertEqual(self.client.get(f"/api/sessions/{sid}/info").json()["title"], "Kiểm toán trụ T1")
+        ren_empty = self.client.patch(f"/api/sessions/{sid}", json={"title": "   \n  "})
+        self.assertEqual(ren_empty.status_code, 400)
+        ren_missing = self.client.patch("/api/sessions/khong-ton-tai", json={"title": "Tên mới"})
+        self.assertEqual(ren_missing.status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()

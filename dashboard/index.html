@@ -2244,9 +2244,11 @@
     padding:10px 8px 4px; font:600 10.5px/1 var(--hud); letter-spacing:.2em; color:var(--muted); text-transform:uppercase;
   }
   .session-item {
-    position:relative; padding:9px 28px 9px 12px; cursor:pointer; border-left:2px solid transparent;
+    position:relative; padding:9px 54px 9px 12px; cursor:pointer; border-left:2px solid transparent;
     background:rgba(10,22,34,.4); border:1px solid rgba(34,211,238,.08); transition:all .15s;
   }
+  .session-item.editing { padding-right:10px; }
+  .session-item.editing .session-actions { display:none; }
   .session-item:hover { background:rgba(34,211,238,.06); border-color:var(--line); color:var(--text); }
   .session-item.on {
     background:rgba(34,211,238,.12); border-color:var(--line-hi); border-left:3px solid var(--cyan); color:var(--cyan-soft);
@@ -2268,12 +2270,30 @@
   .session-model-badge.prov-api {
     background:rgba(192,132,252,.12); color:#d8b4fe; border-color:rgba(192,132,252,.28);
   }
-  .btn-del-session {
-    position:absolute; right:6px; top:50%; transform:translateY(-50%); opacity:0; background:transparent; border:none;
-    color:var(--muted); cursor:pointer; font-size:12px; padding:4px; transition:opacity .15s, color .15s;
+  .session-actions {
+    position:absolute; right:6px; top:50%; transform:translateY(-50%);
+    display:flex; align-items:center; gap:2px;
   }
-  .session-item:hover .btn-del-session { opacity:.7; }
-  .btn-del-session:hover { opacity:1; color:#f87171; }
+  .btn-rename-session, .btn-del-session {
+    opacity:0; background:transparent; border:none; border-radius:6px;
+    color:var(--muted); cursor:pointer; font-size:12px; padding:4px;
+    display:inline-flex; align-items:center; justify-content:center;
+    transition:opacity .15s, color .15s, background .15s;
+  }
+  .session-item:hover .btn-rename-session,
+  .session-item:hover .btn-del-session,
+  .session-item:focus-within .btn-rename-session,
+  .session-item:focus-within .btn-del-session { opacity:.75; }
+  .btn-rename-session:hover { opacity:1; color:var(--accent, var(--cyan)); background:rgba(34,211,238,.1); }
+  .btn-del-session:hover { opacity:1; color:#f87171; background:rgba(248,113,113,.1); }
+  @media (hover: none) {
+    .btn-rename-session, .btn-del-session { opacity:.7; }
+  }
+  .session-title-input {
+    width:100%; font:600 13px/1.35 inherit; color:var(--text);
+    background:var(--bg, rgba(0,0,0,.2)); border:1.5px solid var(--accent, var(--cyan));
+    border-radius:6px; padding:2px 6px; outline:none; box-sizing:border-box;
+  }
   .session-empty { padding:24px 12px; text-align:center; color:var(--muted); font-size:13px; }
 
   /* CSS CHO TAB THỐNG KÊ NGỮ CẢNH (CONTEXT INSPECTOR) */
@@ -4484,12 +4504,13 @@
     padding: 6px 4px 2px;
   }
   body .session-item {
-    padding: 11px 28px 10px 12px;
+    padding: 11px 54px 10px 12px;
     border-radius: 14px;
     background: var(--content-bg);
     border: 1.5px solid var(--line);
     box-shadow: -2px -2px 6px var(--sh-light), 3px 4px 10px var(--sh-dark-soft), inset 0 1px 0 var(--sh-light);
   }
+  body .session-item.editing { padding-right: 12px; }
   body .session-item:hover {
     background: var(--content-bg);
     border-color: var(--accent-border);
@@ -6308,7 +6329,7 @@
             <span class="quota-hdr-icon"><svg class="ic ic-xs ic-accent" aria-hidden="true"><use href="#ic-zap"/></svg></span>
             <span>HẠN MỨC SỬ DỤNG AI</span>
           </div>
-          <span class="quota-hdr-model" id="quota-model-name">Gemini 3.8 Flash</span>
+          <span class="quota-hdr-model" id="quota-model-name">Model mặc định</span>
         </div>
         <div class="quota-popover-body">
           <div class="quota-section">

@@ -119,6 +119,7 @@ async def lifespan(app):
     if config.TG_TOKEN:
         tasks.append(asyncio.create_task(telegram.loop()))
     tasks.append(asyncio.create_task(update.loop(telegram.notify if config.TG_TOKEN else None)))
+    tasks.append(asyncio.create_task(cli_engines.cleanup_stale_agy_default()))
     yield
     for t in tasks:
         t.cancel()
@@ -397,21 +398,22 @@ DEFAULT_AGY_MODELS = [
     {"id": "gemini-4-neon-xhigh", "ten": "Gemini 4 Neon (XHigh)"},
     {"id": "gemini-4-neon-medium", "ten": "Gemini 4 Neon (Medium)"},
     {"id": "gemini-4-neon-low", "ten": "Gemini 4 Neon (Low)"},
-    {"id": "gemini-3.8-flash-medium", "ten": "Gemini 3.8 Flash (Medium - Khuyên dùng)"},
-    {"id": "gemini-3.8-flash-high", "ten": "Gemini 3.8 Flash (High)"},
-    {"id": "gemini-3.8-flash-low", "ten": "Gemini 3.8 Flash (Low)"},
-    {"id": "gemini-4-argon-high", "ten": "Gemini 4 Argon (High - Rất mạnh)"},
-    {"id": "gemini-4-argon-medium", "ten": "Gemini 4 Argon (Medium)"},
-    {"id": "gemini-4-argon-low", "ten": "Gemini 4 Argon (Low)"},
+    {"id": "gemini-4-carbon-medium", "ten": "Gemini 4 Carbon (Medium)"},
+    {"id": "gemini-4-carbon-high", "ten": "Gemini 4 Carbon (High)"},
+    {"id": "gemini-4-carbon-low", "ten": "Gemini 4 Carbon (Low)"},
     {"id": "gemini-4-hydrogen-high", "ten": "Gemini 4 Hydrogen (High)"},
+    {"id": "gemini-4-hydrogen-xhigh", "ten": "Gemini 4 Hydrogen (XHigh)"},
     {"id": "gemini-4-hydrogen-medium", "ten": "Gemini 4 Hydrogen (Medium)"},
     {"id": "gemini-4-hydrogen-low", "ten": "Gemini 4 Hydrogen (Low)"},
-    {"id": "claude-opus-5-5-high", "ten": "Claude Opus 5.5 (High)"},
-    {"id": "claude-opus-5-5-medium", "ten": "Claude Opus 5.5 (Medium)"},
+    {"id": "gemini-pro-orchestrator-neon", "ten": "Orchestrator (Neon)"},
+    {"id": "gemini-pro-orchestrator", "ten": "Orchestrator (Carbon)"},
+    {"id": "gemini-pro-orchestrator-argon", "ten": "Orchestrator (Argon)"},
     {"id": "claude-opus-5-5-low", "ten": "Claude Opus 5.5 (Low)"},
-    {"id": "claude-sonnet-5-5-high", "ten": "Claude Sonnet 5.5 (High)"},
-    {"id": "claude-sonnet-5-5-medium", "ten": "Claude Sonnet 5.5 (Medium)"},
+    {"id": "claude-opus-5-5-medium", "ten": "Claude Opus 5.5 (Medium)"},
+    {"id": "claude-opus-5-5-high", "ten": "Claude Opus 5.5 (High)"},
     {"id": "claude-sonnet-5-5-low", "ten": "Claude Sonnet 5.5 (Low)"},
+    {"id": "claude-sonnet-5-5-medium", "ten": "Claude Sonnet 5.5 (Medium)"},
+    {"id": "claude-sonnet-5-5-high", "ten": "Claude Sonnet 5.5 (High)"},
 ]
 
 
@@ -440,7 +442,10 @@ async def _models_for_provider(p: str) -> list[dict]:
         return list(config.CLAUDE_MODELS)
     if p == "antigravity":
         found = await cli_engines.models("agy")
-        return list(found) if found else list(DEFAULT_AGY_MODELS)
+        if found:
+            await cli_engines.cleanup_stale_agy_default(found)
+            return list(found)
+        return list(DEFAULT_AGY_MODELS)
     if p in ("chatgpt", "codex"):
         found = await cli_engines.models("codex")
         cur = config.get_provider_model("chatgpt")
@@ -1306,6 +1311,19 @@ def create_session(body: dict):
 def delete_session(sid: str):
     store.delete_session(sid)
     return {"ok": True}
+
+
+@app.patch("/api/sessions/{sid}")
+async def rename_session(sid: str, body: dict):
+    sess = store.get(sid)
+    if not sess:
+        raise HTTPException(404, "Không tìm thấy phiên")
+    title = " ".join(str(body.get("title") or "").split())[:120]
+    if not title:
+        raise HTTPException(400, "Tên phiên không được để trống")
+    saved = store.set_title(sid, title)
+    await manager.broadcast({"type": "session_renamed", "id": sid, "title": saved})
+    return {"ok": True, "id": sid, "title": saved}
 
 
 @app.get("/api/sessions/{sid}")
