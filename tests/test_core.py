@@ -146,21 +146,33 @@ class FreeLLMAPI(unittest.TestCase):
 
 
 class Headroom(unittest.TestCase):
-    def test_chi_claude_qua_proxy_khi_san_sang(self):
-        """Proxy sẵn sàng: Claude/Anthropic trỏ ANTHROPIC_BASE_URL vào proxy; hãng khác không; proxy chết: đi thẳng.
+    def test_moi_bo_nao_qua_proxy(self):
+        """Proxy sẵn sàng: Claude/Anthropic đổi base URL; hãng khác thêm header x-headroom-base-url = địa chỉ hãng;
+        Codex thêm -c openai_base_url; agy không. Đích ngoài danh sách cho phép hoặc proxy chết: đi thẳng.
         Beacon ẩn danh của Headroom luôn tắt."""
         import tiet_kiem
         cu = dict(tiet_kiem._headroom)
+        P = "http://127.0.0.1:8787"
         try:
-            tiet_kiem._headroom["url"] = "http://127.0.0.1:8787"
-            self.assertEqual(tiet_kiem.headroom_env("claude"), {"ANTHROPIC_BASE_URL": "http://127.0.0.1:8787"})
-            self.assertEqual(tiet_kiem.headroom_env("anthropic"), {"ANTHROPIC_BASE_URL": "http://127.0.0.1:8787"})
-            self.assertEqual(tiet_kiem.headroom_env("openrouter"), {})
-            self.assertEqual(tiet_kiem.headroom_env("freellmapi"), {})
+            tiet_kiem._headroom.update(url=P, cho_phep={"https://openrouter.ai", "http://127.0.0.1:31415"})
+            self.assertEqual(tiet_kiem.headroom_env("claude"), {"ANTHROPIC_BASE_URL": P})
+            self.assertEqual(tiet_kiem.headroom_env("anthropic"), {"ANTHROPIC_BASE_URL": P})
+            self.assertEqual(tiet_kiem.headroom_env("openrouter"),
+                             {"ANTHROPIC_BASE_URL": P, "ANTHROPIC_CUSTOM_HEADERS": "x-headroom-base-url: https://openrouter.ai/api"})
+            self.assertIn("127.0.0.1:31415", tiet_kiem.headroom_env("freellmapi")["ANTHROPIC_CUSTOM_HEADERS"])
+            self.assertEqual(tiet_kiem.headroom_env("deepseek"), {})        # không có trong danh sách cho phép
+            self.assertEqual(tiet_kiem.headroom_env("chatgpt"), {})         # Codex đi bằng cờ riêng
+            self.assertEqual(tiet_kiem.headroom_env("antigravity"), {})
+            self.assertEqual(tiet_kiem.headroom_codex_args(), ["-c", f'openai_base_url="{P}/v1"'])
+            tiet_kiem._headroom["cho_phep"] = None                          # proxy mở sẵn từ trước: chỉ https công khai
+            self.assertIn("ANTHROPIC_CUSTOM_HEADERS", tiet_kiem.headroom_env("deepseek"))
+            self.assertEqual(tiet_kiem.headroom_env("ollama"), {})
             tiet_kiem._headroom["url"] = None
             self.assertEqual(tiet_kiem.headroom_env("claude"), {})
+            self.assertEqual(tiet_kiem.headroom_codex_args(), [])
             self.assertEqual(tiet_kiem.HEADROOM_ENV["HEADROOM_BEACON"], "off")
         finally:
+            tiet_kiem._headroom.clear()
             tiet_kiem._headroom.update(cu)
 
 

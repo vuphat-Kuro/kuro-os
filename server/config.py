@@ -149,7 +149,8 @@ def get_provider_url(provider: str | None = None) -> str:
         prov = PROVIDER or "claude"
         return os.getenv(url_key(prov), "") or BASE_URL
     prov = provider or "claude"
-    val = os.getenv(url_key(prov), "")
+    # Claude Code tự nối /v1/messages: địa chỉ kiểu OpenAI dán từ app khác (…/api/v1) thành /v1/v1/messages -> bỏ đuôi /v1
+    val = os.getenv(url_key(prov), "").strip().rstrip("/").removesuffix("/v1")
     if val:
         return val
     if prov == (PROVIDER or "claude"):

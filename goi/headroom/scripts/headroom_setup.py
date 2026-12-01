@@ -43,7 +43,7 @@ def status(them: str = ""):
              "thong_bao": "Chưa cài Headroom. Bấm cài (dùng uv, tải khoảng vài chục MB)." + them})
     _, ver = chay([e, "--version"], timeout=60)
     out({"ok": True, "trang_thai": "da_cai", "goi_y": [], "cai_dat": {"phien_ban": ver, "duong_dan": e},
-         "thong_bao": f"{ver} có tại {e}. Kuro tự mở proxy khi chat bằng Claude (tắt: KURO_HEADROOM=0)." + them})
+         "thong_bao": f"{ver} có tại {e}. Kuro tự mở proxy, mọi bộ não trừ agy đi qua (tắt: KURO_HEADROOM=0)." + them})
 
 
 def main():

@@ -1,6 +1,6 @@
 {
   "ten": "Headroom - nén ngữ cảnh, bớt token",
-  "mo_ta": "Proxy nén kết quả công cụ (log, JSON, bảng, tệp dài) trước khi gửi lên Claude; tác giả đo bớt 21-57% token đầu vào. Kuro tự mở proxy ở 127.0.0.1:8787 khi cần, TẮT số liệu ẩn danh (Headroom mặc định bật), và chỉ dùng cho bộ não Claude / Anthropic API key; proxy lỗi thì Kuro đi thẳng như cũ. Cài headroom-ai 0.40.0 (Apache-2.0, github.com/headroomlabs-ai/headroom) bằng uv vào môi trường riêng, không đụng Python của Kuro. Tắt: KURO_HEADROOM=0 trong .env.",
+  "mo_ta": "Proxy nén kết quả công cụ (log, JSON, bảng, tệp dài) trước khi gửi lên AI; tác giả đo bớt 21-57% token đầu vào. Kuro tự mở proxy ở 127.0.0.1:8787, TẮT số liệu ẩn danh (Headroom mặc định bật), và cho MỌI bộ não đi qua: Claude, Codex (đăng nhập ChatGPT), OpenRouter, DeepSeek, GLM, Kimi, FreeLLMAPI, Ollama, máy chủ tuỳ chỉnh. Riêng Antigravity (agy) chưa được: Headroom không đi đường đăng nhập Google. Proxy lỗi thì Kuro đi thẳng như cũ. Cài headroom-ai 0.40.0 (Apache-2.0, github.com/headroomlabs-ai/headroom) bằng uv vào môi trường riêng. Tắt: KURO_HEADROOM=0 trong .env.",
   "pip": [],
   "import": [],
   "phien_ban": "1.0.0",

@@ -213,6 +213,7 @@ def _cmd(kind: str, prompt: str, resume: str | None, shell: bool, model: str | N
         if shell or write:   # elevated lỗi quyền trên máy thường; unelevated chạy được (xem ghi chú đầu file)
             cmd += ["-c", "windows.sandbox=\"unelevated\""]
         cmd += tiet_kiem.codex_args(shell)   # context-mode: cất kết quả dài vào kho tìm kiếm, bớt token
+        cmd += tiet_kiem.headroom_codex_args()   # Headroom: nén ngữ cảnh qua proxy (đăng nhập ChatGPT vẫn đi được)
         cmd += kuro_mcp_args()               # skill ngành + tinh_python của Kuro: AI nào cũng dùng được như Claude
         cmd += _codex_mcp_args(mcp_servers) if mcp_servers is not None else mcp_ngoai_args(prompt, resume)   # MCP plugin & MCP ngoài (Revit, AutoCAD...) đã cài
         if thinking in _CODEX_EFFORT:

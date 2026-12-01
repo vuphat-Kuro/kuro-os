@@ -13,8 +13,11 @@
 - Headroom (KURO_HEADROOM=1 mặc định, cần `headroom` cài bằng gói headroom; Apache-2.0, github.com/headroomlabs-ai/headroom,
   đã thử 0.40.0): proxy nén kết quả công cụ (log, JSON, bảng) trước khi gửi lên Anthropic, tác giả đo -21..57%. Kuro tự
   mở `headroom proxy` ở 127.0.0.1:KURO_HEADROOM_PORT (8787) với beacon ẩn danh TẮT (mặc định của Headroom là bật), rồi
-  trỏ Claude Code (tài khoản Claude hoặc Anthropic API key) qua đó. Proxy chưa lên/chết thì lượt đó đi thẳng, không hỏng chat.
-  Codex/agy/hãng khác không qua Headroom (Codex đăng nhập ChatGPT không đi api.openai.com).
+  trỏ MỌI bộ não qua đó (đo thật 01/12/2026): Claude (tài khoản/API key) bằng ANTHROPIC_BASE_URL; hãng khác chạy trong
+  Claude Code (OpenRouter, DeepSeek, GLM, Kimi, FreeLLMAPI, Ollama, tuỳ chỉnh) thêm header x-headroom-base-url = địa chỉ
+  hãng (ANTHROPIC_CUSTOM_HEADERS), proxy chuyển tiếp đúng nơi; Codex (đăng nhập ChatGPT) bằng -c openai_base_url.
+  agy: chưa được - Headroom chỉ đi với Antigravity khi dùng nhà cung cấp tuỳ chỉnh, không đi đường đăng nhập Google
+  (và tài khoản agy máy này đang bị Google khoá, 403 PERMISSION_DENIED). Proxy chưa lên/chết thì lượt đó đi thẳng.
 """
 import functools
 import os
@@ -150,8 +153,23 @@ def huong_dan(shell: bool) -> str:
 
 # ---- Headroom: proxy nén ngữ cảnh cho đường Claude Code ----
 HEADROOM_ENV = {"HEADROOM_BEACON": "off", "DO_NOT_TRACK": "1"}   # không gửi số liệu ẩn danh ra ngoài
-HEADROOM_HANG = ("claude", "anthropic")   # đi thẳng api.anthropic.com: proxy Headroom chuyển tiếp được (đã thử tài khoản Claude)
-_headroom = {"proc": None, "url": None}
+HEADROOM_HANG = ("claude", "anthropic")   # đích mặc định của proxy (api.anthropic.com): không cần header
+_headroom = {"proc": None, "url": None, "cho_phep": None}   # cho_phep: các địa chỉ hãng proxy do Kuro mở được phép tới
+
+
+def _goc(url: str) -> str:
+    """http(s)://host[:cổng] của một địa chỉ (bỏ đường dẫn), dạng Headroom so khớp danh sách cho phép."""
+    from urllib.parse import urlsplit
+    u = urlsplit(url)
+    return f"{u.scheme}://{u.netloc}".lower() if u.scheme and u.netloc else ""
+
+
+def _dich_hang(prov: str) -> str:
+    """Địa chỉ hãng mà Claude Code gọi tới (rỗng: Claude/Anthropic mặc định, hoặc bộ não chạy CLI riêng)."""
+    info = config.PROVIDERS.get(prov) or {}
+    if prov in HEADROOM_HANG or info.get("cli"):
+        return ""
+    return (config.get_provider_url(prov) or info.get("url") or "").rstrip("/")
 
 
 def headroom_exe() -> str | None:
@@ -170,8 +188,15 @@ def headroom_mo() -> None:
     if not headroom_bat() or (p and p.poll() is None):
         return
     cong = os.getenv("KURO_HEADROOM_PORT", "8787").strip() or "8787"
+    # Proxy chặn đích 127.0.0.1 (chống SSRF) trừ khi có danh sách cho phép; có danh sách thì CHỈ đích trong đó được qua,
+    # nên ghi đủ địa chỉ mọi hãng Kuro biết (kể cả FreeLLMAPI, Ollama chạy trên máy).
+    goc = {_goc(u) for u in ["https://api.anthropic.com", "https://api.openai.com", "https://chatgpt.com",
+                             *(_dich_hang(p) for p in config.PROVIDERS)] if u}
+    goc.discard("")
+    _headroom["cho_phep"] = goc
     with open(config.STATE / "headroom.log", "ab") as log:
-        _headroom["proc"] = subprocess.Popen([headroom_exe(), "proxy", "--port", cong], env={**os.environ, **HEADROOM_ENV},
+        _headroom["proc"] = subprocess.Popen([headroom_exe(), "proxy", "--port", cong],
+                                             env={**os.environ, **HEADROOM_ENV, "HEADROOM_ALLOWED_BASE_URLS": ",".join(sorted(goc))},
                                              stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
@@ -193,7 +218,29 @@ async def headroom_kiem() -> str | None:
     return None
 
 
+def _qua_duoc(dich: str) -> bool:
+    """Proxy chuyển tiếp được tới `dich` không: proxy Kuro mở thì phải nằm trong danh sách cho phép; proxy mở sẵn từ
+    trước (không biết danh sách) thì chỉ đích https công khai (127.0.0.1 bị chặn)."""
+    cho = _headroom["cho_phep"]
+    return _goc(dich) in cho if cho is not None else dich.startswith("https://")
+
+
 def headroom_env(provider: str | None) -> dict[str, str]:
-    """ANTHROPIC_BASE_URL trỏ vào proxy cho Claude/Anthropic khi proxy đã sẵn sàng (headroom_kiem gọi trước)."""
+    """Biến môi trường cho Claude Code đi qua proxy (headroom_kiem gọi trước). Claude/Anthropic: chỉ đổi
+    ANTHROPIC_BASE_URL. Hãng khác: proxy + header x-headroom-base-url = địa chỉ hãng. Không qua được: rỗng (đi thẳng)."""
     prov = provider or config.PROVIDER or "claude"
-    return {"ANTHROPIC_BASE_URL": _headroom["url"]} if _headroom["url"] and prov in HEADROOM_HANG else {}
+    url = _headroom["url"]
+    if not url or (config.PROVIDERS.get(prov) or {}).get("cli"):
+        return {}
+    if prov in HEADROOM_HANG:
+        return {"ANTHROPIC_BASE_URL": url}
+    dich = _dich_hang(prov)
+    if not dich or not _qua_duoc(dich):
+        return {}
+    return {"ANTHROPIC_BASE_URL": url, "ANTHROPIC_CUSTOM_HEADERS": f"x-headroom-base-url: {dich}"}
+
+
+def headroom_codex_args() -> list[str]:
+    """Cờ cho `codex exec`: đăng nhập ChatGPT vẫn đi qua proxy khi đặt openai_base_url (đo thật 01/12/2026, 0.156)."""
+    url = _headroom["url"]
+    return ["-c", f'openai_base_url="{url}/v1"'] if url else []

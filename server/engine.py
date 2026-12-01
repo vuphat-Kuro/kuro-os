@@ -844,6 +844,7 @@ async def _may_cuc_bo_chay(url: str, exe: str = "") -> bool:
 async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "kuro-core", cwd: str | None = None, model: str | None = None,
                        thinking: str | None = None):
     ws_path = cwd or str(active_workspace_dir())
+    await tiet_kiem.headroom_kiem()   # proxy Headroom sẵn sàng thì lượt này nén ngữ cảnh qua nó (mọi bộ não trừ agy)
     if kind := cli_kind(cur):
         eff_model = model
         if kind == "agy":
@@ -872,7 +873,6 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
                                             f"đồng hồ) rồi hỏi lại."}
             yield {"type": "final", "text": ""}
             return
-    await tiet_kiem.headroom_kiem()   # proxy Headroom sẵn sàng thì lượt này nén ngữ cảnh qua nó (chỉ Claude/Anthropic)
     try:
         think = {}
         if thinking in THINK_LEVELS:
