@@ -1,0 +1,27 @@
+;; PT-LINETYPES.lin - Thu vien kieu net chuan PT-CAD STANDARD v1.0 (ISO mm)
+;; Phong Ky thuat - Thi cong | Phuong Thanh Tranconsin
+
+*HIDDEN,Hidden __ __ __ __ __ __ __ __ __ __ __ __ __ __
+A, 3.0, -1.5
+*HIDDEN2,Hidden (.5x) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+A, 1.5, -0.75
+*CENTER,Center ____ _ ____ _ ____ _ ____ _ ____ _ ____
+A, 12.0, -2.0, 2.0, -2.0
+*CENTER2,Center (.5x) ___ _ ___ _ ___ _ ___ _ ___ _ ___
+A, 6.0, -1.0, 1.0, -1.0
+*DASHED,Dashed __ __ __ __ __ __ __ __ __ __ __ __ __ __
+A, 6.0, -3.0
+*DASHED2,Dashed (.5x) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+A, 3.0, -1.5
+*PHANTOM,Phantom ______ __ __ ______ __ __ ______
+A, 12.0, -2.0, 2.0, -2.0, 2.0, -2.0
+*PHANTOM2,Phantom (.5x) ___ _ _ ___ _ _ ___ _ _ ___
+A, 6.0, -1.0, 1.0, -1.0, 1.0, -1.0
+*PT-CAP-DUL,Bo cap du ung luc ==== == ==== == ====
+A, 10.0, -1.5, 4.0, -1.5
+*PT-ONG-NGAM,Ong thoat nuoc ngam ---- -- ---- -- ----
+A, 8.0, -2.0, 3.0, -2.0
+*PT-TALUY,Duong dinh chan taluy ---- . ---- . ----
+A, 7.0, -1.5, 0.0, -1.5
+*PT-RAO,Hang rao bao ve BPTC ---- X ---- X ----
+A, 10.0, -2.5, ["X",uv-abc,S=1.5,R=0.0,X=-0.6,Y=-0.75], -2.5

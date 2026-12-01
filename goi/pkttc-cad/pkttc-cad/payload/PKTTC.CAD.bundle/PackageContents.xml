@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0"
+  ProductType="Application"
+  Name="PKTTC CAD Standard"
+  AppVersion="1.0.0"
+  Description="Bo chuan PT-CAD STANDARD v1.0, 83 AutoLISP da chuan hoa va Plugin .NET da phien ban AutoCAD 2020-2027+"
+  Author="Phong Ky thuat - Thi cong (Phuong Thanh Tranconsin)"
+  FriendlyVersion="1.0.0"
+  ProductCode="{A4B7C2D1-6E8F-4910-9F42-81A2C3D4E501}"
+  UpgradeCode="{F9E8D7C6-5B4A-4321-8765-91A2B3C4D502}"
+  AutodeskProduct="AutoCAD"
+  SupportedLocales="Enu">
+  <CompanyDetails Name="Cong ty CP Dau tu va Xay dung Giao thong Phuong Thanh - Phong KT-TC" />
+
+  <!-- 1. Khoi LISP + Fonts + Templates + JSON dung chung (AutoCAD 2018 - 2027+) -->
+  <Components Description="PKTTC Shared Standard, Templates, SHX Fonts &amp; 83 AutoLISP (2018-2027+)">
+    <RuntimeRequirements OS="Win64"
+      Platform="AutoCAD|ACADLT|Civil3D|Map|ADT|ACADM|MEP|ACADE|Plant3D"
+      SeriesMin="R22.0"
+      SeriesMax="R29.0"
+      SupportPath="./Contents/Shared;./Contents/Shared/Fonts;./Contents/Shared/Templates;./Contents/Shared/Lisp;./Contents/Shared/Lisp/00-Core;./Contents/Shared/Lisp/01-ChuyenNganh;./Contents/Shared/Lisp/02-TienIch" />
+    <ComponentEntry AppName="PKTTC.CAD.LispLoader"
+      Version="1.0.0"
+      ModuleName="./Contents/Shared/Lisp/PKTTC_Loader.lsp"
+      AppDescription="Nap tu dong 000_PKTTC_Runtime va 83 AutoLISP PKTTC"
+      LoadOnAutoCADStartup="True"
+      PerDocument="True" />
+  </Components>
+
+  <!-- 2. Nhanh .NET Framework 4.8 (bien dich tren API R23.1 AutoCAD 2020, chay AutoCAD 2020 - 2024) -->
+  <Components Description="AutoCAD 2020 - 2024 (.NET Framework 4.8, R23.1 - R24.3)">
+    <RuntimeRequirements OS="Win64"
+      Platform="AutoCAD|Civil3D|Map|ADT|ACADM|MEP|ACADE|Plant3D"
+      SeriesMin="R23.1"
+      SeriesMax="R24.3"
+      SupportPath="./Contents/Shared;./Contents/Shared/Fonts;./Contents/Shared/Templates;./Contents/Shared/Lisp;./Contents/Shared/Lisp/00-Core;./Contents/Shared/Lisp/01-ChuyenNganh;./Contents/Shared/Lisp/02-TienIch" />
+    <ComponentEntry AppName="PKTTC.Cad.Net48"
+      Version="1.0.0"
+      ModuleName="./Contents/Win_net48/Pkttc.Cad.dll"
+      AppDescription="PKTTC CAD Standard .NET Plugin (.NET 4.8)"
+      LoadOnAutoCADStartup="true">
+      <Commands GroupName="PKTTC_CAD_COMMANDS">
+        <Command Local="PKCAD_ABOUT" Global="PKCAD_ABOUT" />
+        <Command Local="PTCAD_ABOUT" Global="PTCAD_ABOUT" />
+        <Command Local="PKCAD_INIT" Global="PKCAD_INIT" />
+        <Command Local="PTCAD_INIT" Global="PTCAD_INIT" />
+        <Command Local="PKCAD_AUDIT" Global="PKCAD_AUDIT" />
+        <Command Local="PTCAD_AUDIT" Global="PTCAD_AUDIT" />
+        <Command Local="PKCAD_FIX_VPORT" Global="PKCAD_FIX_VPORT" />
+        <Command Local="PTCAD_FIX_VPORT" Global="PTCAD_FIX_VPORT" />
+        <Command Local="PKCAD_DIM_OVERRIDES" Global="PKCAD_DIM_OVERRIDES" />
+        <Command Local="PTCAD_DIM_OVERRIDES" Global="PTCAD_DIM_OVERRIDES" />
+        <Command Local="PKCAD_RELOAD" Global="PKCAD_RELOAD" />
+        <Command Local="PTCAD_RELOAD" Global="PTCAD_RELOAD" />
+        <Command Local="PKCAD_CHECK_UPDATE" Global="PKCAD_CHECK_UPDATE" />
+        <Command Local="PTCAD_CHECK_UPDATE" Global="PTCAD_CHECK_UPDATE" />
+      </Commands>
+    </ComponentEntry>
+  </Components>
+
+  <!-- 3. Nhanh .NET 8.0 (bien dich tren AutoCAD.NET 25.0.0, chay AutoCAD 2025 - 2027+) -->
+  <Components Description="AutoCAD 2025 - 2027+ (.NET 8.0, R25.0 - R29.0)">
+    <RuntimeRequirements OS="Win64"
+      Platform="AutoCAD|Civil3D|Map|ADT|ACADM|MEP|ACADE|Plant3D"
+      SeriesMin="R25.0"
+      SeriesMax="R29.0"
+      SupportPath="./Contents/Shared;./Contents/Shared/Fonts;./Contents/Shared/Templates;./Contents/Shared/Lisp;./Contents/Shared/Lisp/00-Core;./Contents/Shared/Lisp/01-ChuyenNganh;./Contents/Shared/Lisp/02-TienIch" />
+    <ComponentEntry AppName="PKTTC.Cad.Net8"
+      Version="1.0.0"
+      ModuleName="./Contents/Win_net8/Pkttc.Cad.dll"
+      AppDescription="PKTTC CAD Standard .NET Plugin (.NET 8.0)"
+      LoadOnAutoCADStartup="true">
+      <Commands GroupName="PKTTC_CAD_COMMANDS">
+        <Command Local="PKCAD_ABOUT" Global="PKCAD_ABOUT" />
+        <Command Local="PTCAD_ABOUT" Global="PTCAD_ABOUT" />
+        <Command Local="PKCAD_INIT" Global="PKCAD_INIT" />
+        <Command Local="PTCAD_INIT" Global="PTCAD_INIT" />
+        <Command Local="PKCAD_AUDIT" Global="PKCAD_AUDIT" />
+        <Command Local="PTCAD_AUDIT" Global="PTCAD_AUDIT" />
+        <Command Local="PKCAD_FIX_VPORT" Global="PKCAD_FIX_VPORT" />
+        <Command Local="PTCAD_FIX_VPORT" Global="PTCAD_FIX_VPORT" />
+        <Command Local="PKCAD_DIM_OVERRIDES" Global="PKCAD_DIM_OVERRIDES" />
+        <Command Local="PTCAD_DIM_OVERRIDES" Global="PTCAD_DIM_OVERRIDES" />
+        <Command Local="PKCAD_RELOAD" Global="PKCAD_RELOAD" />
+        <Command Local="PTCAD_RELOAD" Global="PTCAD_RELOAD" />
+        <Command Local="PKCAD_CHECK_UPDATE" Global="PKCAD_CHECK_UPDATE" />
+        <Command Local="PTCAD_CHECK_UPDATE" Global="PTCAD_CHECK_UPDATE" />
+      </Commands>
+    </ComponentEntry>
+  </Components>
+</ApplicationPackage>

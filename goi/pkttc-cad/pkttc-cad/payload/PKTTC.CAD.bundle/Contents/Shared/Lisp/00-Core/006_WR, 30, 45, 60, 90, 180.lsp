@@ -1,0 +1,35 @@
+(vl-load-com)
+;; ======================================================================================================================
+;; 006_WR, 30, 45, 60, 90, 180.lsp - Cac lenh XOAY doi tuong nhanh
+;; Da xoa ky tu NBSP, bo sung kiem tra nil & pk:begin/pk:end (2026-12-01)
+;; ======================================================================================================================
+
+(defun PK006:rot-deg ( deg / ss1 )
+  (pk:begin (strcat "ROT-" deg) '("CMDECHO") T nil)
+  (if (setq ss1 (ssget))
+    (vl-cmdf "_.ROTATE" ss1 "" pause deg)
+  )
+  (pk:end)
+  (princ)
+)
+
+(defun c:30  () (PK006:rot-deg "30"))
+(defun c:45  () (PK006:rot-deg "45"))
+(defun c:60  () (PK006:rot-deg "60"))
+(defun c:90  () (PK006:rot-deg "90"))
+(defun c:180 () (PK006:rot-deg "180"))
+
+;; WR - Xoay doi tuong theo phuong bat ky (Reference)
+(defun c:wr ( / dt db tt )
+  (pk:begin "WR" '("CMDECHO" "OSMODE") T nil)
+  (princ "\nCh\U+1ECDn \U+0111\U+1ED1i t\U+01B0\U+1EE3ng c\U+1EA7n QUAY: ")
+  (setq dt (ssget))
+  (if dt (setq db (getpoint "\nCh\U+1ECDn \U+0111i\U+1EC3m g\U+1ED1c: ")))
+  (if db (setq tt (getpoint db "\nCh\U+1ECDn \U+0111i\U+1EC3m \U+0111\U+1ECBnh h\U+01B0\U+1EDBng xoay: ")))
+  (if (and dt db tt)
+    (vl-cmdf "_.ROTATE" dt "" "_non" db "_R" "_non" db "_non" tt pause)
+  )
+  (pk:end)
+  (princ)
+)
+(princ)

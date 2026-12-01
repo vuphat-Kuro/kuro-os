@@ -1,0 +1,58 @@
+;; ======================================================================================================================
+;; ve0_ve truc toa do.lsp - Dua cao do Z cac doi tuong ve 0 (CADVIET)
+;; Da bo sung pk:begin/pk:end, kiem tra nil & cuc bo hoa toan bo bien (2026-12-01)
+;; ======================================================================================================================
+(defun c:ve0 ( / tapdoituong sodt index ta stxoa stxuly ptcu ssdt pt thongtin et )
+  (defun suadinhPl ( tt / dt0 )
+    (if (setq dt0 (assoc 38 tt))
+      (subst (cons 38 0.0) dt0 tt)
+      tt
+    )
+  )
+  (defun suadinh ( tt / thongtinmoi doituong doituongmoi )
+    (setq thongtinmoi nil)
+    (foreach doituong tt
+      (if (and (numberp (car doituong))
+               (>= (car doituong) 10)
+               (<= (car doituong) 36)
+               (listp (cdr doituong))
+               (= (length (cdr doituong)) 3))
+        (setq doituongmoi (list (car doituong) (cadr doituong) (caddr doituong) 0.0))
+        (setq doituongmoi doituong)
+      )
+      (setq thongtinmoi (append thongtinmoi (list doituongmoi)))
+    )
+    thongtinmoi
+  )
+  (defun tendoituong ( ssdt / )
+    (cdr (assoc 0 (entget ssdt)))
+  )
+
+  (pk:begin "VE0" '("CMDECHO") T nil)
+  (setq tapdoituong (ssget))
+  (if tapdoituong
+    (progn
+      (setq sodt (sslength tapdoituong)
+            index 0)
+      (repeat sodt
+        (setq ssdt  (ssname tapdoituong index)
+              index (1+ index)
+              et    (tendoituong ssdt))
+        (cond
+          ((member et '("SPLINE" "LINE" "CIRCLE" "ARC" "POLYLINE" "ELLIPSE" "TEXT" "MTEXT" "DIMENSION" "ATTDEF" "SOLID" "INSERT" "ATTRIB" "HATCH"))
+            (setq thongtin (suadinh (entget ssdt)))
+            (entmod thongtin)
+          )
+          ((= et "LWPOLYLINE")
+            (setq thongtin (suadinhPl (entget ssdt)))
+            (entmod thongtin)
+          )
+        )
+      )
+      (princ (strcat "\n[PKTTC VE0] Da dua cao do Z ve 0 cho " (itoa sodt) " doi tuong."))
+    )
+  )
+  (pk:end)
+  (princ)
+)
+(princ)

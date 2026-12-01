@@ -1,6 +1,6 @@
 ---
 name: texthub-cad
-description: "CHỈ dùng khi người dùng muốn ĐỔI chữ tiếng Việt cũ (TCVN3, VNI, font .Vn*, vn-abc, vntime...) sang Unicode, KIỂM chữ lỗi font hoặc font thiếu, hoặc dọn style chữ trong bản vẽ DWG đang mở trong AutoCAD (plugin PKTTC TextHub). Cũng dùng khi người dùng hỏi plugin này đã cài chưa hoặc muốn cài, gỡ, cập nhật. Không dùng để vẽ hoặc xuất DXF (đó là skill autocad-pkttc) và không dùng khi chỉ hỏi nội dung bản vẽ."
+description: "CHỈ dùng khi người dùng muốn ĐỔI chữ tiếng Việt cũ (TCVN3, VNI, font .Vn*, vn-abc, vntime...) sang Unicode, KIỂM chữ lỗi font hoặc font thiếu, hoặc dọn style chữ trong bản vẽ DWG đang mở trong AutoCAD (plugin PKTTC TextHub). Cũng dùng khi người dùng hỏi plugin này đã cài chưa hoặc muốn cài, gỡ, cập nhật. Không dùng để vẽ hoặc xuất DXF (đó là skill pkttc-cad) và không dùng khi chỉ hỏi nội dung bản vẽ."
 ---
 
 # Đổi chữ cũ sang Unicode trong AutoCAD (PKTTC TextHub)

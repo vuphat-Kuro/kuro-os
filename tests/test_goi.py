@@ -1,4 +1,4 @@
-"""Gói AutoCAD & hệ thống Plugins (tích hợp sẵn + gói bên ngoài). Chạy: .venv\\Scripts\\python -m unittest discover -s tests"""
+"""Hệ thống Plugins (gói tích hợp sẵn + gói bên ngoài) và gói AutoCAD PKTTC (tích hợp sẵn + gói bên ngoài). Chạy: .venv\\Scripts\\python -m unittest discover -s tests"""
 import io
 import json
 import os
@@ -13,15 +13,13 @@ os.environ.setdefault("KURO_STATE_DIR", TMP)
 os.environ.setdefault("KURO_BRAINS_DIR", TMP)
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "server"))
-sys.path.insert(0, str(ROOT / "goi" / "autocad" / "autocad-pkttc" / "scripts"))
+sys.path.insert(0, str(ROOT / "goi" / "pkttc-cad" / "pkttc-cad" / "scripts"))
 
-import ezdxf  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 import config  # noqa: E402
 import goi  # noqa: E402
-import kiem_dxf  # noqa: E402
 import main as srv_main  # noqa: E402
-from pkttc_dxf import BanVe  # noqa: E402
+import pkttc_setup  # noqa: E402
 
 
 def _make_zip(files: dict[str, str | bytes]) -> bytes:
@@ -32,37 +30,15 @@ def _make_zip(files: dict[str, str | bytes]) -> bytes:
     return buf.getvalue()
 
 
-class VeVaKiem(unittest.TestCase):
-    def test_ban_ve_chuan_dat(self):
-        bv = BanVe(ty_le=50)
-        bv.net([(0, 0), (1000, 0), (1000, 500)], layer="1")
-        bv.text("Mặt cắt 1-1 bê tông M300", (0, -300), nhom=2.5)
-        bv.dim_ngang((0, 0), (1000, 0), (0, -150))
-        f = os.path.join(tempfile.mkdtemp(), "a.dxf")
-        loi, _ = bv.luu(f)
-        self.assertEqual(loi, {})
-        self.assertIn("Mặt cắt 1-1 bê tông M300", [e.dxf.text for e in ezdxf.readfile(f).modelspace().query("TEXT")])
-
-    def test_ban_ve_sai_bi_bat(self):
-        bv = BanVe(ty_le=50)
-        bv.doc.styles.add("vn-abc", font="vn-abc.shx")
-        bv.msp.add_text("sai layer", height=77, dxfattribs={"layer": "0", "style": "vn-abc"})   # layer, cỡ, TCVN3
-        bv.msp.add_text("µ¸ tcvn3", height=100, dxfattribs={"layer": "3", "color": 1})          # mã TCVN3, không ByLayer
-        d = bv.msp.add_linear_dim(base=(0, -100), p1=(0, 0), p2=(500, 0), text="999", dimstyle="D50",
-                                  dxfattribs={"layer": "8"})                                    # dim sửa tay
-        d.render()
-        f = os.path.join(tempfile.mkdtemp(), "b.dxf")
-        bv.doc.saveas(f)
-        loi, _ = kiem_dxf.kiem(f)
-        chuoi = " | ".join(loi)
-        for mong_doi in ("không ở layer 3", "Cao chữ 77", "TCVN3", "không ByLayer", "override"):
-            self.assertIn(mong_doi, chuoi)
-
-    def test_tu_choi_tham_so_sai(self):
-        with self.assertRaises(ValueError):
-            BanVe(ty_le=33)
-        with self.assertRaises(ValueError):
-            BanVe(ty_le=50).text("x", (0, 0), nhom=4.0)
+class GoiPkttcCad(unittest.TestCase):
+    def test_goi_nguyen_ven_va_dung_chung_kho_font(self):
+        # MANIFEST khớp SHA-256 từng tệp: bắt lỗi git đổi xuống dòng (.gitattributes) hoặc thiếu tệp
+        self.assertEqual(pkttc_setup.verify_manifest(pkttc_setup.PAYLOAD / pkttc_setup.BUNDLE), [])
+        # Kho font không nằm trong gói này mà dùng chung với texthub
+        self.assertFalse((pkttc_setup.PAYLOAD / "KhoFont").exists())
+        th = pkttc_setup._texthub()
+        self.assertIsNotNone(th)
+        self.assertTrue(th.KHO_SRC.is_dir())
 
 
 class CaiGoi(unittest.TestCase):
@@ -70,18 +46,30 @@ class CaiGoi(unittest.TestCase):
         config.ensure_dirs()   # brain tạm cần đủ thư mục như lúc Kuro khởi động
 
     def test_cai_roi_go(self):
-        skill = config.BRAIN / ".claude" / "skills" / "autocad-pkttc"
-        goi.go("autocad")
+        skill = config.BRAIN / ".claude" / "skills" / "pkttc-cad"
+        goi.go("pkttc-cad")
         self.assertFalse(skill.exists())
         self.assertIn("chưa cài", goi.liet_ke())
-        goi.cai("autocad")
+        goi.cai("pkttc-cad")
         self.assertTrue((skill / "SKILL.md").is_file())
-        self.assertTrue((skill / "scripts" / "kiem_dxf.py").is_file())
+        self.assertTrue((skill / "scripts" / "pkttc_setup.py").is_file())
         self.assertIn("ĐÃ CÀI", goi.liet_ke())
-        goi.go("autocad")
+        goi.go("pkttc-cad")
         self.assertFalse(skill.exists())
         with self.assertRaises(ValueError):
             goi.cai("khong-co")
+
+    def test_don_goi_tich_hop_da_bi_go_khoi_ma_nguon(self):
+        # Máy đã cài gói 'autocad' cũ (nay thay bằng 'pkttc-cad'): lần khởi động sau dọn skill mồ côi và bỏ khỏi danh sách
+        old = config.BRAIN / ".claude" / "skills" / "autocad-pkttc"
+        old.mkdir(parents=True, exist_ok=True)
+        (old / "SKILL.md").write_text("# cu", encoding="utf-8")
+        st = goi.da_cai()
+        st["autocad"] = {"skill": "autocad-pkttc", "skills": ["autocad-pkttc"], "nguon": "builtin"}
+        goi._luu(st)
+        config.sync_bundled()
+        self.assertFalse(old.exists())
+        self.assertNotIn("autocad", goi.da_cai())
 
     def test_cai_goi_ngoai_tu_zip_day_du_va_go(self):
         # Giữ sẵn 1 MCP server của người dùng để kiểm tra không bị ghi đè/xóa nhầm
@@ -173,7 +161,7 @@ class CaiGoi(unittest.TestCase):
 
         # Chặn trùng mã plugin tích hợp sẵn
         dup_builtin = _make_zip({
-            "goi.json": json.dumps({"id": "autocad", "skill": "khac"}),
+            "goi.json": json.dumps({"id": "pkttc-cad", "skill": "khac"}),
             "khac/SKILL.md": "# x",
         })
         with self.assertRaises(ValueError):
@@ -255,17 +243,17 @@ class PluginsApi(unittest.TestCase):
         r = self.client.get("/api/plugins")
         self.assertEqual(r.status_code, 200)
         body = r.json()
-        self.assertTrue(any(p["id"] == "autocad" and p["nguon"] == "builtin" for p in body["plugins"]))
+        self.assertTrue(any(p["id"] == "pkttc-cad" and p["nguon"] == "builtin" for p in body["plugins"]))
 
         # Cài & gỡ gói tích hợp sẵn qua API
-        r_inst = self.client.post("/api/plugins/install", json={"id": "autocad"})
+        r_inst = self.client.post("/api/plugins/install", json={"id": "pkttc-cad"})
         self.assertEqual(r_inst.status_code, 200)
         self.assertTrue(r_inst.json()["ok"])
-        self.assertTrue(next(p for p in r_inst.json()["plugins"] if p["id"] == "autocad")["da_cai"])
+        self.assertTrue(next(p for p in r_inst.json()["plugins"] if p["id"] == "pkttc-cad")["da_cai"])
 
-        r_un = self.client.post("/api/plugins/uninstall", json={"id": "autocad"})
+        r_un = self.client.post("/api/plugins/uninstall", json={"id": "pkttc-cad"})
         self.assertEqual(r_un.status_code, 200)
-        self.assertFalse(next(p for p in r_un.json()["plugins"] if p["id"] == "autocad")["da_cai"])
+        self.assertFalse(next(p for p in r_un.json()["plugins"] if p["id"] == "pkttc-cad")["da_cai"])
 
         # Tải lên file .zip gói plugin bên ngoài qua API
         zip_bytes = _make_zip({
@@ -326,7 +314,7 @@ class PluginsApi(unittest.TestCase):
         self.assertEqual(r_st.status_code, 200)
         self.assertEqual(r_st.json()["ket_qua"]["id"], "texthub")
         self.assertEqual(self.client.post("/api/plugins/setup", json={"id": "texthub", "action": "hack"}).status_code, 400)
-        self.assertEqual(self.client.post("/api/plugins/setup", json={"id": "autocad", "action": "status"}).status_code, 400)
+        self.assertEqual(self.client.post("/api/plugins/setup", json={"id": "khong-co-goi", "action": "status"}).status_code, 400)
 
         r_un = self.client.post("/api/plugins/uninstall", json={"id": "texthub"})
         self.assertEqual(r_un.status_code, 200)

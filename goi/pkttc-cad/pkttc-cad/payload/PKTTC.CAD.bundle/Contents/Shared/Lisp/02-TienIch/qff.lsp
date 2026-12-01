@@ -1,0 +1,11 @@
+(defun c:so ( / e s )
+  (pk:begin "SO" '() nil nil)
+  (and
+    (setq e (entsel "\nDoi tuong mau: "))
+    (setq s (ssget (list (assoc 0 (entget (car e))))))
+    (sssetfirst nil s)
+  )
+  (pk:end)
+  (princ)
+)
+(princ)

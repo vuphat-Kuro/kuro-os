@@ -105,7 +105,7 @@ async def dien_hoa_tool(args):
         return _text(f"[LỖI] {e}")
 
 
-@tool("goi_tien_ich", "Gói tiện ích tùy chọn của Kuro (vd 'autocad': quy tắc vẽ và xuất DXF chuẩn PKTTC). CHỈ gọi khi người "
+@tool("goi_tien_ich", "Gói tiện ích tùy chọn của Kuro (vd 'pkttc-cad': plugin AutoCAD chuẩn PKTTC). CHỈ gọi khi người "
       "dùng YÊU CẦU RÕ cài, gỡ hoặc xem gói; không tự cài. hanh_dong: list | cai | go; id: mã gói (bỏ trống với list).",
       {"hanh_dong": str, "id": str})
 async def goi_tien_ich(args):

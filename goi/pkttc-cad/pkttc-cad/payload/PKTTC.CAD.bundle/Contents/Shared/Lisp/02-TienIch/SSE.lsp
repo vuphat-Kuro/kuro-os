@@ -1,0 +1,90 @@
+(vl-load-com)
+;; SSE - Chon nhieu kieu doi tuong (da bo sung pk:begin/pk:end & pk:register-dcl)
+(defun ND:list->str ( lst del / str itm )
+  (if (not del) (setq del ""))
+  (setq str (car lst))
+  (foreach itm (cdr lst) (setq str (strcat str del itm)))
+  str
+)
+
+(defun ND:listbox_default-tile ( lst def msg wid hei bit / dch des tmp rtn )
+  (if (> (length lst) 1)
+    (progn
+      (cond
+        ((not
+           (and
+             (setq tmp (vl-filename-mktemp "sse" nil ".dcl"))
+             (setq des (open tmp "w"))
+             (write-line
+               (strcat "listbox:dialog{label=\"" msg "\";spacer;:list_box{key=\"list\";multiple_select="
+                       (if (= 1 (logand 1 bit)) "true" "false")
+                       ";width=" (rtos wid 2 0) ";height=" (rtos hei 2 0) ";}spacer;ok_cancel;}")
+               des)
+             (not (close des))
+             (< 0 (setq dch (load_dialog tmp)))
+             (progn (pk:register-dcl dch tmp) (new_dialog "listbox" dch))
+           )
+         )
+         (prompt "\nError Loading List Box Dialog.")
+        )
+        (T
+          (start_list "list")
+          (foreach itm lst (add_list itm))
+          (end_list)
+          (setq rtn (set_tile "list" def))
+          (action_tile "list" "(setq rtn $value)")
+          (setq rtn
+            (if (= 1 (start_dialog))
+              (if (= 2 (logand 2 bit))
+                (read (strcat "(" rtn ")"))
+                (mapcar '(lambda ( x ) (nth x lst)) (read (strcat "(" rtn ")")))
+              )
+            )
+          )
+        )
+      )
+      (if (and dch (< 0 dch)) (unload_dialog dch))
+      (if (and tmp (setq tmp (findfile tmp))) (vl-file-delete tmp))
+      rtn
+    )
+    lst
+  )
+)
+
+(defun C:sse ( / FIL LST OPT STR TMP XRF ssel )
+  (pk:begin "SSE" '("CMDECHO" "DIMZIN") T nil)
+  (setvar "CMDECHO" 0)
+  (setvar "DIMZIN" 0)
+  (setq opt (list "Arc" "Block" "Circle" "Dimension" "Hatch" "Leader" "Line" "Polyline" "Point" "Text" "MText" "Viewport" "Wipeout"))
+  (if (setq lst (ND:listbox_default-tile opt (if 3DUY-S+TYP 3DUY-S+TYP "") "Select objects" 10 14 1))
+    (progn
+      (setq 3DUY-S+TYP (ND:list->str (mapcar '(lambda ( x ) (itoa (vl-position x opt))) lst) " "))
+      (foreach str lst
+        (if (wcmatch str "Dimension,Polyline")
+          (setq lst (subst (strcat "*" str) str lst))
+        )
+      )
+      (if (member "Block" lst)
+        (progn
+          (setq lst (subst "Insert" "Block" lst))
+          (while (setq tmp (tblnext "BLOCK" (null tmp)))
+            (if (= 4 (logand 4 (cdr (assoc 70 tmp))))
+              (setq xrf (vl-list* "," (cdr (assoc 2 tmp)) xrf))
+            )
+          )
+          (if xrf
+            (setq fil (list '(-4 . "<NOT") (cons 2 (apply 'strcat (cdr xrf))) '(-4 . "NOT>")))
+          )
+        )
+      )
+      (setq str (apply 'strcat (mapcar '(lambda ( s ) (strcat s ",")) lst))
+            str (substr str 1 (1- (strlen str))))
+      (if (setq ssel (ssget (append (list (cons 0 str)) fil)))
+        (sssetfirst nil ssel)
+      )
+    )
+  )
+  (pk:end)
+  (princ)
+)
+(princ)

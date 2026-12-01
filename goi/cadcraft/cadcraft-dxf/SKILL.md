@@ -1,6 +1,6 @@
 ---
 name: cadcraft-dxf
-description: "CHỈ dùng khi người dùng muốn xem thông tin, đổi DXF/DWG sang SVG/PNG, chạy lệnh CAD trên bản vẽ bằng CADCraft, hoặc hỏi CADCraft đã cài chưa. Không dùng để vẽ/kiểm DXF theo chuẩn PKTTC (skill autocad-pkttc), không đổi chữ TCVN3/VNI (skill texthub-cad)."
+description: "CHỈ dùng khi người dùng muốn xem thông tin, đổi DXF/DWG sang SVG/PNG, chạy lệnh CAD trên bản vẽ bằng CADCraft, hoặc hỏi CADCraft đã cài chưa. Không dùng để vẽ/kiểm DXF theo chuẩn PKTTC (skill pkttc-cad), không đổi chữ TCVN3/VNI (skill texthub-cad)."
 ---
 
 # CADCraft (CAD 2D/3D, Rust, Apache-2.0)

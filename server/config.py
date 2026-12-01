@@ -382,7 +382,14 @@ def sync_bundled() -> None:
     pairs = [(s.parent, BRAIN / ".claude" / "skills" / s.parent.name) for s in (ROOT / "skills").glob("*/SKILL.md")]
     pairs += [(a, BRAIN / "agents" / a.name) for a in (ROOT / "agents").glob("*.md")]
     goi = STATE / "goi-cai.json"   # gói tiện ích tùy chọn (server/goi.py): chỉ gói người dùng đã yêu cầu cài
-    for gid, g in (json.loads(goi.read_text(encoding="utf-8")) if goi.is_file() else {}).items():
+    cai = json.loads(goi.read_text(encoding="utf-8")) if goi.is_file() else {}
+    for gid in [k for k, v in cai.items() if v.get("nguon") != "external" and not (ROOT / "goi" / k / "goi.json").is_file()]:
+        # Gói tích hợp đã bị gỡ khỏi mã nguồn (vd 'autocad' thay bằng 'pkttc-cad'): dọn skill mồ côi, bỏ khỏi danh sách đã cài
+        g = cai.pop(gid)
+        for s in g.get("skills") or ([g["skill"]] if g.get("skill") else []):
+            shutil.rmtree(BRAIN / ".claude" / "skills" / s, ignore_errors=True)
+        goi.write_text(json.dumps(cai, indent=1, ensure_ascii=False), encoding="utf-8")
+    for gid, g in cai.items():
         base = (STATE / "plugins" / gid) if g.get("nguon") == "external" else (ROOT / "goi" / gid)
         skills = g.get("skills") or ([g["skill"]] if g.get("skill") else [])
         for s in skills:

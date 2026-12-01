@@ -1,5 +1,13 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.4] - 2026-12-01
+- **Thay plugin "Lam viec voi AutoCAD (chuan PKTTC)" cu bang plugin AutoCAD PKTTC dong goi san (`goi/pkttc-cad`):**
+  - Plugin moi: chuan PT-CAD STANDARD (76 layer, 5 TextStyle Unicode, DimStyle, bo mau .dwt/.dws/.ctb), 83 AutoLISP chuan hoa, lenh `PKCAD_*` (kiem toan, khoa Viewport, quet Dim Override), nap AutoCAD 2020-2027+ (.NET 4.8 / .NET 8.0), cai mot nut khong can Admin, hoan tac `.old`, kiem SHA-256 theo `MANIFEST.txt`. May khac chi can `git pull` va bam Cai dat trong Cai dat > Plugins.
+  - Tinh gon: bo kho font 361 tep (41 MB, trung hoan toan voi kho cua `texthub`). `pkttc_setup.py` goi `texthub_setup.py` de chep kho vao `%LOCALAPPDATA%\PKTTC\KhoFont` va cai Arial Unicode MS; chi con yeu cau 1 font TrueType (bo Be Vietnam Pro vi chuan khong dung). Bo `auto-update` (chua tung noi vao `cap-nhat.bat`) va 2 tep TICH_HOP trung nhau. Goi giam tu ~66 MB con 3,3 MB.
+  - Go goi `autocad` cu (ezdxf, layer 1..9) va 2 script `pkttc_dxf.py`, `kiem_dxf.py`: quy tac layer cu mau thuan voi 76 layer chuan moi. May da cai goi cu se tu don skill `autocad-pkttc` o lan khoi dong sau (`config.sync_bundled`).
+  - `.gitattributes`: `goi/pkttc-cad/pkttc-cad/payload/** -text` de git khong doi xuong dong lam sai ma bam MANIFEST tren may khac.
+  - Test: `tests/test_goi.py` doi sang `pkttc-cad`, them kiem MANIFEST nguyen ven, kho font dung chung, don goi mo coi. Chua thu cai that vao AutoCAD tren may khac; chi thu cai/hot-shared/go vao thu muc tam.
+
 ## [1.9.3] - 2026-11-30
 - **Sua loi phan hoi cua Kuro khong dan link toi tep ket qua (khong co tuy chon mo tep):**
   - `dashboard/app.js`: ten tep tuong doi viet thang trong van ban (vd `04_Gold_Views/BCSL/x.xlsx`, `BAO_CAO.md`) va thu muc co dau cach trong `code` (vd `05 Du an mau\XL01_MR_HCMC_LT`) nay thanh nut co menu mo tep. May chu tu tim duong dan that. Chua nhan: thu muc chi co dau `/` trong `code`, chu kieu `buoc38a den 38d`.

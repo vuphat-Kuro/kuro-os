@@ -1,0 +1,127 @@
+;; ======================================================================================================================
+;; rdt_rai_doi_tuong.lsp - Rai doi tuong theo duong dan (CADVIET)
+;; Da bo sung pk:begin/pk:end, kiem tra nil, chong chia cho 0 & cuc bo hoa toan bo bien (2026-12-01)
+;; ======================================================================================================================
+(vl-load-com)
+
+(defun c:rdt ( / ss dc chondd diemdau diemcuoi chieudaicuver chieudaidoan sl index d2 p2 copygiua
+                 dsl doituong kdt ddd krai sol slc quaykhong d5 p5 L M DT p3 d3 )
+
+  (defun rdt:copy-no-rot ( / )
+    (setvar "OSMODE" 0)
+    (vl-cmdf "_.COPY" ss "" "_non" dc "_non" p2 "")
+  )
+
+  (defun rdt:copy-end-rot ( / )
+    (setvar "OSMODE" 0)
+    (setq d5 (max 0.0 (- chieudaicuver 0.001))
+          p5 (vlax-curve-getPointAtDist chondd d5)
+          L  0
+          M  (sslength ss))
+    (while (< L M)
+      (setq DT (ssname ss L))
+      (vl-cmdf "_.COPY" DT "" "_non" dc "_non" p5)
+      (vl-cmdf "_.ROTATE" (entlast) "" "_non" diemcuoi "_non" p5)
+      (vl-cmdf "_.ROTATE" (entlast) "" "_non" diemcuoi 180)
+      (setq L (1+ L))
+    )
+  )
+
+  (defun rdt:copy-rot ( / )
+    (setvar "OSMODE" 0)
+    (setq d3 (+ (* chieudaidoan index) 0.001)
+          p3 (vlax-curve-getPointAtDist chondd d3))
+    (if (null p3)
+      (rdt:copy-end-rot)
+      (progn
+        (setq L 0 M (sslength ss))
+        (while (< L M)
+          (setq DT (ssname ss L))
+          (vl-cmdf "_.COPY" DT "" "_non" dc "_non" p2)
+          (vl-cmdf "_.ROTATE" (entlast) "" "_non" p2 "_non" p3)
+          (setq L (1+ L))
+        )
+      )
+    )
+  )
+
+  (pk:begin "RDT" '("CMDECHO" "OSMODE") T nil)
+  (setvar "CMDECHO" 0)
+
+  (princ "\nChon doi tuong rai: ")
+  (setq ss (ssget))
+  (if ss
+    (progn
+      (setq dsl (sslength ss))
+      (if (= dsl 1)
+        (progn
+          (setq doituong (entget (ssname ss 0))
+                kdt      (cdr (assoc 0 doituong)))
+          (if (= kdt "INSERT")
+            (setq dc (cdr (assoc 10 doituong)))
+            (setq dc (getpoint "\nChon diem goc: "))
+          )
+        )
+        (setq dc (getpoint "\nChon diem goc: "))
+      )
+    )
+  )
+
+  (if (and ss dc)
+    (progn
+      (setq ddd (entsel "\nChon duong dan: "))
+      (while (and ddd
+                  (wcmatch (cdr (assoc 0 (entget (car ddd)))) "TEXT,MTEXT,HATCH,INSERT,REGION,DIMENSION"))
+        (setq ddd (entsel "\nDoi tuong khong the lam duong dan! Chon lai: "))
+      )
+      (if ddd
+        (progn
+          (setq chondd (car ddd)
+                chieudaicuver (vlax-curve-getDistAtParam chondd (vlax-curve-getEndParam chondd))
+                diemdau (vlax-curve-getPointAtDist chondd 0.0)
+                diemcuoi (vlax-curve-getPointAtDist chondd chieudaicuver))
+          (if (> chieudaicuver 1e-6)
+            (progn
+              (initget "S K")
+              (setq krai (getkword "\nKieu rai theo [So luong (S)/Khoang cach (K)] <K>: "))
+              (if (= krai "S")
+                (progn
+                  (initget 6)
+                  (setq slc (getreal "\nChia duong dan thanh may doan: "))
+                  (if (and slc (> slc 0.0))
+                    (setq chieudaidoan (/ chieudaicuver slc)
+                          sl (fix (+ 1 slc)))
+                  )
+                )
+                (progn
+                  (initget 6)
+                  (setq chieudaidoan (getdist "\nKhoang cach doan chia: "))
+                  (if (and chieudaidoan (> chieudaidoan 0.0))
+                    (setq sl (fix (+ (/ chieudaicuver chieudaidoan) 1)))
+                  )
+                )
+              )
+              (if (and chieudaidoan sl (> sl 0))
+                (progn
+                  (initget "C K")
+                  (setq quaykhong (getkword "\nCo quay doi tuong theo duong dan khong [Co (C)/Khong (K)] <C>: "))
+                  (setq copygiua (if (= quaykhong "K") rdt:copy-no-rot rdt:copy-rot)
+                        index -1)
+                  (repeat sl
+                    (setq index (1+ index)
+                          d2 (min chieudaicuver (* chieudaidoan index))
+                          p2 (vlax-curve-getPointAtDist chondd d2))
+                    (if p2 (copygiua))
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+  (pk:end)
+  (princ)
+)
+(princ)

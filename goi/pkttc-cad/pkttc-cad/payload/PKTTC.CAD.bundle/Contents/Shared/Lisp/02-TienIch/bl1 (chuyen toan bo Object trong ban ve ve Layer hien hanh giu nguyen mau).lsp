@@ -1,0 +1,35 @@
+(vl-load-com)
+;; Chuyen toan bo doi tuong tren ban ve ve layer hien hanh nhung giu nguyen mau
+(defun C:bl1 ( / doc lay m layObj layCol )
+  (pk:begin "BL1" '("CMDECHO") T nil)
+  (setvar 'cmdecho 0)
+  (if (setq doc (pk:get-actdoc))
+    (progn
+      (setq lay (getvar 'CLAYER))
+      (vlax-for blks (vla-get-blocks doc)
+        (vlax-for e blks
+          (if (vlax-write-enabled-p e)
+            (progn
+              (setq m (vla-get-color e))
+              (if (= m 256)
+                (progn
+                  (setq layObj (tblobjname "LAYER" (vla-get-Layer e)))
+                  (if layObj
+                    (setq layCol (abs (cdr (assoc 62 (entget layObj)))))
+                    (setq layCol 7)
+                  )
+                  (vl-catch-all-apply 'vla-put-color (list e layCol))
+                )
+              )
+              (vl-catch-all-apply 'vla-put-layer (list e lay))
+            )
+          )
+        )
+      )
+    )
+    (princ "\n[PKTTC BL1] Lenh yeu cau AutoCAD COM.")
+  )
+  (pk:end)
+  (princ)
+)
+(princ)

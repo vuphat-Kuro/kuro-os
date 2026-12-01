@@ -1,6 +1,6 @@
 ---
 name: librecad-cad
-description: "CHỈ dùng khi người dùng muốn XEM, IN, đổi bản vẽ DXF/DWG sang PDF, PNG hoặc SVG, hoặc mở bản vẽ bằng LibreCAD (không cần AutoCAD), hoặc hỏi LibreCAD đã cài chưa, muốn cài/gỡ. Không dùng để vẽ/kiểm DXF theo chuẩn PKTTC (skill autocad-pkttc) và không dùng để đổi chữ TCVN3/VNI (skill texthub-cad)."
+description: "CHỈ dùng khi người dùng muốn XEM, IN, đổi bản vẽ DXF/DWG sang PDF, PNG hoặc SVG, hoặc mở bản vẽ bằng LibreCAD (không cần AutoCAD), hoặc hỏi LibreCAD đã cài chưa, muốn cài/gỡ. Không dùng để vẽ/kiểm DXF theo chuẩn PKTTC (skill pkttc-cad) và không dùng để đổi chữ TCVN3/VNI (skill texthub-cad)."
 ---
 
 # LibreCAD (CAD 2D mã nguồn mở, GPLv2)

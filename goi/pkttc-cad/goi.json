@@ -1,0 +1,10 @@
+{
+  "ten": "Làm việc với AutoCAD (chuẩn PKTTC)",
+  "mo_ta": "Plugin AutoCAD 2020-2027+ của Phòng KT-TC: chuẩn PT-CAD STANDARD (76 layer, 5 TextStyle Unicode, DimStyle D/DA3/DM, bộ mẫu .dwt/.dws/.ctb), 83 lệnh AutoLISP đã chuẩn hóa và lệnh PKCAD_* kiểm toán/sửa Viewport. Cài một nút, không cần Admin, dùng chung kho font với TextHub. Chỉ nạp khi việc liên quan đến vẽ, chuẩn hóa hoặc kiểm bản vẽ AutoCAD.",
+  "skill": "pkttc-cad",
+  "pip": [],
+  "import": [],
+  "phien_ban": "1.0.0",
+  "kiem_tra": "scripts/pkttc_setup.py status",
+  "mac_dinh": "Khởi tạo, kiểm toán và chuẩn hóa bản vẽ AutoCAD theo PT-CAD STANDARD v1.0, khóa Viewport mọi Layout sang GN-VPORT-NP, quét Dim Override và nạp đồng bộ 83 AutoLISP PKTTC (skill pkttc-cad)."
+}
