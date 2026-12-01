@@ -145,6 +145,29 @@ class FreeLLMAPI(unittest.TestCase):
                     os.environ[k] = v
 
 
+class Ponytail(unittest.TestCase):
+    def test_muc_va_tat(self):
+        """Luật Ponytail vào khối hướng dẫn của mọi AI; chỉ dòng bảng của mức đang chọn; off/mức lạ thì tắt."""
+        import tiet_kiem
+        full = tiet_kiem.ponytail("full")
+        self.assertIn("lazy senior developer", full)
+        self.assertIn("**full**", full)
+        self.assertNotIn("**ultra**", full)
+        self.assertNotIn("/ponytail", full)          # Kuro không có lệnh /ponytail
+        self.assertIn("**ultra**", tiet_kiem.ponytail("ultra"))
+        self.assertEqual(tiet_kiem.ponytail("off"), "")
+        self.assertEqual(tiet_kiem.ponytail("abc"), "")
+        cu = os.environ.get("KURO_PONYTAIL")
+        try:
+            os.environ["KURO_PONYTAIL"] = "off"
+            self.assertNotIn("lazy senior", tiet_kiem.huong_dan(False))
+            os.environ.pop("KURO_PONYTAIL")
+            self.assertIn("lazy senior", tiet_kiem.huong_dan(False))   # mặc định full
+        finally:
+            if cu is not None:
+                os.environ["KURO_PONYTAIL"] = cu
+
+
 class TienDo(unittest.TestCase):
     """specs/007: khung tiến trình giai đoạn."""
 

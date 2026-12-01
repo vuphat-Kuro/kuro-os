@@ -7,6 +7,9 @@
   Tìm server.mjs ở KURO_CONTEXT_MODE hoặc plugin Claude Code đã cài; KURO_CONTEXT_MODE=0 để tắt.
 - RTK (github.com/rtk-ai/rtk, đã duyệt 0.49: telemetry tắt sẵn, bản build không có địa chỉ gửi): rút gọn đầu ra lệnh
   shell. Chỉ có ích khi Kuro bật Bash; Kuro đặt RTK_TELEMETRY_DISABLED=1 cho tiến trình con.
+- Ponytail (KURO_PONYTAIL=lite|full|ultra|off, mặc định full; MIT, github.com/DietrichGebert/ponytail, chép skill bản
+  ebd8654 vào server/ponytail): luật "viết ít mã nhất mà đủ" cho script tính toán, mã Revit/AutoCAD/Excel AI viết.
+  Benchmark của tác giả trên Claude Code: -53% mã, -45% token. Chỉ là khối chữ trong prompt, không chạy gì.
 """
 import functools
 import os
@@ -97,9 +100,35 @@ def codex_args(shell: bool) -> list[str]:
             "-c", 'mcp_servers.context-mode.default_tools_approval_mode="approve"']
 
 
+PONYTAIL_MUC = ("lite", "full", "ultra")
+
+
+@functools.cache
+def ponytail(muc: str) -> str:
+    """Luật Ponytail theo mức, lọc như hooks/ponytail-instructions.js: bỏ frontmatter, chỉ giữ dòng bảng của mức đang
+    chọn; bỏ dòng nói lệnh /ponytail (Kuro không có lệnh đó). Mức lạ hoặc off: rỗng."""
+    if muc not in PONYTAIL_MUC:
+        return ""
+    try:
+        body = (Path(__file__).parent / "ponytail" / "SKILL.md").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    body = re.sub(r"^---.*?---\s*", "", body, flags=re.S)
+    giu = []
+    for d in body.splitlines():
+        m = re.match(r"^\|\s*\*\*(.+?)\*\*\s*\|", d)
+        if (m and m.group(1).strip().lower() in PONYTAIL_MUC and m.group(1).strip().lower() != muc) or "/ponytail" in d:
+            continue
+        giu.append(d)
+    luat = "\n".join(giu).replace("# Ponytail\n", "", 1).strip()
+    return (f"\n\n## Viết mã gọn (Ponytail, mức {muc}: áp dụng khi viết script tính toán, mã Revit/AutoCAD/Dynamo/Excel, "
+            f"sửa mã; câu trả lời vẫn bằng tiếng Việt)\n{luat}")
+
+
 def huong_dan(shell: bool) -> str:
     """Khối hướng dẫn nối vào system prompt (Claude) hoặc lượt đầu (Codex/agy)."""
     out = TRA_LOI_GON if gon() else ""
+    out += ponytail(os.getenv("KURO_PONYTAIL", "full").strip().lower())
     if context_mode():
         out += ("\n\n## Kết quả dài (context-mode)\nTệp hay kết quả dài (văn bản, log, bảng xuất CSV/MD): dùng ctx_index cất "
                 "vào kho rồi ctx_search lấy đúng đoạn cần, đừng đọc cả tệp vào hội thoại.")
