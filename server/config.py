@@ -310,6 +310,7 @@ SETTINGS = {
     "KURO_BASE_URL": (False, r"(https?://[\w.:/-]+)?"),
     "KURO_MODEL": (False, r"[\w.:/\[\]-]*"),
     "KURO_ALLOWED_TOOLS": (False, r"[\w-]+(,[\w-]+)*"),
+    "KURO_PONYTAIL": (False, r"(lite|full|ultra|off)?"),
     "TELEGRAM_BOT_TOKEN": (True, r"(\d+:[\w-]+)?"),
     "TELEGRAM_OWNER_IDS": (False, r"(\d+(,\d+)*)?"),
     "KURO_HOST": (False, r"(127\.0\.0\.1|0\.0\.0\.0)?"),

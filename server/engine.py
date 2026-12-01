@@ -894,8 +894,10 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
                 ghi_mcp_phien(m.session_id, mcp_cho_luot(prompt, resume)[2])
                 if m.is_error:
                     yield {"type": "error", "text": m.result or "; ".join(map(str, m.errors or [])) or m.subtype}
-                yield {"type": "final", "text": m.result or "", "claude_id": m.session_id,
-                       "cost": m.total_cost_usd}
+                u = m.usage or {}   # token cả lượt (kể cả đọc cache) cho bảng thống kê phiên
+                yield {"type": "final", "text": m.result or "", "claude_id": m.session_id, "cost": m.total_cost_usd,
+                       "token": sum(int(u.get(k) or 0) for k in ("input_tokens", "output_tokens", "cache_read_input_tokens",
+                                                                 "cache_creation_input_tokens"))}
     except Exception as e:  # CLI chưa cài, chưa đăng nhập, mất mạng...
         yield {"type": "error", "text": f"{type(e).__name__}: {e}"}
 
@@ -1048,7 +1050,7 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
             # tóm tắt trong chính hội thoại cũ (đọc lại từ bộ nhớ đệm, rẻ) để không mất số liệu đã bóc
             tom_tat_cu = await tom_tat(chosen_provider, chosen_model or None, cur_id, ws_path, agent)
 
-    shown, final, buoc, bat_dau = [], "", None, time.monotonic()
+    shown, final, buoc, bat_dau, cost, token = [], "", None, time.monotonic(), None, 0
     async for ev in run_turn(
         prompt,
         sess.get("claude_id"),
@@ -1069,12 +1071,15 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
         elif ev["type"] == "tien_do":
             buoc = ev["buoc"]
         elif ev["type"] == "usage" and isinstance(ev.get("usage"), dict):
+            token = int(ev["usage"].get("total_tokens") or 0) or token   # Codex/agy: lần báo cuối của lượt
             try:
                 store.set_usage(sid, chosen_provider, ev["usage"])
             except Exception:
                 pass
         elif ev["type"] == "final":
             final = ev["text"]
+            cost = ev.get("cost") if ev.get("cost") is not None else cost
+            token = int(ev.get("token") or 0) or token
             if ev.get("claude_id"):
                 owner_id, raw_id = split_conv(ev["claude_id"])
                 if raw_id:
@@ -1094,6 +1099,8 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
     if tep_tt.is_file() and store.get_conv_ids(sid).get(chosen_provider):
         tep_tt.unlink(missing_ok=True)   # hội thoại mới đã nhận bản tóm tắt
     giay = round(time.monotonic() - bat_dau)
-    meta = {k: v for k, v in (("tien_do", buoc), ("giay", giay if buoc or giay >= 60 else 0)) if v}
-    store.add(sid, "assistant", answer, provider=chosen_provider, meta=meta or None)   # mở lại phiên vẫn thấy khung (specs/007)
+    # khung tiến trình (specs/007) + bảng thống kê phiên: thời gian, chi phí (USD, Claude báo), token của lượt
+    meta = {k: v for k, v in (("tien_do", buoc), ("giay", giay), ("cost", round(cost, 4) if cost else 0),
+                              ("token", token)) if v}
+    store.add(sid, "assistant", answer, provider=chosen_provider, meta=meta or None)
     return answer

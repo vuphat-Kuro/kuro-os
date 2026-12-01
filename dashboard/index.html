@@ -4471,6 +4471,21 @@
     font-size: 11px;
     padding: 2px 9px;
   }
+  /* Bảng phiên kiểu band của Ponytail (mức + chi phí, token, thời gian AI) */
+  .kuro-band { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-size: 12px; color: var(--text-2, var(--text)); }
+  .kb-dong { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .kb-muc, .kb-nut { display: inline-flex; gap: 4px; }
+  .kuro-band button { border: 0; background: transparent; color: inherit; font: inherit; padding: 3px 10px; border-radius: 7px; cursor: pointer; }
+  .kuro-band button:hover { background: rgba(127,127,127,.15); }
+  .kb-muc button.on { background: var(--text); color: var(--panel); font-weight: 600; }
+  .kb-so { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .kb-so > div { display: flex; flex-direction: column; min-width: 0; }
+  .kb-so > div + div { border-left: 1px solid var(--line); padding-left: 10px; }
+  .kb-nhan { opacity: .7; }
+  .kb-so b { font-size: 16px; color: var(--text); line-height: 1.3; }
+  .kb-so small { opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kuro-band.gon .kb-so { display: none; }
+  body.kuro-floating-mini .kuro-band { display: none; }
   /* Khung tiến trình giai đoạn (specs/007), đứng ngay trên câu trả lời */
   .kuro-tien-do {
     width: fit-content;
@@ -6157,6 +6172,23 @@
   </button>
 
   <form id="f">
+    <!-- Bảng phiên (kiểu band của Ponytail): mức Ponytail + chi phí, token, thời gian AI của phiên đang mở -->
+    <div id="kuro-band" class="kuro-band">
+      <div class="kb-dong">
+        <div class="kb-muc" role="group" aria-label="Mức Ponytail (viết mã gọn)" title="Ponytail: AI viết script/mã ít nhất mà đủ. Có hiệu lực từ lượt sau.">
+          <button type="button" data-muc="off">off</button><button type="button" data-muc="lite">lite</button><button type="button" data-muc="full">full</button><button type="button" data-muc="ultra">ultra</button>
+        </div>
+        <div class="kb-nut">
+          <button type="button" id="kb-nen" title="Tóm tắt hội thoại dài để các câu sau bớt token">Nén</button>
+          <button type="button" id="kb-an" title="Thu gọn / mở bảng số liệu" aria-expanded="true">▾</button>
+        </div>
+      </div>
+      <div class="kb-so" id="kb-so">
+        <div><span class="kb-nhan">chi phí</span><b id="kb-cost">-</b><small id="kb-cost-phu"></small></div>
+        <div><span class="kb-nhan">token</span><b id="kb-token">-</b><small id="kb-token-phu"></small></div>
+        <div><span class="kb-nhan">thời gian AI</span><b id="kb-gio">-</b><small id="kb-gio-phu"></small></div>
+      </div>
+    </div>
     <!-- Khung preview ảnh đính kèm từ clipboard & tệp tải lên -->
     <div id="chat-attachments-bar" class="chat-attachments-bar" style="display:none;"></div>
 
@@ -7378,6 +7410,6 @@
 <div class="kuro-resize-handle kuro-rh-se" data-edge="bottom-right"></div>
 
 <script src="pet.js?v=4"></script>
-<script src="app.js?v=80"></script>
+<script src="app.js?v=82"></script>
 </body>
 </html>

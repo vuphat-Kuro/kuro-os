@@ -529,6 +529,61 @@ function capNhatTienDo(sessData, kieu = "chay", botEl = null) {
   if (cu) cu.outerHTML = html; else el.insertAdjacentHTML("beforebegin", html);
 }
 
+// Bảng phiên (kiểu band của Ponytail): cộng meta {giay, cost, token} các câu trả lời của phiên đang mở.
+function _soGon(n) {
+  return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n);
+}
+function _gioGon(s) {
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`;
+}
+async function capNhatBangPhien() {
+  if (!$("kuro-band")) return;
+  let msgs = [];
+  if (session) {
+    try { msgs = await (await fetch(`/api/sessions/${encodeURIComponent(session)}`)).json(); } catch (_) {}
+  }
+  const ds = (Array.isArray(msgs) ? msgs : []).filter(m => m.role !== "user" && m.meta && (m.meta.giay || m.meta.token));
+  const tong = k => ds.reduce((a, m) => a + (Number(m.meta[k]) || 0), 0);
+  const n = ds.length, cost = tong("cost"), tok = tong("token"), giay = tong("giay");
+  const cuoi = ds[n - 1] && ds[n - 1].meta;
+  $("kb-cost").textContent = cost ? `$${cost.toFixed(2)}` : "-";
+  $("kb-cost-phu").textContent = cost ? `lượt cuối $${(Number(cuoi.cost) || 0).toFixed(2)} · ⌀ $${(cost / n).toFixed(2)}` : (n ? "chưa có số liệu (Codex/agy không báo)" : "");
+  $("kb-token").textContent = tok ? _soGon(tok) : "-";
+  $("kb-token-phu").textContent = n ? `${n} lượt` : "chưa có lượt nào";
+  $("kb-gio").textContent = giay ? _gioGon(giay) : "-";
+  $("kb-gio-phu").textContent = n ? `⌀ ${_gioGon(giay / n)} / lượt` : "";
+}
+async function bangPhienMuc(muc) {
+  document.querySelectorAll("#kuro-band .kb-muc button").forEach(b => b.classList.toggle("on", b.dataset.muc === muc));
+}
+(function khoiBangPhien() {
+  const band = $("kuro-band");
+  if (!band) return;
+  try { if (localStorage.getItem("kuroBandGon") === "1") band.classList.add("gon"); } catch (_) {}
+  fetch("/api/settings").then(r => r.json()).then(d => {
+    bangPhienMuc(((d.settings || {}).KURO_PONYTAIL || {}).value || "full");
+  }).catch(() => bangPhienMuc("full"));
+  band.querySelectorAll(".kb-muc button").forEach(b => b.addEventListener("click", async () => {
+    const cu = band.querySelector(".kb-muc button.on");
+    bangPhienMuc(b.dataset.muc);
+    try {
+      const r = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" },
+                                              body: JSON.stringify({ KURO_PONYTAIL: b.dataset.muc }) });
+      if (!r.ok) throw new Error(r.status);
+    } catch (_) { bangPhienMuc(cu ? cu.dataset.muc : "full"); }
+  }));
+  $("kb-nen").addEventListener("click", () => { if (typeof compactCurrentSession === "function") compactCurrentSession(); });
+  $("kb-an").addEventListener("click", () => {
+    const gon = band.classList.toggle("gon");
+    $("kb-an").textContent = gon ? "▸" : "▾";
+    $("kb-an").setAttribute("aria-expanded", String(!gon));
+    try { localStorage.setItem("kuroBandGon", gon ? "1" : "0"); } catch (_) {}
+  });
+  if (band.classList.contains("gon")) $("kb-an").textContent = "▸";
+})();
+
 setInterval(() => {   // đồng hồ của khung đang chạy: chỉ đổi chữ thời gian, không vẽ lại (giữ trạng thái mở/đóng)
   document.querySelectorAll(".kuro-tien-do.td-chay[data-bat-dau] .td-gio").forEach(s => {
     s.textContent = _tdGio((Date.now() - Number(s.closest(".kuro-tien-do").dataset.batDau)) / 1000);
@@ -1896,6 +1951,7 @@ function scheduleContextRefresh(targetSid, delayMs = 2500) {
 }
 
 async function loadSessionContext(sid) {
+  capNhatBangPhien();   // bảng phiên: đổi phiên hoặc xong lượt đều đi qua đây
   const esc = (t) => DOMPurify.sanitize(String(t || ""), { ALLOWED_TAGS: [] });
   const reqSeq = ++_ctxLoadSeq;
   const url = sid ? `/api/sessions/${encodeURIComponent(sid)}/context` : `/api/context`;

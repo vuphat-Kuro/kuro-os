@@ -184,6 +184,28 @@ class TienDo(unittest.TestCase):
         self.assertIn("1/2", tien_do.tra_loi({"buoc": [{"ten": "a", "trang_thai": "xong"}, {"ten": "b"}]}))
         self.assertTrue(tien_do.tra_loi(None).startswith("[LỖI]"))
 
+    def test_chat_luu_so_lieu_luot(self):
+        """Bảng phiên: mỗi câu trả lời lưu giây, chi phí, token của lượt (Claude báo ở final, Codex ở usage)."""
+        import asyncio
+        import engine
+        config.ensure_dirs()
+        store.init()
+
+        async def gia(*a, **k):
+            yield {"type": "text", "text": "xong"}
+            yield {"type": "usage", "usage": {"total_tokens": 500}}
+            yield {"type": "final", "text": "", "cost": 0.01234, "token": 1200}
+
+        cu = engine.run_turn
+        engine.run_turn = gia
+        try:
+            sid = store.ensure(None, "thử bảng phiên")
+            asyncio.run(engine.chat(sid, "chào", workspace=tempfile.gettempdir()))
+            meta = store.messages(sid)[-1]["meta"]
+            self.assertEqual((meta["cost"], meta["token"]), (0.0123, 1200))   # final của Claude thắng usage
+        finally:
+            engine.run_turn = cu
+
     def test_luu_meta(self):
         config.ensure_dirs()
         store.init()
