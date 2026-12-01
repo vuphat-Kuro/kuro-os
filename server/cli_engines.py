@@ -11,8 +11,10 @@ Chạy chính chương trình của hãng, dùng tài khoản đã đăng nhập
   (vd "a tool required the command permission ... auto-denied") giữ lại làm ghi chú, không nuốt im.
 
 Quyền chạy lệnh: chỉ khi KURO_ALLOWED_TOOLS có Bash (cùng luật với đường Claude). Đã thử trên Windows:
-sandbox "elevated" của codex lỗi quyền (mã 5) trên máy thường, còn "unelevated" KHÔNG chặn ghi ra ngoài
-thư mục làm việc, nên không coi sandbox của codex là lớp bảo vệ.
+sandbox "elevated" của codex lỗi quyền (mã 5) trên máy thường. Codex ghi tệp bằng lệnh shell nên cho ghi (Write/Edit)
+cũng phải bật sandbox "unelevated": thiếu nó codex coi như chỉ đọc (Kuro + Codex không ghi được tệp nào, gặp 30/11/2026).
+Đo lại 01/12/2026 trên codex 0.156.1: "unelevated" CHẶN ghi ra ngoài thư mục làm việc ("quyền truy cập bị từ chối"),
+nên kho mạng được bảo vệ; thư mục làm việc nằm trên kho mạng thì chạy chỉ đọc (run()).
 """
 import asyncio
 import json
@@ -25,6 +27,7 @@ from pathlib import Path
 
 import config
 import tiet_kiem
+import tien_do
 
 HOOK_AGY = Path.home() / ".gemini" / "config" / "hooks.json"   # agy nạp hooks.json toàn máy ở đây
 
@@ -140,7 +143,7 @@ async def resolve_agy_model(model: str | None = None, thinking: str | None = Non
 
 
 KURO_MCP_TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "chay_ma_kho", "phong_to_pdf",
-                  "luu_khoi_luong", "hen_nhac"]   # = kuro_mcp.TOOLS
+                  "luu_khoi_luong", "hen_nhac", "tien_do"]   # = kuro_mcp.TOOLS
 
 
 def kuro_mcp_args() -> list[str]:
@@ -207,7 +210,7 @@ def _cmd(kind: str, prompt: str, resume: str | None, shell: bool, model: str | N
             # nguyên tắc setting_sources=["project"] của đường Claude
             "--json", "--skip-git-repo-check", "--ignore-user-config", "-c", "approval_policy=\"never\"",
             "-c", f"sandbox_mode=\"{'workspace-write' if (shell or write) else 'read-only'}\""]
-        if shell:   # elevated lỗi quyền trên máy thường; unelevated chạy được (xem ghi chú đầu file)
+        if shell or write:   # elevated lỗi quyền trên máy thường; unelevated chạy được (xem ghi chú đầu file)
             cmd += ["-c", "windows.sandbox=\"unelevated\""]
         cmd += tiet_kiem.codex_args(shell)   # context-mode: cất kết quả dài vào kho tìm kiếm, bớt token
         cmd += kuro_mcp_args()               # skill ngành + tinh_python của Kuro: AI nào cũng dùng được như Claude
@@ -236,6 +239,9 @@ def _codex_event(e: dict, st: dict):
         if txt:
             yield {"type": "text", "text": ("\n\n" if st["text"] else "") + txt}
             st["text"] = True
+    elif t == "item.started" and it.get("type") == "mcp_tool_call" and it.get("tool") == "tien_do":
+        if buoc := tien_do.chuan_hoa((it.get("arguments") or {}).get("buoc")):   # khung tiến trình (specs/007)
+            yield {"type": "tien_do", "buoc": buoc}
     elif t == "item.started" and it.get("type") not in (None, "agent_message", "reasoning"):
         yield {"type": "tool", "name": it["type"], "input": {}}
     elif t == "turn.completed" and isinstance(e.get("usage"), dict):
@@ -325,6 +331,8 @@ async def run(kind: str, prompt: str, resume: str | None, cwd: str | None = None
         return
     can_shell = "Bash" in config.ALLOWED_TOOLS
     can_write = "Write" in config.ALLOWED_TOOLS or "Edit" in config.ALLOWED_TOOLS
+    if cwd and config.la_kho_mang(cwd):   # sandbox chỉ chặn NGOÀI thư mục làm việc: dự án trên kho mạng thì chỉ đọc
+        can_shell = can_write = False
     cmd, stdin = _cmd(kind, prompt, resume, shell=can_shell, model=model, write=can_write, provider=provider, thinking=thinking,
                       mcp_servers=mcp_servers)
     if kind == "agy":

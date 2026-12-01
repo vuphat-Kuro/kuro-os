@@ -17,6 +17,7 @@ with contextlib.redirect_stdout(sys.stderr):   # stdout là kênh MCP: chữ in 
     import doc_pdf
     import kho
     import khoi_luong
+    import tien_do as tien_do_mod
     try:   # mcp 2.x đổi tên FastMCP thành MCPServer; claude-agent-sdk cho phép mcp>=1.23,<3 nên máy khác có thể còn 1.x
         from mcp.server.mcpserver import MCPServer
     except ImportError:
@@ -104,8 +105,13 @@ def hen_nhac(hanh_dong: str = "xem", ten: str = "", cron: str = "", noi_dung: st
     return scheduler.lenh_nhac(hanh_dong, ten, cron, noi_dung, mot_lan, id)
 
 
+@srv.tool(description=tien_do_mod.MO_TA)
+def tien_do(buoc: list[dict]) -> str:   # Kuro đọc lời gọi từ luồng sự kiện của Codex để vẽ khung (specs/007)
+    return tien_do_mod.tra_loi(buoc)
+
+
 TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "chay_ma_kho", "phong_to_pdf", "luu_khoi_luong",
-         "hen_nhac"]
+         "hen_nhac", "tien_do"]
 
 if __name__ == "__main__":
     srv.run("stdio")

@@ -492,6 +492,49 @@ function ensureProcessingBotEl(sessData, agentName, label) {
   return sessData.botEl;
 }
 
+// Khung tiến trình giai đoạn (specs/007): AI gọi công cụ tien_do -> sự kiện {type:"tien_do", buoc:[{ten, trang_thai}]}.
+// Khung là phần tử đứng NGAY TRƯỚC bot message (bot.innerHTML bị vẽ lại liên tục khi stream chữ, không xoá được khung).
+function _tdGio(giay) {
+  return giay < 60 ? `${Math.max(1, Math.round(giay))} giây` : `${Math.round(giay / 60)} phút`;
+}
+
+function tienDoHtml(buoc, giay, kieu, batDau) {
+  const ds = buoc || [];
+  const xong = ds.filter(b => b.trang_thai === "xong").length;
+  const dau = { chay: "Đang làm", dung: "Đã dừng sau", loi: "Lỗi sau" }[kieu] || "Đã làm";
+  const sum = `${dau} <span class="td-gio">${_tdGio(giay)}</span>` + (ds.length ? ` · ${xong}/${ds.length} giai đoạn` : "");
+  const attr = kieu === "chay" && batDau ? ` data-bat-dau="${batDau}"` : "";
+  if (!ds.length) return `<div class="kuro-tien-do td-${kieu}"${attr}><div class="td-dau">${sum}</div></div>`;
+  const li = ds.map(b => `<li class="td-${escapeHtml(b.trang_thai)}"><span class="td-ic"></span>${escapeHtml(b.ten)}</li>`).join("");
+  return `<details class="kuro-tien-do td-${kieu}"${attr}${kieu === "chay" ? " open" : ""}><summary class="td-dau">${sum}</summary><ul>${li}</ul></details>`;
+}
+
+function _tdTruoc(el) {
+  const p = el && el.previousElementSibling;
+  return p && p.classList.contains("kuro-tien-do") ? p : null;
+}
+
+// Vẽ/cập nhật khung của phiên đang chạy. kieu: chay | xong | dung | loi. Không có giai đoạn: chỉ vẽ dòng "Đã làm X phút"
+// khi lượt đã kết thúc và chạy từ 1 phút.
+function capNhatTienDo(sessData, kieu = "chay", botEl = null) {
+  const el = botEl || (sessData && sessData.botEl);
+  if (!sessData || !el || !el.isConnected) return;
+  const giay = (Date.now() - (sessData.batDau || Date.now())) / 1000;
+  const cu = _tdTruoc(el);
+  if (!sessData.tienDo && (kieu === "chay" || giay < 60)) {
+    if (cu && kieu !== "chay") cu.remove();
+    return;
+  }
+  const html = tienDoHtml(sessData.tienDo, giay, kieu, sessData.batDau);
+  if (cu) cu.outerHTML = html; else el.insertAdjacentHTML("beforebegin", html);
+}
+
+setInterval(() => {   // đồng hồ của khung đang chạy: chỉ đổi chữ thời gian, không vẽ lại (giữ trạng thái mở/đóng)
+  document.querySelectorAll(".kuro-tien-do.td-chay[data-bat-dau] .td-gio").forEach(s => {
+    s.textContent = _tdGio((Date.now() - Number(s.closest(".kuro-tien-do").dataset.batDau)) / 1000);
+  });
+}, 15000);
+
 function updateSendButtonState() {
   const btn = $("btn-send");
   const isBusy = isCurrentSessionBusy();
@@ -592,7 +635,7 @@ function setBusy(b, sid) {
   if (targetSid) {
     if (b) {
       if (!runningSessions.has(targetSid)) {
-        runningSessions.set(targetSid, { text: "", agent: selectedAgent, botEl: null, tools: [], statusLabel: "Đang phân tích yêu cầu...", lastEventAt: Date.now() });
+        runningSessions.set(targetSid, { text: "", agent: selectedAgent, botEl: null, tools: [], statusLabel: "Đang phân tích yêu cầu...", lastEventAt: Date.now(), batDau: Date.now() });
       }
     } else {
       runningSessions.delete(targetSid);
@@ -1415,7 +1458,7 @@ function getProviderShort(providerId) {
   }
   const info = window._providers && window._providers[p];
   if (info && info.short) return info.short;
-  const fallback = { antigravity: "AGY", claude: "Claude", chatgpt: "Codex", anthropic: "Anthropic", openrouter: "OpenRouter", deepseek: "DeepSeek", zai: "GLM", kimi: "Kimi", ollama: "Ollama", custom: "Custom" };
+  const fallback = { antigravity: "AGY", claude: "Claude", chatgpt: "Codex", anthropic: "Anthropic", openrouter: "OpenRouter", deepseek: "DeepSeek", zai: "GLM", kimi: "Kimi", freellmapi: "FreeLLM", ollama: "Ollama", custom: "Custom" };
   return fallback[p] || p.toUpperCase();
 }
 
@@ -1654,7 +1697,9 @@ async function openSession(id) {
           uEl.textContent = m.text;
         }
       } else {
-        addMessage("bot", md(m.text), a.name.toUpperCase());
+        const bEl = addMessage("bot", md(m.text), a.name.toUpperCase());
+        const td = m.meta || {};
+        if (td.tien_do || td.giay >= 60) bEl.insertAdjacentHTML("beforebegin", tienDoHtml(td.tien_do, td.giay || 0, "xong"));
       }
     }
 
@@ -1664,6 +1709,7 @@ async function openSession(id) {
       if (sessData) {
         sessData.botEl = addMessage("bot", "", (sessData.agent || a.name).toUpperCase());
         sessData.botEl.classList.add("is-processing");
+        capNhatTienDo(sessData);
         if (sessData.text) {
           try {
             sessData.botEl.innerHTML = md(sessData.text);
@@ -2517,7 +2563,7 @@ function connect() {
 
       // 5. Luồng sinh câu trả lời Streaming từ AI (cô lập độc lập theo session)
       const targetSid = m.session || session;
-      if ((m.type === "text" || m.type === "tool") && targetSid && !runningSessions.has(targetSid)) {
+      if ((m.type === "text" || m.type === "tool" || m.type === "tien_do") && targetSid && !runningSessions.has(targetSid)) {
         const reusedBot = (targetSid === session) ? findPendingBotEl(null) : null;
         runningSessions.set(targetSid, {
           text: "",
@@ -2531,8 +2577,9 @@ function connect() {
         updateSendButtonState();
       }
       const sessData = targetSid ? runningSessions.get(targetSid) : null;
-      if (sessData && (m.type === "text" || m.type === "tool" || m.type === "error")) {
+      if (sessData && (m.type === "text" || m.type === "tool" || m.type === "error" || m.type === "tien_do")) {
         sessData.lastEventAt = Date.now();
+        if (!sessData.batDau) sessData.batDau = Date.now();
       }
       if (sessData && (m.type === "tool" || m.type === "text")) {
         // công cụ điều khiển AutoCAD/Revit/IFC: pet hiện hình kết nối thay cho làm việc
@@ -2573,6 +2620,15 @@ function connect() {
           }
           scheduleContextRefresh(targetSid, 3500);
         }
+      } else if (m.type === "tien_do") {
+        if (sessData && Array.isArray(m.buoc)) {
+          sessData.tienDo = m.buoc;
+          if (targetSid === session) {
+            if (!sessData.botEl || !sessData.botEl.isConnected) sessData.botEl = findPendingBotEl(null);
+            ensureProcessingBotEl(sessData, m.agent || currentAgent().name, sessData.statusLabel);
+            capNhatTienDo(sessData);
+          }
+        }
       } else if (m.type === "error") {
         if (sessData) sessData.text = (sessData.text || "") + `\n\n**Lỗi:** ${m.text}`;
         if (targetSid === session && sessData && sessData.botEl) {
@@ -2589,6 +2645,7 @@ function connect() {
           targetEl.classList.remove("is-processing");
           clearOrphanThinkingBoxes();
           targetEl.insertAdjacentHTML("beforeend", `<div style="margin-top:8px; color:var(--accent); font-size:13px;"><b>Lỗi:</b> ${DOMPurify.sanitize(errMsg)}</div>`);
+          capNhatTienDo(sessData, "loi", targetEl);
           mood("err");
           bot = null;
           botText = "";
@@ -2610,6 +2667,7 @@ function connect() {
             targetEl.classList.remove("is-processing");
             clearOrphanThinkingBoxes();
             targetEl.insertAdjacentHTML("beforeend", `<div style="margin-top:8px; font-style:italic; color:var(--amber); font-size:13px;">⏹ _(Đã dừng phản hồi theo yêu cầu)_</div>`);
+            capNhatTienDo(sessData, "dung", targetEl);
           }
           bot = null;
           botText = "";
@@ -2636,6 +2694,7 @@ function connect() {
           } catch (err) {
             targetEl.textContent = ans;
           }
+          capNhatTienDo(sessData, "xong", targetEl);   // khung thu gọn "Đã làm X phút · n/n giai đoạn"
           bot = null;
           botText = "";
           if (typeof kiemTraTokenLuot === "function") kiemTraTokenLuot(targetSid, targetEl);
@@ -2654,7 +2713,7 @@ function connect() {
         if (targetSid === session) loadSessionContext(session);
         scheduleFsAutoRefresh();
       }
-      if ((m.type === "text" || m.type === "tool" || m.type === "error") && targetSid === session) {
+      if ((m.type === "text" || m.type === "tool" || m.type === "error" || m.type === "tien_do") && targetSid === session) {
         $("log").scrollTop = $("log").scrollHeight;
       }
     } catch (err) {

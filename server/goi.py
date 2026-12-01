@@ -169,6 +169,7 @@ def _normalize_manifest(raw: dict, gid: str, base_dir: Path, nguon: str) -> dict
         "mcp": mcp_cfg,
         "kiem_tra": str(raw.get("kiem_tra") or "").strip(),
         "mcp_tu_khoa": [str(x) for x in raw.get("mcp_tu_khoa") or [] if str(x).strip()],   # có khóa này: MCP chỉ nạp khi câu hỏi nhắc từ khóa
+        "mcp_khi_mo": [str(x).lower() for x in raw.get("mcp_khi_mo") or [] if str(x).strip()],   # ... hoặc khi app này đang chạy
         "mcp_cai": bool(raw.get("mcp_cai")),   # script kiem_tra có hành động mcp-install / mcp-uninstall (cài thành phần MCP riêng)
         "mac_dinh": str(raw.get("mac_dinh") or "").strip(),   # mô tả ngắn nhóm việc phần mềm làm công cụ xử lý chính khi bật
     }
@@ -341,7 +342,7 @@ def cai_dat_may(gid: str, hanh_dong: str) -> dict:
     if not found:
         raise ValueError(f"Plugin '{gid}' không có trình cài đặt phần mềm đi kèm.")
     script, _ = found
-    timeout = 25 if action == "status" else 180
+    timeout = 25 if action == "status" else 600 if action == "install" else 180   # FreeLLMAPI ~115 MB
     rc, data = _run_setup_cmd(script, [action], timeout=timeout)
     ok = bool(data.get("ok", rc == 0))
     msg = str(data.get("thong_bao") or "").strip()
@@ -463,6 +464,8 @@ def _cfg_ghi(m: dict, srv: str, cfg: dict) -> dict:
     out = _thay_giu_cho(cfg)
     if m.get("mcp_tu_khoa"):
         out["_kuro"] = {"khi_can": True, "tu_khoa": list(dict.fromkeys([srv, *m["mcp_tu_khoa"]]))}
+        if m.get("mcp_khi_mo"):
+            out["_kuro"]["khi_mo"] = m["mcp_khi_mo"]
     return out
 
 

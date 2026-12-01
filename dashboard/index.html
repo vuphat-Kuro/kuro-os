@@ -4471,6 +4471,35 @@
     font-size: 11px;
     padding: 2px 9px;
   }
+  /* Khung tiến trình giai đoạn (specs/007), đứng ngay trên câu trả lời */
+  .kuro-tien-do {
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 0 8px;
+    padding: 8px 14px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .kuro-tien-do .td-dau { font-weight: 600; cursor: default; }
+  .kuro-tien-do summary.td-dau { cursor: pointer; list-style: none; }
+  .kuro-tien-do summary.td-dau::-webkit-details-marker { display: none; }
+  .kuro-tien-do summary.td-dau::after { content: "›"; display: inline-block; margin-left: 6px; transition: transform .15s; }
+  .kuro-tien-do[open] summary.td-dau::after { transform: rotate(90deg); }
+  .kuro-tien-do.td-chay .td-dau { color: var(--text); }
+  .kuro-tien-do.td-loi .td-dau { color: var(--accent); }
+  .kuro-tien-do ul { list-style: none; margin: 8px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+  .kuro-tien-do li { display: flex; align-items: flex-start; gap: 9px; line-height: 1.4; }
+  .kuro-tien-do .td-ic { flex: none; width: 14px; height: 14px; margin-top: 2px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+  .kuro-tien-do li.td-xong { opacity: .6; }
+  .kuro-tien-do li.td-xong .td-ic::before { content: "✓"; color: var(--green, #22c55e); font-weight: 700; }
+  .kuro-tien-do li.td-chua .td-ic::before { content: ""; width: 9px; height: 9px; border: 1.5px solid currentColor; border-radius: 50%; opacity: .6; }
+  .kuro-tien-do li.td-dang_lam { color: var(--text); font-weight: 600; }
+  .kuro-tien-do li.td-dang_lam .td-ic::before { content: ""; width: 10px; height: 10px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; }
+  .kuro-tien-do.td-chay li.td-dang_lam .td-ic::before { animation: tdQuay .9s linear infinite; }
+  @keyframes tdQuay { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .kuro-tien-do.td-chay li.td-dang_lam .td-ic::before { animation: none; } }
   .msg.bot.is-processing {
     min-width: 240px;
   }
@@ -7349,6 +7378,6 @@
 <div class="kuro-resize-handle kuro-rh-se" data-edge="bottom-right"></div>
 
 <script src="pet.js?v=4"></script>
-<script src="app.js?v=79"></script>
+<script src="app.js?v=80"></script>
 </body>
 </html>

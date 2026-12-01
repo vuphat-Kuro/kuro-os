@@ -1,0 +1,8 @@
+{
+  "ten": "FreeLLMAPI - bộ não AI miễn phí trên máy",
+  "mo_ta": "Cổng gộp gói miễn phí của nhiều hãng AI (Gemini, Groq, Mistral, OpenRouter free...) sau một địa chỉ trên máy (app desktop: http://127.0.0.1:31415). Có cổng Anthropic nên Kuro chạy nó trong Claude Code như mọi AI khác: đủ công cụ, MCP (Revit, AutoCAD), skill ngành, khung tiến trình. Cài app desktop chính thức qua winget (TashfeenAhmed.FreeLLMAPI, MIT, github.com/tashfeenahmed/freellmapi). Sau khi cài: mở app, thêm key miễn phí ở trang Keys, chép unified key (freellmapi-...) vào ⚙ Cài đặt > AI > FreeLLMAPI. Chỉ dùng cá nhân, thử nghiệm: gói miễn phí có giới hạn lượt và không ổn định như AI trả phí.",
+  "pip": [],
+  "import": [],
+  "phien_ban": "1.0.0",
+  "kiem_tra": "scripts/freellmapi_setup.py status"
+}

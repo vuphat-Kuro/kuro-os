@@ -37,6 +37,18 @@ class McpNgoai(unittest.TestCase):
                 self.assertIn('mcp_servers.revit-mcp.default_tools_approval_mode="approve"', a)
                 nap = engine.mcp_cho_luot("vẽ vào Revit", None)[0]
                 self.assertNotIn("_kuro", nap["revit-mcp"])                                    # khoá riêng Kuro bỏ trước khi đưa AI
+                # Revit đang mở: câu không nhắc Revit vẫn nạp (lỗi 30/11: Codex "vẽ biện pháp theo bản này" không có Revit)
+                d = json.loads(config.MCP_FILE.read_text(encoding="utf-8"))
+                d["mcpServers"]["revit-mcp"]["_kuro"]["khi_mo"] = ["revit.exe"]
+                config.MCP_FILE.write_text(json.dumps(d), encoding="utf-8")
+                app = engine._app_dang_chay
+                engine._app_dang_chay = lambda: {"revit.exe", "explorer.exe"}
+                try:
+                    self.assertIn("revit-mcp", engine.mcp_cho_luot("vẽ biện pháp thi công theo bản này", None)[0])
+                    engine._app_dang_chay = lambda: {"explorer.exe"}
+                    self.assertNotIn("revit-mcp", engine.mcp_cho_luot("vẽ biện pháp thi công theo bản này", None)[0])
+                finally:
+                    engine._app_dang_chay = app
             finally:
                 config.MCP_FILE = cu
 
@@ -109,6 +121,66 @@ class Store(unittest.TestCase):
         after = store.get(sid)
         self.assertEqual(after["title"], "Kiểm toán dầm cầu")
         self.assertEqual(after["updated"], before_upd)             # đổi tên không đảo thứ tự updated
+
+
+class FreeLLMAPI(unittest.TestCase):
+    def test_chay_qua_claude_code(self):
+        """FreeLLMAPI đi qua Claude Code (cổng Anthropic): base URL máy, model mặc định auto, key người dùng dán."""
+        cu = {k: os.environ.get(k) for k in ("KURO_AI_KEY_FREELLMAPI", "KURO_MODEL_FREELLMAPI", "KURO_BASE_URL_FREELLMAPI")}
+        os.environ["KURO_AI_KEY_FREELLMAPI"] = "freellmapi-thu"
+        os.environ.pop("KURO_MODEL_FREELLMAPI", None)
+        os.environ.pop("KURO_BASE_URL_FREELLMAPI", None)
+        try:
+            env = config.provider_env(provider="freellmapi")
+            self.assertEqual(env["ANTHROPIC_BASE_URL"], "http://127.0.0.1:31415")
+            self.assertEqual(env["ANTHROPIC_AUTH_TOKEN"], "freellmapi-thu")
+            self.assertEqual(env["ANTHROPIC_MODEL"], "auto")
+            self.assertEqual(config.provider_env("auto:smart", provider="freellmapi")["ANTHROPIC_MODEL"], "auto:smart")
+            self.assertIsNone(config.PROVIDERS["freellmapi"].get("cli"))   # không phải CLI riêng: đủ tool/MCP như Claude
+        finally:
+            for k, v in cu.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+
+class TienDo(unittest.TestCase):
+    """specs/007: khung tiến trình giai đoạn."""
+
+    def test_chuan_hoa(self):
+        import tien_do
+        ds = tien_do.chuan_hoa([{"ten": " Bóc  thép ", "trang_thai": "xong"}, {"ten": "Soát", "trang_thai": "in_progress"},
+                                {"ten": "Xuất", "trang_thai": "la"}, {"ten": ""}, 5, "Báo cáo"])
+        self.assertEqual(ds, [{"ten": "Bóc thép", "trang_thai": "xong"}, {"ten": "Soát", "trang_thai": "dang_lam"},
+                              {"ten": "Xuất", "trang_thai": "chua"}, {"ten": "Báo cáo", "trang_thai": "chua"}])
+        self.assertIsNone(tien_do.chuan_hoa("hỏng"))
+        self.assertIsNone(tien_do.chuan_hoa([]))
+        self.assertEqual(len(tien_do.chuan_hoa([{"ten": f"b{i}"} for i in range(30)])), tien_do.TOI_DA)
+        self.assertEqual(len(tien_do.chuan_hoa([{"ten": "x" * 500}])[0]["ten"]), 120)
+        self.assertIn("1/2", tien_do.tra_loi({"buoc": [{"ten": "a", "trang_thai": "xong"}, {"ten": "b"}]}))
+        self.assertTrue(tien_do.tra_loi(None).startswith("[LỖI]"))
+
+    def test_luu_meta(self):
+        config.ensure_dirs()
+        store.init()
+        sid = store.ensure(None, "thử tiến độ")
+        store.add(sid, "assistant", "xong", meta={"tien_do": [{"ten": "Bóc", "trang_thai": "xong"}], "giay": 240})
+        store.add(sid, "assistant", "ngắn")
+        m = store.messages(sid)
+        self.assertEqual(m[0]["meta"]["giay"], 240)
+        self.assertEqual(m[1]["meta"], {})
+
+    def test_codex_va_danh_sach_cong_cu(self):
+        import cli_engines
+        import kuro_mcp
+        self.assertEqual(cli_engines.KURO_MCP_TOOLS, kuro_mcp.TOOLS)
+        e = {"type": "item.started", "item": {"type": "mcp_tool_call", "server": "kuro", "tool": "tien_do",
+                                              "arguments": {"buoc": [{"ten": "Bóc", "trang_thai": "dang_lam"}]}}}
+        self.assertEqual(list(cli_engines._codex_event(e, {})),
+                         [{"type": "tien_do", "buoc": [{"ten": "Bóc", "trang_thai": "dang_lam"}]}])
+        e["item"]["tool"] = "tinh_python"   # công cụ khác vẫn là chip công cụ
+        self.assertEqual(list(cli_engines._codex_event(e, {}))[0]["type"], "tool")
 
 
 class Agents(unittest.TestCase):

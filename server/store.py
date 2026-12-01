@@ -38,6 +38,7 @@ def init() -> None:
         "ALTER TABLE sessions ADD COLUMN conv_ids TEXT DEFAULT '{}'",
         "ALTER TABLE sessions ADD COLUMN usage_json TEXT DEFAULT '{}'",
         "ALTER TABLE messages ADD COLUMN provider TEXT DEFAULT ''",
+        "ALTER TABLE messages ADD COLUMN meta TEXT DEFAULT ''",   # {"tien_do": [...], "giay": n} (specs/007)
     ):
         try:
             _q(ddl)
@@ -231,9 +232,9 @@ def replace_messages(sid: str, new_messages: list[dict]) -> None:
     _q("UPDATE sessions SET updated=?, claude_id=NULL, conv_ids='{}', usage_json='{}' WHERE id=?", (now, sid))
 
 
-def add(sid: str, role: str, text: str, provider: str = "") -> None:
-    _q("INSERT INTO messages(session_id,role,text,ts,provider) VALUES(?,?,?,?,?)",
-       (sid, role, text, time.time(), (provider or "").strip()))
+def add(sid: str, role: str, text: str, provider: str = "", meta: dict | None = None) -> None:
+    _q("INSERT INTO messages(session_id,role,text,ts,provider,meta) VALUES(?,?,?,?,?,?)",
+       (sid, role, text, time.time(), (provider or "").strip(), json.dumps(meta, ensure_ascii=False) if meta else ""))
     _q("UPDATE sessions SET updated=? WHERE id=?", (time.time(), sid))
 
 
@@ -260,4 +261,10 @@ def sessions(limit: int = 100, agent: str | None = None, workspace: str | None =
 
 
 def messages(sid: str) -> list[dict]:
-    return _q("SELECT role,text,ts,provider FROM messages WHERE session_id=? ORDER BY id", (sid,))
+    out = _q("SELECT role,text,ts,provider,meta FROM messages WHERE session_id=? ORDER BY id", (sid,))
+    for m in out:
+        try:
+            m["meta"] = json.loads(m["meta"]) if m.get("meta") else {}
+        except ValueError:
+            m["meta"] = {}
+    return out

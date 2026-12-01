@@ -90,8 +90,17 @@ PROVIDERS = {
             "goi_y": "Lấy key ở z.ai. Tên model GLM xem ở docs.z.ai."},
     "kimi": {"ten": "Kimi (Moonshot)", "short": "Kimi", "group": "api", "url": "https://api.moonshot.ai/anthropic", "key": True,
              "goi_y": "Lấy key ở platform.kimi.ai. Tên model xem ở trang Kimi."},
+    # FreeLLMAPI (MIT, github.com/tashfeenahmed/freellmapi): cổng gộp gói miễn phí của nhiều hãng (Gemini, Groq...),
+    # có cổng Anthropic /v1/messages nên chạy trong Claude Code như mọi hãng ở đây: đủ tool, MCP (Revit...), skill.
+    # Model "auto" = để FreeLLMAPI chọn model miễn phí còn lượt; có thể đổi sang auto:smart, auto:fast, tên model.
+    "freellmapi": {"ten": "FreeLLMAPI trên máy (gộp AI miễn phí)", "short": "FreeLLM", "group": "api",
+                   # app desktop (gói freellmapi cài) nghe 127.0.0.1:31415 (đo 01/12/2026, v0.16.55); Docker/mã nguồn: 3001
+                   "url": "http://127.0.0.1:31415", "key": True, "model": "auto", "may_cuc_bo": "FreeLLMAPI",
+                   "exe": r"%LOCALAPPDATA%\Programs\freellmapi-desktop\FreeLLMAPI.exe",   # chưa chạy thì Kuro tự mở
+                   "goi_y": "Cài gói FreeLLMAPI trong mục Gói tiện ích (hoặc Microsoft Store), mở app, thêm key miễn phí "
+                            "(Gemini, Groq...) ở trang Keys, chép unified key (freellmapi-...) dán vào đây. Model: auto."},
     "ollama": {"ten": "Ollama trên máy (miễn phí, chạy offline)", "short": "Ollama", "group": "api",
-               "url": "http://localhost:11434",
+               "url": "http://localhost:11434", "may_cuc_bo": "Ollama",
                "goi_y": "Cài Ollama (ollama.com) bản 0.14 trở lên, tải model rồi điền tên, vd qwen3-coder."},
     "custom": {"ten": "Máy chủ khác tương thích Anthropic", "short": "Custom", "group": "api", "key": True,
                "goi_y": "Điền địa chỉ, key và model."},
@@ -160,7 +169,7 @@ def provider_env(model_override: str | None = None, provider: str | None = None)
     # API_KEY rỗng để Claude Code không quay về đăng nhập Anthropic; model con và model nền cũng phải là model
     # của hãng đó, nếu không Claude Code sẽ gọi tên claude-haiku mà hãng không có.
     base_url = get_provider_url(provider)
-    eff_model = model_override or get_provider_model(provider)
+    eff_model = model_override or get_provider_model(provider) or p.get("model", "")
     env = {"ANTHROPIC_BASE_URL": base_url or p.get("url", ""), "ANTHROPIC_AUTH_TOKEN": ai_key or "ollama",
            "ANTHROPIC_API_KEY": ""}
     return env | ({k: eff_model for k in _MODEL_ENVS} if eff_model else {})

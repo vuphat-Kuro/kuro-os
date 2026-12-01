@@ -26,6 +26,7 @@ import kho
 import cli_engines
 import dien_hoa
 import doc_pdf
+import tien_do
 import config
 import goi
 import store
@@ -62,17 +63,21 @@ def _mcp_phien() -> dict:
 def mcp_cho_luot(prompt: str, resume: str | None, ws_path: str | None = None) -> tuple[dict, list, list]:
     """MCP ngoài cho lượt này. Mục có `_kuro.khi_can` (khóa riêng của Kuro, bỏ trước khi đưa cho Claude) chỉ được nạp khi
     câu hỏi nhắc `_kuro.tu_khoa` (mặc định: tên MCP + từ khóa mới nhất trong manifest plugin, không phân biệt hoa thường/dấu),
-    hoặc phiên này đã nạp từ lượt trước (giữ nguyên để danh sách tool không đổi giữa chừng, tránh mất prompt cache).
+    khi app trong `_kuro.khi_mo` đang chạy (vd Revit.exe: "vẽ biện pháp theo bản này" không nhắc Revit vẫn vẽ được, AI nào
+    cũng vậy), hoặc phiên này đã nạp từ lượt trước (giữ nguyên để danh sách tool không đổi giữa chừng, tránh mất prompt cache).
     Trả về (nạp, chưa nạp, khi_can đã nạp)."""
     da = set(_mcp_phien().get(resume or "", []))
     p = _bo_dau(prompt)
-    nap, cho, dung = {}, [], []
+    nap, cho, dung, dang_chay = {}, [], [], None
     for ten, cfg in mcp_from_file().items():
         k = cfg.get("_kuro") or {}
         cfg = {a: b for a, b in cfg.items() if a != "_kuro"}
         if k.get("khi_can"):
             tk = list(dict.fromkeys([*(k.get("tu_khoa") or [ten]), *goi.tu_khoa_mcp(ten)]))
-            if ten not in da and not any(_bo_dau(t) in p for t in tk):
+            if k.get("khi_mo") and dang_chay is None:
+                dang_chay = _app_dang_chay()
+            mo = any(str(x).lower() in dang_chay for x in k.get("khi_mo") or [])
+            if ten not in da and not mo and not any(_bo_dau(t) in p for t in tk):
                 cho.append((ten, tk))
                 continue
             dung.append(ten)
@@ -83,6 +88,15 @@ def mcp_cho_luot(prompt: str, resume: str | None, ws_path: str | None = None) ->
             cfg = {**cfg, "env": env}
         nap[ten] = cfg
     return nap, cho, dung
+
+
+def _app_dang_chay() -> set[str]:
+    """Tên tiến trình đang chạy (chữ thường), vd {"revit.exe", "acad.exe"}."""
+    import psutil
+    out = set()
+    for pr in psutil.process_iter(["name"]):
+        out.add((pr.info.get("name") or "").lower())
+    return out
 
 
 def ghi_mcp_phien(session_id: str | None, dung: list) -> None:
@@ -805,6 +819,28 @@ async def run_turn(prompt: str, claude_id: str | None = None, agent: str = "kuro
         yield ev
 
 
+async def _may_cuc_bo_chay(url: str, exe: str = "") -> bool:
+    """Máy chủ AI trên máy có trả lời không (mã HTTP nào cũng được); chưa chạy mà biết tệp chạy thì mở app, chờ tối đa 30 s."""
+    async def hoi() -> bool:
+        try:
+            async with httpx.AsyncClient(timeout=3) as c:
+                await c.get(url)
+            return True
+        except httpx.TransportError:
+            return False
+    if await hoi():
+        return True
+    if not exe or not Path(exe).is_file():
+        return False
+    import subprocess
+    subprocess.Popen([exe], cwd=str(Path(exe).parent), creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+    for _ in range(15):
+        await asyncio.sleep(2)
+        if await hoi():
+            return True
+    return False
+
+
 async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "kuro-core", cwd: str | None = None, model: str | None = None,
                        thinking: str | None = None):
     ws_path = cwd or str(active_workspace_dir())
@@ -829,6 +865,13 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
                     ghi_mcp_phien(ev["claude_id"], codex_dung)
             yield ev
         return
+    if app := (config.PROVIDERS.get(cur) or {}).get("may_cuc_bo"):   # FreeLLMAPI, Ollama: báo rõ thay vì lỗi kết nối khó hiểu
+        url = config.get_provider_url(cur) or config.PROVIDERS[cur]["url"]
+        if not await _may_cuc_bo_chay(url, os.path.expandvars(config.PROVIDERS[cur].get("exe") or "")):
+            yield {"type": "error", "text": f"{app} chưa chạy trên máy ({url}). Mở {app} (biểu tượng ở khay hệ thống cạnh "
+                                            f"đồng hồ) rồi hỏi lại."}
+            yield {"type": "final", "text": ""}
+            return
     try:
         think = {}
         if thinking in THINK_LEVELS:
@@ -842,7 +885,10 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
                     yield {"type": "text", "text": ev["delta"]["text"]}
             elif isinstance(m, AssistantMessage) and m.parent_tool_use_id is None:
                 for b in m.content:
-                    if isinstance(b, ToolUseBlock):
+                    if isinstance(b, ToolUseBlock) and b.name == "mcp__kuro__tien_do":   # khung tiến trình (specs/007)
+                        if buoc := tien_do.chuan_hoa(b.input.get("buoc")):
+                            yield {"type": "tien_do", "buoc": buoc}
+                    elif isinstance(b, ToolUseBlock):
                         yield {"type": "tool", "name": b.name, "input": b.input}
             elif isinstance(m, ResultMessage):
                 ghi_mcp_phien(m.session_id, mcp_cho_luot(prompt, resume)[2])
@@ -1002,7 +1048,7 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
             # tóm tắt trong chính hội thoại cũ (đọc lại từ bộ nhớ đệm, rẻ) để không mất số liệu đã bóc
             tom_tat_cu = await tom_tat(chosen_provider, chosen_model or None, cur_id, ws_path, agent)
 
-    shown, final = [], ""
+    shown, final, buoc, bat_dau = [], "", None, time.monotonic()
     async for ev in run_turn(
         prompt,
         sess.get("claude_id"),
@@ -1020,6 +1066,8 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
             shown.append(ev["text"])
         elif ev["type"] == "error":
             shown.append(f"\n\n[Lỗi] {ev['text']}")
+        elif ev["type"] == "tien_do":
+            buoc = ev["buoc"]
         elif ev["type"] == "usage" and isinstance(ev.get("usage"), dict):
             try:
                 store.set_usage(sid, chosen_provider, ev["usage"])
@@ -1045,5 +1093,7 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
     answer = "".join(shown) or final
     if tep_tt.is_file() and store.get_conv_ids(sid).get(chosen_provider):
         tep_tt.unlink(missing_ok=True)   # hội thoại mới đã nhận bản tóm tắt
-    store.add(sid, "assistant", answer, provider=chosen_provider)
+    giay = round(time.monotonic() - bat_dau)
+    meta = {k: v for k, v in (("tien_do", buoc), ("giay", giay if buoc or giay >= 60 else 0)) if v}
+    store.add(sid, "assistant", answer, provider=chosen_provider, meta=meta or None)   # mở lại phiên vẫn thấy khung (specs/007)
     return answer

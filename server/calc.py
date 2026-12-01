@@ -15,6 +15,7 @@ from claude_agent_sdk import create_sdk_mcp_server, tool
 
 import config
 import kho
+import tien_do as tien_do_mod
 
 TIMEOUT_S = 120
 OUT_MAX = 20_000
@@ -164,7 +165,13 @@ async def hen_nhac(args):
                                      args.get("noi_dung", ""), bool(args.get("mot_lan")), args.get("id", "")))
 
 
+@tool("tien_do", tien_do_mod.MO_TA, {"buoc": list})
+async def tien_do(args):   # khung tiến trình do engine vẽ từ chính lời gọi này (specs/007)
+    return _text(tien_do_mod.tra_loi(args.get("buoc")))
+
+
 KHO_TOOLS = ["mcp__kuro__tim_skill", "mcp__kuro__doc_skill", "mcp__kuro__chay_ma_kho", "mcp__kuro__dien_hoa",
-             "mcp__kuro__goi_tien_ich", "mcp__kuro__phong_to_pdf", "mcp__kuro__luu_khoi_luong", "mcp__kuro__hen_nhac"]
+             "mcp__kuro__goi_tien_ich", "mcp__kuro__phong_to_pdf", "mcp__kuro__luu_khoi_luong", "mcp__kuro__hen_nhac",
+             "mcp__kuro__tien_do"]
 SERVER = create_sdk_mcp_server("kuro", tools=[tinh_python, tim_skill, doc_skill, chay_ma_kho, dien_hoa_tool, goi_tien_ich,
-                                              phong_to_pdf, luu_khoi_luong, hen_nhac])
+                                              phong_to_pdf, luu_khoi_luong, hen_nhac, tien_do])

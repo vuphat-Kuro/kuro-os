@@ -18,5 +18,8 @@
     "revit",
     "mô hình bim",
     "mô hình revit"
+  ],
+  "mcp_khi_mo": [
+    "Revit.exe"
   ]
 }
