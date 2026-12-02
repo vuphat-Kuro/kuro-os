@@ -1,5 +1,7 @@
 // Sổ tay kiểu Obsidian (specs/008): cây ghi chú, xem/sửa Markdown có [[liên kết]], liên kết ngược, bản đồ 2D.
 // Dữ liệu từ /api/so-tay/* (server/so_tay.py). Markdown dựng bằng marked + lọc DOMPurify (cùng thư viện khung chat).
+window.KURO_CAN_KHOI_DONG_LAI = "Máy chủ Kuro còn chạy bản cũ (vừa cập nhật nhưng chưa khởi động lại). Tắt hẳn Kuro "
+  + "(cả biểu tượng ở khay hệ thống) rồi mở lại.";
 (() => {
   const el = (id) => document.getElementById(id);
   const S = { kho: localStorage.getItem("kuroSoTayKho") || "nao", cm: null, path: null, mtime: null, lienKet: {},
@@ -10,9 +12,16 @@
   const bao = (t, loi = false) => { el("st-bao").textContent = t || ""; el("st-bao").classList.toggle("loi", loi); };
   const api = async (url, opt) => {
     const r = await fetch(url, opt);
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = new Error(d.detail || `Lỗi ${r.status}`); e.status = r.status; throw e; }
-    return d;
+    const d = await r.json().catch(() => null);
+    if (!r.ok) {
+      // 404/405 chữ mặc định của Starlette (API Kuro báo lỗi tiếng Việt) = máy chủ chưa có API này: giao diện đã là bản mới (đọc thẳng tệp) nhưng máy chủ Python
+      // vẫn chạy mã cũ vì chưa khởi động lại sau khi cập nhật/git pull (gặp 02/12/2026 trên máy anh Nghĩa)
+      const cu = (r.status === 404 || r.status === 405) && (!d || d.detail === "Not Found" || d.detail === "Method Not Allowed");
+      const e = new Error(cu ? window.KURO_CAN_KHOI_DONG_LAI : (d && d.detail) || `Lỗi ${r.status}`);
+      e.status = r.status;
+      throw e;
+    }
+    return d || {};
   };
   const u = (duoi, q = {}) => `/api/so-tay/${encodeURIComponent(S.kho)}/${duoi}?` + new URLSearchParams(q);
 

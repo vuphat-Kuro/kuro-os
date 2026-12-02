@@ -14,7 +14,14 @@
   const so = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
   const gio = (ts) => { const d = new Date(ts * 1000); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
   const truoc = (ts) => { const s = Date.now() / 1000 - ts; return s < 3600 ? `${Math.max(1, Math.round(s / 60))}p` : s < 86400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`; };
-  const api = async (u, o) => { const r = await fetch(u, o); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.detail || r.status); return d; };
+  const api = async (u, o) => {
+    const r = await fetch(u, o);
+    const d = await r.json().catch(() => null);
+    // 404/405 chữ mặc định Starlette = máy chủ Python còn chạy mã cũ (chưa khởi động lại sau cập nhật), xem so-tay.js
+    const cu = (r.status === 404 || r.status === 405) && (!d || d.detail === "Not Found" || d.detail === "Method Not Allowed");
+    if (!r.ok) throw new Error(cu ? window.KURO_CAN_KHOI_DONG_LAI : (d && d.detail) || `Lỗi ${r.status}`);
+    return d || {};
+  };
   const coWebGL = () => { try { return !!document.createElement("canvas").getContext("webgl"); } catch (_) { return false; } };
   const nap = (src, ten) => (window[ten] ? Promise.resolve() : new Promise((ok, loi) => {
     const s = document.createElement("script"); s.src = src; s.onload = ok;
