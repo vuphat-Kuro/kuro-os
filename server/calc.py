@@ -16,6 +16,7 @@ from claude_agent_sdk import create_sdk_mcp_server, tool
 import config
 import kho
 import tien_do as tien_do_mod
+import bo_nao
 
 TIMEOUT_S = 120
 OUT_MAX = 20_000
@@ -170,8 +171,26 @@ async def tien_do(args):   # khung tiến trình do engine vẽ từ chính lờ
     return _text(tien_do_mod.tra_loi(args.get("buoc")))
 
 
+@tool("tra_nao", bo_nao.DESC_TRA_NAO, {"cau_hoi": str, "n": int})
+async def tra_nao(args):   # bộ não: tra ký ức/wiki theo câu hỏi thay vì đọc cả tệp (specs/009)
+    try:
+        return _text(await asyncio.to_thread(bo_nao.tra_van_ban, args.get("cau_hoi", ""), args.get("n") or 5))
+    except (OSError, ValueError) as e:
+        return _text(f"[LỖI] {e}")
+
+
+@tool("ghi_nho", bo_nao.DESC_GHI_NHO, {"chu_de": str, "noi_dung": str, "loai": str})
+async def ghi_nho(args):
+    try:
+        kq = bo_nao.ghi_nho(args.get("chu_de", ""), args.get("noi_dung", ""), args.get("loai", "user"))
+        return _text(f"Đã {'ghi' if kq['moi'] else 'cập nhật'} ký ức: {kq['path']}")
+    except (OSError, ValueError) as e:
+        return _text(f"[LỖI] {e}")
+
+
 KHO_TOOLS = ["mcp__kuro__tim_skill", "mcp__kuro__doc_skill", "mcp__kuro__chay_ma_kho", "mcp__kuro__dien_hoa",
              "mcp__kuro__goi_tien_ich", "mcp__kuro__phong_to_pdf", "mcp__kuro__luu_khoi_luong", "mcp__kuro__hen_nhac",
-             "mcp__kuro__tien_do"]
+             "mcp__kuro__tien_do", "mcp__kuro__tra_nao", "mcp__kuro__ghi_nho"]
 SERVER = create_sdk_mcp_server("kuro", tools=[tinh_python, tim_skill, doc_skill, chay_ma_kho, dien_hoa_tool, goi_tien_ich,
-                                              phong_to_pdf, luu_khoi_luong, hen_nhac, tien_do])
+                                              phong_to_pdf, luu_khoi_luong, hen_nhac, tien_do, tra_nao,
+                                              ghi_nho])

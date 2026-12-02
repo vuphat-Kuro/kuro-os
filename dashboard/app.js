@@ -530,6 +530,24 @@ function capNhatTienDo(sessData, kieu = "chay", botEl = null) {
   if (cu) cu.outerHTML = html; else el.insertAdjacentHTML("beforebegin", html);
 }
 
+// Dòng "🧠 Kuro vừa nhớ ... [Bỏ]" sau câu trả lời có ghi_nho (specs/009). Bỏ = cất ký ức vào memory/.bo (lấy lại được).
+function veGhiNho(botEl, ds) {
+  if (!botEl || !ds || !ds.length || (botEl.nextElementSibling && botEl.nextElementSibling.classList.contains("kuro-nho"))) return;
+  botEl.insertAdjacentHTML("afterend", `<div class="kuro-nho">${ds.map(x =>
+    `<span>🧠 Kuro vừa nhớ: <b>${escapeHtml(x.chu_de)}</b> <button type="button" data-bo-ky-uc="${escapeHtml(x.path)}" title="Bỏ ký ức này (cất vào memory/.bo, lấy lại được)">Bỏ</button></span>`).join("")}</div>`);
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-bo-ky-uc]");
+  if (!b) return;
+  b.disabled = true;
+  try {
+    const r = await fetch("/api/bo-nao/ky-uc/bo", { method: "POST", headers: { "Content-Type": "application/json" },
+                                                    body: JSON.stringify({ path: b.dataset.boKyUc }) });
+    b.textContent = r.ok ? "Đã bỏ" : "Lỗi";
+    if (r.ok && window.__boNaoCapNhat) window.__boNaoCapNhat();
+  } catch (_) { b.textContent = "Lỗi"; b.disabled = false; }
+});
+
 // Bảng phiên (kiểu band của Ponytail): cộng meta {giay, cost, token} các câu trả lời của phiên đang mở.
 function _soGon(n) {
   return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n);
@@ -1756,6 +1774,7 @@ async function openSession(id) {
         const bEl = addMessage("bot", md(m.text), a.name.toUpperCase());
         const td = m.meta || {};
         if (td.tien_do || td.giay >= 60) bEl.insertAdjacentHTML("beforebegin", tienDoHtml(td.tien_do, td.giay || 0, "xong"));
+        veGhiNho(bEl, td.ghi_nho);
       }
     }
 
@@ -2584,6 +2603,11 @@ function connect() {
         if (window.__petTepMoi) window.__petTepMoi(m.tep || []);
         return;
       }
+      if (m.type === "tu_hoc") {    // Kuro tự học cuối ngày xong (server/bo_nao.py, specs/009)
+        if (window.__petBongBong) window.__petBongBong(`🧠 Kuro vừa học ${m.ky_uc || 0} ký ức, ${m.bai_hoc || 0} bài học. Xem ở Bộ não.`, "xong", 12000);
+        if (window.__boNaoCapNhat) window.__boNaoCapNhat();
+        return;
+      }
       if (m.type === "nhac") {      // việc hẹn chạy xong / đến giờ nhắc (server/scheduler.py)
         if (window.__petNhac) window.__petNhac(m);
         return;
@@ -2677,6 +2701,9 @@ function connect() {
           }
           scheduleContextRefresh(targetSid, 3500);
         }
+      } else if (m.type === "ghi_nho") {   // AI vừa gọi ghi_nho (specs/009): hiện dòng 🧠 khi xong lượt
+        if (sessData) sessData.ghiNho = m.ds || [];
+        if (window.__boNaoCapNhat) window.__boNaoCapNhat();
       } else if (m.type === "tien_do") {
         if (sessData && Array.isArray(m.buoc)) {
           sessData.tienDo = m.buoc;
@@ -2752,6 +2779,7 @@ function connect() {
             targetEl.textContent = ans;
           }
           capNhatTienDo(sessData, "xong", targetEl);   // khung thu gọn "Đã làm X phút · n/n giai đoạn"
+          veGhiNho(targetEl, sessData && sessData.ghiNho);
           bot = null;
           botText = "";
           if (typeof kiemTraTokenLuot === "function") kiemTraTokenLuot(targetSid, targetEl);

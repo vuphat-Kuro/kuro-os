@@ -145,6 +145,177 @@ class FreeLLMAPI(unittest.TestCase):
                     os.environ[k] = v
 
 
+class BoNao(unittest.TestCase):
+    """specs/009: phân tích, tra cứu, ghi nhớ, tự học - trên não tạm."""
+
+    def setUp(self):
+        import bo_nao
+        import so_tay
+        self.tmp = tempfile.TemporaryDirectory()
+        g = Path(self.tmp.name)
+        self.cu = (config.BRAIN, so_tay.kho_ds, bo_nao.NHAT_KY, bo_nao.TU_HOC_TT, bo_nao.gom_chat)
+        config.BRAIN = g
+        so_tay.kho_ds = lambda: [{"id": "nao", "ten": "thử", "goc": str(g)}]
+        bo_nao.NHAT_KY, bo_nao.TU_HOC_TT = g / "nk.jsonl", g / "tt.json"
+        (g / "memory" / "facts").mkdir(parents=True)
+        (g / "wiki").mkdir()
+        (g / "memory" / "MEMORY.md").write_text("# Mục lục\n- [Cọc ván](facts/coc-van.md)\n", encoding="utf-8")
+        (g / "memory" / "facts" / "coc-van.md").write_text(
+            "Dự án Cầu Rồng dùng cọc ván thép Larssen IV dài 12 m cho vòng vây trụ T3.", encoding="utf-8")
+        (g / "wiki" / "vong-vay.md").write_text(
+            "# Vòng vây\nVòng vây cọc ván thép Larssen chắn nước khi đào hố móng trụ cầu.\nXem [[coc-van]].", encoding="utf-8")
+        (g / "wiki" / "ho-mong.md").write_text(
+            "# Hố móng\nĐào hố móng trụ cầu trong vòng vây cọc ván thép Larssen, bơm nước hố móng.", encoding="utf-8")
+        (g / "wiki" / "bcsl.md").write_text("# BCSL\nBáo cáo sản lượng tháng gửi ngày 25.", encoding="utf-8")
+        self.bo_nao = bo_nao
+
+    def tearDown(self):
+        import so_tay
+        config.BRAIN, so_tay.kho_ds, self.bo_nao.NHAT_KY, self.bo_nao.TU_HOC_TT, self.bo_nao.gom_chat = self.cu
+        self.tmp.cleanup()
+
+    def test_phan_tich(self):
+        a = self.bo_nao.phan_tich("nao")
+        cap = {(x["tu"], x["den"]) for x in a["ngam"]}
+        self.assertIn(("wiki/ho-mong.md", "wiki/vong-vay.md"), cap)     # giống nội dung mà chưa nối
+        self.assertNotIn(("memory/facts/coc-van.md", "wiki/vong-vay.md"), cap)   # đã nối thật thì không gợi ý
+        self.assertIn("wiki/bcsl.md", a["mo_coi"])
+        cum = {g["path"]: g["cum"] for g in a["ghi_chu"]}
+        self.assertEqual(cum["wiki/vong-vay.md"], cum["memory/facts/coc-van.md"])
+        self.assertEqual(cum["wiki/bcsl.md"], -1)
+
+    def test_y_ghi_nho(self):
+        """Câu có ý ghi nhớ -> engine nhắc gọi ghi_nho (Codex hay chỉ 'nói là đã nhớ')."""
+        for s in ("Nhớ giúp mình: từ nay báo cáo gửi thứ Sáu", "lần sau xuất PDF", "Hãy nhớ rằng tôi xưng tôi"):
+            self.assertTrue(self.bo_nao.Y_GHI_NHO.search(s), s)
+        for s in ("tính dầm 6 m", "không nhớ nữa", "nhớt bôi trơn"):
+            self.assertFalse(self.bo_nao.Y_GHI_NHO.search(s), s)
+
+    def test_tra_va_khoi_ky_uc(self):
+        kq = self.bo_nao.tra("cọc ván Larssen cầu Rồng", 2)
+        self.assertEqual(kq[0]["path"], "memory/facts/coc-van.md")
+        self.assertNotIn("memory/MEMORY.md", [x["path"] for x in self.bo_nao.tra("cọc ván", 9)])   # mục lục không tính
+        self.assertIn("Larssen IV", self.bo_nao.khoi_ky_uc("trụ T3 dùng cọc ván gì"))
+        self.assertEqual(self.bo_nao.khoi_ky_uc("xyzabc"), "")
+
+    def test_ghi_nho_bo_va_bi_mat(self):
+        bn = self.bo_nao
+        a = bn.ghi_nho("Báo cáo tuần", "Gửi thứ Sáu.", "preference")
+        b = bn.ghi_nho("Báo cáo tuần", "Gửi thứ Năm.", "preference")
+        self.assertEqual((a["moi"], b["moi"], a["path"]), (True, False, "memory/facts/bao-cao-tuan.md"))
+        idx = (config.BRAIN / "memory" / "MEMORY.md").read_text(encoding="utf-8")
+        self.assertEqual(idx.count("facts/bao-cao-tuan.md"), 1)
+        self.assertIn("Gửi thứ Năm", idx)
+        self.assertRaises(ValueError, bn.ghi_nho, "Key", "sk-ant-api03-abcdefghijklmnopqrstu")
+        bn.bo_ky_uc(a["path"])
+        self.assertFalse((config.BRAIN / a["path"]).exists())
+        self.assertEqual(len(list((config.BRAIN / "memory" / ".bo").glob("bao-cao-tuan-*.md"))), 1)
+        self.assertNotIn("bao-cao-tuan", (config.BRAIN / "memory" / "MEMORY.md").read_text(encoding="utf-8"))
+        self.assertRaises(ValueError, bn.bo_ky_uc, "../../.env")
+        self.assertEqual([x["loai"] for x in bn.nhat_ky()], ["ghi_nho", "ghi_nho", "bo"])
+
+    def test_tu_hoc(self):
+        import asyncio
+        from datetime import datetime
+        bn = self.bo_nao
+        bn.gom_chat = lambda ts: "--- Phiên ab ---\nNgười dùng: từ nay báo cáo tuần gửi thứ Sáu"
+
+        async def ai(prompt):
+            self.assertIn("báo cáo tuần", prompt)
+            return 'Đây: {"ky_uc": [{"chu_de": "Báo cáo tuần", "noi_dung": "Gửi thứ Sáu", "loai": "preference"}],' \
+                   ' "bai_hoc": [{"tieu_de": "Hỏi lại hạn", "noi_dung": "Hỏi hạn nộp trước khi lập"}]}'
+        ngay = datetime(2026, 12, 2, 17, 5)
+        kq = asyncio.run(bn.tu_hoc(ai, ngay))
+        self.assertEqual((kq["ky_uc"], kq["bai_hoc"]), (1, 1))
+        self.assertTrue((config.BRAIN / "memory" / "facts" / "bao-cao-tuan.md").is_file())
+        hoc = (config.BRAIN / "wiki" / "hoc" / "2026-12-02.md").read_text(encoding="utf-8")
+        self.assertIn("[[bao-cao-tuan]]", hoc)
+        self.assertIsNone(asyncio.run(bn.tu_hoc(ai, ngay)))   # một lần mỗi ngày
+
+        async def hong(prompt):
+            return "hết hạn mức"
+        bn.TU_HOC_TT.unlink()
+        self.assertIn("loi", asyncio.run(bn.tu_hoc(hong, ngay)))
+        self.assertFalse(bn.TU_HOC_TT.exists())               # lỗi: không khoá ngày, lần sau thử lại
+
+
+class KhoMangNgoaiMang(unittest.TestCase):
+    def test_unc_khong_treo_va_ngoai_le_nghia(self):
+        """Máy ngoài mạng công ty: la_kho_mang trên UNC phải trả ngay (trước đây resolve() UNC treo >25 s mỗi lần)."""
+        import time
+        s = "\\\\phuongthanhtranconsin.data.com"
+        bat_dau = time.monotonic()
+        self.assertFalse(config.la_kho_mang(s + "\\Public\\KY THUAT THI CONG\\NGHIA\\a.md"))
+        self.assertTrue(config.la_kho_mang(s + "\\Public\\KY THUAT THI CONG\\NGHIA2\\x"))
+        self.assertTrue(config.la_kho_mang(s.upper() + "\\public\\ky thuat thi cong\\nghia\\..\\khac"))
+        self.assertTrue(config.la_kho_mang(s + "\\12.KỸ THUẬT THI CÔNG\\x"))
+        self.assertLess(time.monotonic() - bat_dau, 2)
+
+
+class SoTay(unittest.TestCase):
+    """specs/008: sổ tay kiểu Obsidian."""
+
+    def _kho(self, d):
+        import so_tay
+        g = Path(d)
+        (g / "wiki").mkdir()
+        (g / "thep").mkdir()
+        (g / ".obsidian").mkdir()
+        (g / "wiki" / "Thép CB400.md").write_text("# Thép CB400\nGiới hạn chảy 400 MPa #vat-lieu\n", encoding="utf-8")
+        (g / "thep" / "Thép CB400.md").write_text("bản trùng tên trong thư mục khác", encoding="utf-8")
+        (g / "wiki" / "Dầm.md").write_text("---\ntags: [ket-cau, dam]\n---\nDùng [[thép cb400|thép]] và [[Bê tông]].\n"
+                                           "```\n[[Trong khối mã]]\n```\nXem [ghi chú](../thep/Thép CB400.md)", encoding="utf-8")
+        (g / ".obsidian" / "an.md").write_text("[[Dầm]]", encoding="utf-8")
+        so_tay.kho_ds = lambda: [{"id": "t", "ten": "thử", "goc": str(g)}]
+        return so_tay
+
+    def test_lien_ket_va_the(self):
+        import so_tay
+        cu = so_tay.kho_ds
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                st = self._kho(d)
+                c = st.chi_muc("t")
+                self.assertEqual(sorted(x["path"] for x in c["ghi_chu"]),
+                                 ["thep/Thép CB400.md", "wiki/Dầm.md", "wiki/Thép CB400.md"])   # bỏ .obsidian
+                den = sorted(x["den"] for x in c["canh"] if x["tu"] == "wiki/Dầm.md")
+                # [[thép cb400]] trùng tên: ưu tiên cùng thư mục wiki/; [x](../thep/...) đi đúng đường dẫn
+                self.assertEqual(den, ["thep/Thép CB400.md", "wiki/Thép CB400.md"])
+                self.assertEqual(c["mo"], [{"tu": "wiki/Dầm.md", "dich": "Bê tông"}])   # khối mã không tính
+                ghi = {x["path"]: x for x in c["ghi_chu"]}
+                self.assertEqual(ghi["wiki/Dầm.md"]["the"], ["dam", "ket-cau"])
+                self.assertEqual(ghi["wiki/Thép CB400.md"]["the"], ["vat-lieu"])
+                self.assertEqual(ghi["wiki/Thép CB400.md"]["ten"], "Thép CB400")
+                self.assertEqual(st.doc("t", "wiki/Dầm.md")["lien_ket"]["Bê tông"], None)
+                self.assertEqual(st.tim("t", "400 mpa")[0]["path"], "wiki/Thép CB400.md")
+            finally:
+                so_tay.kho_ds = cu
+
+    def test_ghi_an_toan(self):
+        import so_tay
+        cu = so_tay.kho_ds
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                st = self._kho(d)
+                for xau in ("../ngoai.md", "wiki/x.txt", "/../../ngoai.md"):
+                    self.assertRaises(ValueError, st.ghi, "t", xau, "x")
+                m = st.doc("t", "wiki/Dầm.md")["mtime"]
+                st.ghi("t", "wiki/Dầm.md", "mới", m)
+                self.assertRaises(st.XungDot, st.ghi, "t", "wiki/Dầm.md", "cũ", m)        # tệp đã đổi từ lúc mở
+                self.assertRaises(st.XungDot, st.ghi, "t", "wiki/Dầm.md", "đè", None)     # tạo mới trùng tệp có sẵn
+                st.ghi("t", "wiki/Bê tông.md", "# Bê tông", None)
+                self.assertEqual((Path(d) / "wiki" / "Bê tông.md").read_text(encoding="utf-8"), "# Bê tông")
+                kho_mang = config.la_kho_mang
+                config.la_kho_mang = lambda p: True
+                try:
+                    self.assertRaises(PermissionError, st.ghi, "t", "wiki/khac.md", "x", None)
+                    self.assertRaises(PermissionError, st.chi_muc, "t")   # không quét đệ quy kho mạng
+                finally:
+                    config.la_kho_mang = kho_mang
+            finally:
+                so_tay.kho_ds = cu
+
+
 class Headroom(unittest.TestCase):
     def test_moi_bo_nao_qua_proxy(self):
         """Proxy sẵn sàng: Claude/Anthropic đổi base URL; hãng khác thêm header x-headroom-base-url = địa chỉ hãng;

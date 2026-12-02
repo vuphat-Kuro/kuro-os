@@ -143,7 +143,7 @@ async def resolve_agy_model(model: str | None = None, thinking: str | None = Non
 
 
 KURO_MCP_TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "chay_ma_kho", "phong_to_pdf",
-                  "luu_khoi_luong", "hen_nhac", "tien_do"]   # = kuro_mcp.TOOLS
+                  "luu_khoi_luong", "hen_nhac", "tien_do", "tra_nao", "ghi_nho"]   # = kuro_mcp.TOOLS
 
 
 def kuro_mcp_args() -> list[str]:

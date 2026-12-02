@@ -67,7 +67,8 @@ def _chuan_hoa_unc(p, bang_map: dict[str, str] | None = None) -> str:
                 best_drv, best_unc = d_clean, unc.replace("/", "\\").rstrip("\\")
         if best_drv:
             s = best_unc + s[len(best_drv):]
-    else:
+    elif not s.startswith("\\\\"):
+        # UNC thì KHÔNG resolve(): máy ngoài mạng công ty resolve UNC treo >25 s và trả sai "E:\máy-chủ\..." (đo 02/12/2026)
         try:
             s = str(Path(s).resolve())
         except OSError:
@@ -93,7 +94,7 @@ def la_kho_mang(p) -> bool:
     """Đường dẫn nằm trên kho mạng chung công ty (Kuro cấm xóa), trừ các thư mục ngoại lệ được phép."""
     if duoc_phep_tren_kho_mang(p):
         return False
-    s = str(Path(p).resolve()).lower()
+    s = _chuan_hoa_unc(p).lower()   # ổ map (Y:) resolve về UNC; UNC giữ nguyên, không treo
     return any(g in s for g in goc_kho_mang())
 
 
@@ -439,6 +440,7 @@ SETTINGS = {
     "KURO_MODEL": (False, r"[\w.:/\[\]-]*"),
     "KURO_ALLOWED_TOOLS": (False, r"[\w-]+(,[\w-]+)*"),
     "KURO_PONYTAIL": (False, r"(lite|full|ultra|off)?"),
+    "KURO_OBSIDIAN_VAULT": (False, r"[^\r\n]*"),   # thư mục kho Obsidian riêng cho Sổ tay (specs/008)
     "TELEGRAM_BOT_TOKEN": (True, r"(\d+:[\w-]+)?"),
     "TELEGRAM_OWNER_IDS": (False, r"(\d+(,\d+)*)?"),
     "KURO_HOST": (False, r"(127\.0\.0\.1|0\.0\.0\.0)?"),

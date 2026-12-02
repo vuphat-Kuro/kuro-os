@@ -39,6 +39,8 @@ import engine
 from tra_cuu_hop_dong import tra_cuu_hop_dong
 import pet_theo_doi
 import scheduler
+import so_tay
+import bo_nao
 import store
 import telegram
 import token_stats
@@ -109,6 +111,33 @@ async def fs_watcher_loop() -> None:
             await asyncio.sleep(3)
 
 
+async def tu_hoc_loop() -> None:
+    """Tự học cuối ngày (specs/009): từ giờ KURO_TU_HOC (mặc định 17:00) mỗi ngày một lần; Kuro tắt lúc 17h thì chạy khi mở lại
+    trong ngày. Lỗi AI (mất mạng, hết hạn mức) thì thử lại phút sau, tối đa đến hết ngày."""
+    from datetime import datetime
+    lan_loi = 0.0   # lỗi AI: chờ 30 phút mới thử lại, không gọi AI mỗi phút (tốn token, đụng hạn mức)
+    while True:
+        await asyncio.sleep(60)
+        if time.time() - lan_loi < 1800:
+            continue
+        gio = os.getenv("KURO_TU_HOC", "17:00").strip()
+        if gio in ("", "0") or not re.fullmatch(r"\d{1,2}:\d{2}", gio):
+            continue
+        now = datetime.now()
+        if f"{now:%H:%M}" < gio.zfill(5) or bo_nao.trang_thai_tu_hoc().get("ngay") == f"{now:%Y-%m-%d}":
+            continue
+        try:
+            kq = await bo_nao.tu_hoc()
+        except Exception as e:  # noqa: BLE001 - vòng nền không được chết
+            print(f"[tu-hoc] lỗi: {e}")
+            lan_loi = time.time()
+            continue
+        if kq and kq.get("loi"):
+            lan_loi = time.time()
+        elif kq and (kq.get("ky_uc") or kq.get("bai_hoc")):
+            await manager.broadcast({"type": "tu_hoc", **kq})
+
+
 async def pet_tep_moi_loop() -> None:
     """Kuro pet báo tệp mới trong thư mục dự án (specs/006). Chỉ quét khi có cửa sổ Kuro đang mở."""
     td = pet_theo_doi.TheoDoi()
@@ -141,6 +170,7 @@ async def lifespan(app):
         asyncio.create_task(scheduler.loop(telegram.notify if config.TG_TOKEN else None)),
         asyncio.create_task(fs_watcher_loop()),
         asyncio.create_task(pet_tep_moi_loop()),
+        asyncio.create_task(tu_hoc_loop()),
     ]
     if config.TG_TOKEN:
         tasks.append(asyncio.create_task(telegram.loop()))
@@ -1049,6 +1079,74 @@ def get_update_status():
         "state": update.read_state(),
         "log_tail": update.read_log_tail(),
     }
+
+
+# ---- Sổ tay kiểu Obsidian (specs/008) ----
+def _so_tay(fn, *a):
+    try:
+        return fn(*a)
+    except so_tay.XungDot as e:
+        raise HTTPException(409, str(e))
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except FileNotFoundError:
+        raise HTTPException(404, "Chưa có ghi chú này.")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/so-tay/kho")
+def so_tay_kho():
+    return so_tay.kho_ds()
+
+
+@app.get("/api/so-tay/{kho}/chi-muc")
+async def so_tay_chi_muc(kho: str):
+    return await asyncio.to_thread(_so_tay, so_tay.chi_muc, kho)
+
+
+@app.get("/api/so-tay/{kho}/ghi-chu")
+async def so_tay_doc(kho: str, path: str):
+    return await asyncio.to_thread(_so_tay, so_tay.doc, kho, path)
+
+
+@app.post("/api/so-tay/{kho}/ghi-chu")
+async def so_tay_ghi(kho: str, body: dict):
+    kq = await asyncio.to_thread(_so_tay, so_tay.ghi, kho, str(body.get("path") or ""), str(body.get("noi_dung") or ""),
+                                 body.get("mtime"))
+    bo_nao.ghi_nhat_ky("sua", kho=kho, path=kq["path"])   # ô "Nhật ký não" của app Bộ não
+    return kq
+
+
+@app.get("/api/so-tay/{kho}/tim")
+async def so_tay_tim(kho: str, q: str = ""):
+    return await asyncio.to_thread(_so_tay, so_tay.tim, kho, q)
+
+
+# ---- Bộ não (specs/009) ----
+@app.get("/api/bo-nao/{kho}/phan-tich")
+async def bo_nao_phan_tich(kho: str):
+    return await asyncio.to_thread(_so_tay, bo_nao.phan_tich, kho)
+
+
+@app.get("/api/bo-nao/nhat-ky")
+def bo_nao_nhat_ky(n: int = 60):
+    return bo_nao.nhat_ky(max(1, min(n, 500)))
+
+
+@app.post("/api/bo-nao/ky-uc/bo")
+def bo_nao_bo(body: dict):
+    return _so_tay(bo_nao.bo_ky_uc, str(body.get("path") or ""))
+
+
+@app.post("/api/bo-nao/tu-hoc", dependencies=[Depends(local_only)])
+async def bo_nao_tu_hoc():
+    """Nút 'Tự học ngay': bỏ khoá một-lần-mỗi-ngày rồi chạy."""
+    bo_nao.TU_HOC_TT.unlink(missing_ok=True)
+    kq = await bo_nao.tu_hoc()
+    if kq and not kq.get("loi") and (kq.get("ky_uc") or kq.get("bai_hoc")):
+        await manager.broadcast({"type": "tu_hoc", **kq})
+    return kq or {}
 
 
 @app.get("/api/agents")

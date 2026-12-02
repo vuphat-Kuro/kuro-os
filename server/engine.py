@@ -27,6 +27,7 @@ import cli_engines
 import dien_hoa
 import doc_pdf
 import tien_do
+import bo_nao
 import config
 import goi
 import store
@@ -333,7 +334,11 @@ def system_append(gio: bool = True) -> str:
     parts = []
     for p in (config.ROOT / "CLAUDE.md", config.BRAIN / "memory" / "MEMORY.md"):
         if p.is_file():
-            parts.append(p.read_text(encoding="utf-8"))
+            t = p.read_text(encoding="utf-8")
+            if p.name == "MEMORY.md" and bo_nao.nap_theo_cau_hoi():
+                # Ký ức lớn: không nạp cả mục lục mỗi lượt; chat() nạp đoạn liên quan vào câu hỏi (specs/009)
+                t = "## Ký ức\nKuro tự nạp ký ức liên quan vào câu hỏi (<ky_uc_lien_quan>); cần thêm thì gọi tra_nao."
+            parts.append(t)
     if gio:
         parts.append(gio_may())
     return "\n\n".join(parts)
@@ -1070,6 +1075,10 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
             ten_mo = "Kuro mở PDF (PdfCraft)" if doc_pdf.pdfcraft_cli() else "Kuro mở PDF"
             await emit({"type": "tool", "name": ten_mo, "input": {"pdf": [str(p) for p in doc_pdf.tim_pdf(text)]}})
         prompt += await asyncio.to_thread(doc_pdf.khoi, text, ws_path)
+    if bo_nao.nap_theo_cau_hoi():   # ký ức lớn: nạp đoạn liên quan vào câu hỏi, không nạp cả mục lục (specs/009)
+        prompt += await asyncio.to_thread(bo_nao.khoi_ky_uc, text)
+    if bo_nao.Y_GHI_NHO.search(text):   # Codex thấy ghi_nho mà vẫn chỉ "nói là đã nhớ" (đo 02/12/2026): nhắc ngay trong câu
+        prompt += "\n\n(Kuro: câu này có ý cần ghi nhớ lâu dài - gọi công cụ ghi_nho TRƯỚC khi trả lời, đừng chỉ nói là đã nhớ.)"
 
     # Kuro phải rẻ hơn dùng AI trực tiếp: hội thoại cũ đã quá ngưỡng thì mở mới thay vì đọc lại cả khối mỗi câu
     lam_moi = 0
@@ -1086,6 +1095,7 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
             tom_tat_cu = await tom_tat(chosen_provider, chosen_model or None, cur_id, ws_path, agent)
 
     shown, final, buoc, bat_dau, cost, token = [], "", None, time.monotonic(), None, 0
+    bat_dau_ts = time.time()
     async for ev in run_turn(
         prompt,
         sess.get("claude_id"),
@@ -1135,7 +1145,12 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
         tep_tt.unlink(missing_ok=True)   # hội thoại mới đã nhận bản tóm tắt
     giay = round(time.monotonic() - bat_dau)
     # khung tiến trình (specs/007) + bảng thống kê phiên: thời gian, chi phí (USD, Claude báo), token của lượt
+    # ký ức AI ghi trong lượt (Claude ghi trong tiến trình này, Codex ghi qua kuro_mcp: cùng nhật ký não)
+    # shortcut: lấy theo thời gian, 2 phiên chạy song song cùng ghi nhớ thì dòng 🧠 có thể hiện ở cả hai
+    nho = [{"path": x["path"], "chu_de": x["chu_de"]} for x in bo_nao.nhat_ky(tu=bat_dau_ts) if x.get("loai") == "ghi_nho"]
+    if nho and emit:
+        await emit({"type": "ghi_nho", "ds": nho})
     meta = {k: v for k, v in (("tien_do", buoc), ("giay", giay), ("cost", round(cost, 4) if cost else 0),
-                              ("token", token)) if v}
+                              ("token", token), ("ghi_nho", nho)) if v}
     store.add(sid, "assistant", answer, provider=chosen_provider, meta=meta or None)
     return answer

@@ -260,6 +260,11 @@ def sessions(limit: int = 100, agent: str | None = None, workspace: str | None =
     return rows
 
 
+def tin_tu(ts: float) -> list[dict]:
+    """Tin nhắn mọi phiên từ thời điểm ts (tự học cuối ngày, specs/009)."""
+    return _q("SELECT session_id,role,text,ts FROM messages WHERE ts>=? ORDER BY session_id,id", (ts,))
+
+
 def messages(sid: str) -> list[dict]:
     out = _q("SELECT role,text,ts,provider,meta FROM messages WHERE session_id=? ORDER BY id", (sid,))
     for m in out:

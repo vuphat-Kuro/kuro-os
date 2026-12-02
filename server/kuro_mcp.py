@@ -18,6 +18,7 @@ with contextlib.redirect_stdout(sys.stderr):   # stdout là kênh MCP: chữ in 
     import kho
     import khoi_luong
     import tien_do as tien_do_mod
+    import bo_nao
     try:   # mcp 2.x đổi tên FastMCP thành MCPServer; claude-agent-sdk cho phép mcp>=1.23,<3 nên máy khác có thể còn 1.x
         from mcp.server.mcpserver import MCPServer
     except ImportError:
@@ -110,8 +111,25 @@ def tien_do(buoc: list[dict]) -> str:   # Kuro đọc lời gọi từ luồng s
     return tien_do_mod.tra_loi(buoc)
 
 
+@srv.tool(description=bo_nao.DESC_TRA_NAO)
+def tra_nao(cau_hoi: str, n: int = 5) -> str:
+    try:
+        return bo_nao.tra_van_ban(cau_hoi, n)
+    except (OSError, ValueError) as e:
+        return f"[LỖI] {e}"
+
+
+@srv.tool(description=bo_nao.DESC_GHI_NHO)
+def ghi_nho(chu_de: str, noi_dung: str, loai: str = "user") -> str:   # Codex: ghi qua Kuro, không vướng sandbox
+    try:
+        kq = bo_nao.ghi_nho(chu_de, noi_dung, loai)
+        return f"Đã {'ghi' if kq['moi'] else 'cập nhật'} ký ức: {kq['path']}"
+    except (OSError, ValueError) as e:
+        return f"[LỖI] {e}"
+
+
 TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "chay_ma_kho", "phong_to_pdf", "luu_khoi_luong",
-         "hen_nhac", "tien_do"]
+         "hen_nhac", "tien_do", "tra_nao", "ghi_nho"]
 
 if __name__ == "__main__":
     srv.run("stdio")
