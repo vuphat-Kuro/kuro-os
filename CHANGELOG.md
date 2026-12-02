@@ -1,5 +1,12 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.7] - 2026-12-02
+- **Agent "Kỹ sư bóc bảng dữ liệu nguyên tử gốc" (nhóm Việc thường xuyên PKTTC) và quy tắc tra tiêu chuẩn/định mức theo từ khóa:**
+  - Cài gói `KURO_AGENT_BOC_BANG_NGUYEN_TU v0.2`: agent `ky-su-boc-bang-nguyen-tu` và skill `boc-bang-nguyen-tu-goc`, làm việc trên thư mục chung `04_DU_LIEU_SO_NGUYEN_TU`. Đổi nhóm của gói từ "Quản lý & Hồ sơ" sang "Việc thường xuyên PKTTC". Ký ức đi kèm nằm trong brain (không theo git).
+  - `CLAUDE.md`: thêm mục "Tiêu chuẩn, quy chuẩn, định mức (kích hoạt theo từ khóa)" (6 dòng). Chỉ khi việc nhắc tiêu chuẩn/định mức mới đọc `HUONG_DAN_KURO.md` trong kho `03_Tieu_chuan_TCVN_QCVN_va_Dinh_muc`, nên phiên không liên quan không tốn thêm token. Cập nhật luật kho mạng: thư mục NGHIA được đọc/ghi/xóa, nơi khác chỉ đọc.
+  - Phần trên kho mạng (không theo git): `HUONG_DAN_KURO.md` thêm mục 8 (quy tắc tra mặc định) và mục 9 (nhắc chưng cất), công cụ `cong_cu\cho_chung_cat.py`, thư mục hàng đợi `CHO_CHUNG_CAT\` (mỗi máy một tệp), `NHAT_KY_QUY_TAC.md`.
+  - Đã thử công cụ hàng đợi (nhắc, trùng mã giữa hai máy, từ chối, tổng hợp) trên thư mục tạm. CHƯA thử qua phiên Kuro thật với từng bộ não (Claude, agy, codex) và chưa mở dashboard kiểm icon agent mới.
+
 ## [1.9.5] - 2026-12-02
 - **Sửa lỗi Kuro Desktop bị đơ cứng 100% CPU ngay khi mở:**
   - `dashboard/app.js`: sửa biểu thức `_FOLDER_PATH_RE` bỏ quantifier lồng nhau `(?:...+)+` gây catastrophic backtracking (ReDoS) khi lịch sử chat có đoạn inline `code` dài kết thúc bằng dấu `\`.
