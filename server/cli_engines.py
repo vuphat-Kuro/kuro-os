@@ -201,7 +201,7 @@ def mcp_ngoai_args(prompt: str, resume: str | None) -> list[str]:
 
 def _cmd(kind: str, prompt: str, resume: str | None, shell: bool, model: str | None = None, write: bool = True, provider: str | None = None,
          thinking: str | None = None, mcp_servers: dict | None = None) -> tuple[list[str], bytes | None]:
-    """Trả (lệnh, dữ liệu stdin). codex nhận prompt qua stdin nên không vướng giới hạn dòng lệnh Windows."""
+    """Trả (lệnh, dữ liệu stdin). Cả codex và agy đều nhận prompt qua stdin để tránh giới hạn dòng lệnh Windows (WinError 206)."""
     prov = provider or ("antigravity" if kind == "agy" else "chatgpt" if kind == "codex" else None)
     chosen_model = config.get_provider_model(prov) if model is None else model
     if kind == "codex":
@@ -221,14 +221,15 @@ def _cmd(kind: str, prompt: str, resume: str | None, shell: bool, model: str | N
         if chosen_model:
             cmd += ["-m", chosen_model]
         return cmd + ["-"], prompt.encode("utf-8")
-    cmd = [find("agy"), "-p", prompt, "--output-format", "stream-json"]
+    cmd = [find("agy"), "--input-format", "stream-json", "--output-format", "stream-json"]
     if resume:
         cmd += ["--conversation", resume]
     if chosen_model:
         cmd += ["--model", chosen_model]
     if shell or write:   # headless không hỏi được: cần cờ này để agy thực thi lệnh shell hoặc write_file
         cmd.append("--dangerously-skip-permissions")
-    return cmd, None
+    payload = json.dumps({"event": "user", "message": {"role": "user", "content": prompt}}, ensure_ascii=False) + "\n"
+    return cmd, payload.encode("utf-8")
 
 
 def _codex_event(e: dict, st: dict):

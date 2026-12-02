@@ -146,6 +146,7 @@ def doi_unc_sang_o_map(duong_dan: str, bang_map: dict[str, str] | None = None) -
 LENH_XOA = re.compile(r"(?i)\b(rm|rmdir|rd|del|erase|ri|mv|move|move-item|remove-item|unlink|rmtree|send2trash)\b"
                       r"|delete|/(mir|purge|mov)\b|os\.remove")
 _KY_TU_O = re.compile(r"(?<!\w)([a-zA-Z]):")
+_MSYS_O = re.compile(r"(?<![\w/\\:])/([a-zA-Z])/")
 DUOI_MA = (".py", ".ps1", ".psm1", ".bat", ".cmd", ".vbs", ".js", ".sh", ".bas", ".ipynb")
 TU_CHOI_XOA_KHO = ("Kuro bị cấm xóa hay di chuyển tệp trên kho mạng công ty, kể cả khi người dùng yêu cầu. "
                    "Không thử cách khác: báo người dùng tự xóa bằng tay và ghi rõ đường dẫn.")
@@ -159,6 +160,7 @@ def _go_vung_duoc_phep(text: str, bang_map: dict[str, str] | None = None) -> str
         return text
     bmap = _o_mang_da_map() if bang_map is None else bang_map
     patterns: list[str] = []
+    allowed_drives: set[str] = set()
     tail = r"(?=$|[\s\"'/\\;,)&|<>])"
     for allow in KHO_MANG_DUOC_PHEP:
         allow_clean = allow.strip().replace("/", "\\").rstrip("\\")
@@ -172,11 +174,25 @@ def _go_vung_duoc_phep(text: str, bang_map: dict[str, str] | None = None) -> str
             drv, rest = m_drv.group(1), m_drv.group(2)
             sub_parts = [seg for seg in rest.replace("/", "\\").split("\\") if seg]
             if sub_parts:
+                allowed_drives.add(drv.upper())
                 patterns.append(r"(?<!\w)" + re.escape(drv) + r":[\\/]+" + r"[\\/]+".join(re.escape(seg) for seg in sub_parts) + tail)
                 patterns.append(r"(?<![\w/\\])/" + re.escape(drv) + r"/+" + r"/+".join(re.escape(seg) for seg in sub_parts) + tail)
     out = text
+    matched = False
     for pat in sorted(patterns, key=len, reverse=True):
-        out = re.sub(pat, " ", out, flags=re.I)
+        out, n = re.subn(pat, " ", out, flags=re.I)
+        if n:
+            matched = True
+    if matched and allowed_drives:
+        # Cho phép cụm đổi định dạng hiển thị giữa MSYS /x/ và Windows X:\ (kể cả 'X:' + bs / f'X:{bs}') trong lệnh đã nhắm đúng vùng ngoại lệ
+        for drv in allowed_drives:
+            d = re.escape(drv)
+            x_expr = rf"(?:r?['\"]{d}:[\\/]*['\"](?:\s*\+\s*(?:[\w.()]+|r?['\"][\\/]+['\"]))*|f['\"]{d}:\{{[^}}]+\}}['\"])"
+            rep_pat = (
+                rf"\.replace\(\s*['\"]/{d}/['\"]\s*,\s*{x_expr}\s*\)"
+                rf"|\.replace\(\s*{x_expr}\s*,\s*['\"]/{d}/['\"]\s*\)"
+            )
+            out = re.sub(rep_pat, " ", out, flags=re.I)
     return out
 
 
@@ -184,8 +200,9 @@ def nhac_kho_mang(text: str) -> bool:
     """Chuỗi có nhắc tới kho mạng (ngoài vùng KHO_MANG_DUOC_PHEP): tên máy chủ, hoặc ổ map tới kho (X:, Y:...)."""
     con_lai = _go_vung_duoc_phep(text)
     low = con_lai.lower()
+    drives = {m.upper() for m in _KY_TU_O.findall(con_lai)} | {m.upper() for m in _MSYS_O.findall(con_lai)}
     return (any(g in low for g in goc_kho_mang())
-            or any(la_kho_mang(f"{o}:\\") for o in {m.upper() for m in _KY_TU_O.findall(con_lai)}))
+            or any(la_kho_mang(f"{o}:\\") for o in drives))
 
 
 def xoa_tren_kho_mang(text: str) -> bool:

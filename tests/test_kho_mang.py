@@ -98,6 +98,29 @@ class ChanXoaKhoMang(unittest.TestCase):
             self.assertFalse(chan("Bash", command='rm -rf "/x/KY THUAT THI CONG/NGHIA/sub/a.txt"'))
             self.assertFalse(chan("mcp__kuro__tinh_python", code=f'import os; os.remove(r"{nghia_unc}\\a.txt")'))
             self.assertFalse(chan("Write", file_path=r"D:\1\don.py", content=f'import os; os.remove("{nghia_unc.replace(chr(92), chr(92)*2)}\\\\a.txt")'))
+            # Lệnh thực tế L578 & L630: script dùng /x/.../NGHIA/... kèm .replace('/x/', 'X:\\') hoặc 'X:' + bs
+            self.assertFalse(chan(
+                "Bash",
+                command=(
+                    'T = "/x/KY THUAT THI CONG/NGHIA/01_THU_VIEN"\n'
+                    'def mv(s, d): os.rename(s, d)\n'
+                    'out = f.replace(\'/x/\', \'X:\\\\\').replace(\'/\', \'\\\\\')'
+                ),
+                description="Chuyển tệp trên ổ X: trong NGHIA",
+            ))
+            self.assertFalse(chan(
+                "Bash",
+                command=(
+                    'bs = chr(92)\n'
+                    'T = "/x/KY THUAT THI CONG/NGHIA/01_THU_VIEN"\n'
+                    'def mv(s, d): os.rename(s, d)\n'
+                    "out = f.replace('/x/', 'X:' + bs).replace('/', bs)\n"
+                    "out2 = f.replace('/x/', f'X:{bs}')\n"
+                    "out3 = f.replace('/x/', 'X:' + os.sep)"
+                ),
+            ))
+            self.assertFalse(chan("Bash", command=r"xcopy /Y D:\1\a D:\1\b"))
+            self.assertFalse(chan("Bash", command=r"del /F D:\1\a.txt"))
         self.assertTrue(config.duoc_phep_tren_kho_mang(nghia_unc, bmap))
         self.assertTrue(config.duoc_phep_tren_kho_mang(r"X:\KY THUAT THI CONG\NGHIA\sub\a.txt", bmap))
         self.assertFalse(config.la_kho_mang(f"{nghia_unc}\\sub\\a.txt"))
@@ -125,6 +148,10 @@ class ChanXoaKhoMang(unittest.TestCase):
             self.assertTrue(chan("Bash", command=r'cd "X:\KY THUAT THI CONG\NGHIA" && rm -rf ..\BCSL\a.xlsx'))
             self.assertTrue(chan("Bash", command=r'mv "X:\KY THUAT THI CONG\BCSL\a.xlsx" "X:\KY THUAT THI CONG\NGHIA\a.xlsx"'))
             self.assertTrue(chan("Bash", command=r'cd "X:\KY THUAT THI CONG\NGHIA" && rm -rf "Y:\Cau A\a.xlsx"'))
+            self.assertTrue(chan("Bash", command='rm -rf "/x/KY THUAT THI CONG/BCSL HANG THANG/a.xlsx"'))
+            self.assertTrue(chan("Bash", command=r'''os.remove("/x/KY THUAT THI CONG/BCSL/a.xlsx".replace('/x/', 'X:\\'))'''))
+            self.assertTrue(chan("Bash", command=r'''T="/x/KY THUAT THI CONG/NGHIA/a"; os.remove("/x/KY THUAT THI CONG/BCSL/a.xlsx".replace('/x/', 'X:\\'))'''))
+            self.assertTrue(chan("Bash", command=r'''T="/x/KY THUAT THI CONG/NGHIA/a"; p = "X:" + chr(92) + "BCSL"; os.remove(p)'''))
         self.assertFalse(config.duoc_phep_tren_kho_mang(r"X:\KY THUAT THI CONG\NGHIA2\a.md", bmap))
         self.assertTrue(config.la_kho_mang(r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA2\a.md"))
         self.assertTrue(config.la_kho_mang(r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\BCSL HANG THANG\a.md"))
@@ -134,6 +161,33 @@ class ChanXoaKhoMang(unittest.TestCase):
         app_txt = opts.system_prompt["append"]
         self.assertIn(r"KY THUAT THI CONG\NGHIA", app_txt)
         self.assertIn("NGOẠI LỆ KHO MẠNG ĐƯỢC PHÉP ĐỦ QUYỀN", app_txt)
+        self.assertIn("TRỪ THƯ MỤC NGOẠI LỆ", app_txt)
+
+    def test_claude_resume_cap_nhat_quy_tac(self):
+        sid = "sess-cu-test"
+        engine._QUY_TAC_DA_GUI.pop(f"claude:{sid}", None)
+        p_moi, _ = engine._claude_turn_prompt("xóa Z_Cho_xoa", None, TMP)
+        self.assertNotIn("<cap_nhat_quy_tac_kuro>", p_moi)
+
+        p_res, rules_cur = engine._claude_turn_prompt("xóa Z_Cho_xoa", sid, TMP)
+        self.assertIn("<cap_nhat_quy_tac_kuro>", p_res)
+        self.assertIn("NGOẠI LỆ KHO MẠNG ĐƯỢC PHÉP ĐỦ QUYỀN", p_res)
+        self.assertIn(r"KY THUAT THI CONG\NGHIA", p_res)
+        self.assertTrue(p_res.endswith("xóa Z_Cho_xoa"))
+
+        engine._QUY_TAC_DA_GUI[f"claude:{sid}"] = rules_cur
+        p_lan2, _ = engine._claude_turn_prompt("lượt kế", sid, TMP)
+        self.assertNotIn("<cap_nhat_quy_tac_kuro>", p_lan2)
+
+        cu = list(config.KHO_MANG_DUOC_PHEP)
+        try:
+            config.KHO_MANG_DUOC_PHEP = cu + [r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\KHAC"]
+            p_doi, _ = engine._claude_turn_prompt("lượt đổi", sid, TMP)
+            self.assertIn("<cap_nhat_quy_tac_kuro>", p_doi)
+            self.assertIn(r"KY THUAT THI CONG\KHAC", p_doi)
+        finally:
+            config.KHO_MANG_DUOC_PHEP = cu
+            engine._QUY_TAC_DA_GUI.pop(f"claude:{sid}", None)
 
 
 def chan_agy(ten: str, **args) -> bool:

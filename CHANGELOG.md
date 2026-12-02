@@ -1,5 +1,17 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.8] - 2026-12-02
+- **Nhóm agent "Việc thường xuyên PKTTC" đặt ngay dưới "Hệ thống" và cập nhật agent `XNKL thanh, quyết toán`:**
+  - `dashboard/app.js`, `dashboard/index.html`: bổ sung nhóm `Việc thường xuyên PKTTC` vào `GROUP_ICONS`, `getGroupIcon()`, `preferredOrder` (ngay sau `Hệ thống`), datalist gợi ý và nâng `app.js?v=85`.
+  - `agents/soan-thao-cong-van.md`, `agents/ky-su-ke-hoach.md`, `agents/xac-nhan-thanh-quyet-toan.md`: chuyển vào nhóm `Việc thường xuyên PKTTC` (cùng `ky-su-boc-bang-nguyen-tu`); cập nhật quy trình agent `XNKL thanh, quyết toán` (để trống cột/dòng `Ghi chú` trên phiếu in trừ khi người soát chốt, dồn toàn bộ diễn giải vào sheet `GHI_CHU`).
+- **Sửa lỗi `[WinError 206] The filename or extension is too long` khi chạy agent có prompt dài trên Windows:**
+  - `server/cli_engines.py`: chuyển `agy` sang `--input-format stream-json --output-format stream-json`, truyền prompt qua `stdin` thay vì cờ `-p`.
+  - `server/engine.py`: thêm `_luu_system_prompt_file()` và truyền `--append-system-prompt-file` cho `claude` trên Windows khi phần system prompt mở rộng vượt 26.000 ký tự.
+  - `tests/test_core.py`: thêm test kiểm tra truyền `stdin` của `agy` và ghi tệp system prompt của `claude`.
+- **Hoàn thiện quy tắc ngoại lệ sửa/xóa thư mục `NGHIA` trên kho mạng:**
+  - `server/config.py`, `server/engine.py`, `server/workspace_rules.py`: nhận diện ổ MSYS `/x/`, cho phép biểu thức đổi `/x/` sang `X:\` trong lệnh nhắm vùng ngoại lệ, loại `description` khỏi chuỗi kiểm tra hook `chan_xoa_kho_mang`, tự tiêm `<cap_nhat_quy_tac_kuro>` khi nối lại phiên Claude cũ (`--resume`) để không bị giữ quy tắc cũ.
+  - `tests/test_kho_mang.py`: bổ sung test cho các tình huống chuyển/xóa trong `NGHIA`, chặn vùng ngoài `NGHIA` và tiêm quy tắc khi resume.
+
 ## [1.9.7] - 2026-12-02
 - **Agent "Kỹ sư bóc bảng dữ liệu nguyên tử gốc" (nhóm Việc thường xuyên PKTTC) và quy tắc tra tiêu chuẩn/định mức theo từ khóa:**
   - Cài gói `KURO_AGENT_BOC_BANG_NGUYEN_TU v0.2`: agent `ky-su-boc-bang-nguyen-tu` và skill `boc-bang-nguyen-tu-goc`, làm việc trên thư mục chung `04_DU_LIEU_SO_NGUYEN_TU`. Đổi nhóm của gói từ "Quản lý & Hồ sơ" sang "Việc thường xuyên PKTTC". Ký ức đi kèm nằm trong brain (không theo git).

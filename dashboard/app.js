@@ -766,6 +766,7 @@ function currentAgent() {
 // Icon và quản lý nhóm cho từng Agent (Lucide Icons + SVG chuyên ngành KURO)
 const GROUP_ICONS = {
   "Hệ thống": kuroIcon("ic-shield-check", "ic-xs", "ic-accent"),
+  "Việc thường xuyên PKTTC": kuroIcon("ic-calendar-check", "ic-xs", "ic-accent"),
   "Kỹ thuật & Thi công": kuroIcon("kuro-ic-bridge", "ic-xs", "ic-amber"),
   "Quản lý & Hồ sơ": kuroIcon("ic-clipboard-list", "ic-xs", "ic-green"),
   "BIM & Số hóa": kuroIcon("kuro-ic-bim", "ic-xs", "ic-web"),
@@ -777,6 +778,7 @@ const GROUP_ICONS = {
 function getGroupIcon(groupName) {
   if (GROUP_ICONS[groupName]) return GROUP_ICONS[groupName];
   const g = String(groupName || "").toLowerCase();
+  if (g.includes("thường xuyên") || g.includes("pkttc")) return kuroIcon("ic-calendar-check", "ic-xs", "ic-accent");
   if (g.includes("vận hành") || g.includes("hành chính")) return kuroIcon("ic-briefcase", "ic-xs", "ic-folder");
   return kuroIcon("ic-folder", "ic-xs", "ic-folder");
 }
@@ -823,7 +825,7 @@ function renderGroupFilterChips() {
     });
   }
 
-  const preferredOrder = ["Hệ thống", "Kỹ thuật & Thi công", "Quản lý & Hồ sơ", "BIM & Số hóa", "Tổ đội & Quy trình"];
+  const preferredOrder = ["Hệ thống", "Việc thường xuyên PKTTC", "Kỹ thuật & Thi công", "Quản lý & Hồ sơ", "BIM & Số hóa", "Tổ đội & Quy trình"];
   const sortedGroups = Object.keys(groupCounts).sort((a, b) => {
     const ia = preferredOrder.indexOf(a);
     const ib = preferredOrder.indexOf(b);
@@ -1048,7 +1050,7 @@ function renderAgentList() {
     grouped[grp].push(a);
   });
 
-  const preferredOrder = ["Hệ thống", "Kỹ thuật & Thi công", "Quản lý & Hồ sơ", "BIM & Số hóa", "Tổ đội & Quy trình"];
+  const preferredOrder = ["Hệ thống", "Việc thường xuyên PKTTC", "Kỹ thuật & Thi công", "Quản lý & Hồ sơ", "BIM & Số hóa", "Tổ đội & Quy trình"];
   const sortedGroupNames = Object.keys(grouped).sort((a, b) => {
     const ia = preferredOrder.indexOf(a);
     const ib = preferredOrder.indexOf(b);

@@ -7,6 +7,7 @@ Luồng sự kiện gửi cho giao diện:
   {"type": "error", "text"}
 """
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -357,12 +358,21 @@ KHO_MANG_CAM_XOA = (
 def _kho_mang_cam_xoa_prompt() -> str:
     if not config.KHO_MANG_DUOC_PHEP:
         return KHO_MANG_CAM_XOA
-    ds = ", ".join(f"`{p}`" for p in config.KHO_MANG_DUOC_PHEP)
+    bmap = config._o_mang_da_map()
+    ds_items = []
+    for p in config.KHO_MANG_DUOC_PHEP:
+        m = config.doi_unc_sang_o_map(p, bmap)
+        ds_items.append(f"`{p}` (ổ map `{m}`)" if m != p else f"`{p}`")
+    ds = ", ".join(ds_items)
     return (
-        f"{KHO_MANG_CAM_XOA}\n"
-        f"- NGOẠI LỆ KHO MẠNG ĐƯỢC PHÉP ĐỦ QUYỀN (đọc, tạo, sửa, đổi tên, di chuyển, xóa): {ds} "
-        "(và đường dẫn ổ map tương ứng). Trên thư mục này và thư mục con bên trong, Kuro được thao tác đủ quyền "
-        "theo yêu cầu của người dùng; mọi thư mục khác trên kho mạng vẫn cấm xóa và chỉ đọc."
+        "- CẤM XÓA TRÊN KHO MẠNG (TRỪ THƯ MỤC NGOẠI LỆ BÊN DƯỚI), KỂ CẢ KHI NGƯỜI DÙNG YÊU CẦU: "
+        "không xóa bất kỳ tệp/thư mục nào trên `\\\\phuongthanhtranconsin.data.com\\...` "
+        "(kể cả qua ổ map như `X:\\`, `Y:\\`) ngoài các thư mục ngoại lệ bên dưới. "
+        "Với vùng bị cấm, từ chối và ghi rõ đường dẫn để người dùng tự xóa.\n"
+        "- KHÔNG TỰ ĐỘNG TẠO TỆP TRÊN KHO MẠNG (ngoài thư mục ngoại lệ): chỉ thêm/tạo tệp khi người dùng yêu cầu đích danh.\n"
+        f"- NGOẠI LỆ KHO MẠNG ĐƯỢC PHÉP ĐỦ QUYỀN (đọc, tạo, sửa, đổi tên, di chuyển, xóa): {ds}. "
+        "Trong các thư mục ngoại lệ này và toàn bộ thư mục con bên trong, Kuro ĐƯỢC PHÉP thực hiện đầy đủ các thao tác "
+        "(bao gồm xóa tệp, xóa thư mục, di chuyển, sửa, tạo mới) khi người dùng yêu cầu, không từ chối theo luật cấm xóa kho mạng."
     )
 
 
@@ -374,7 +384,7 @@ async def chan_xoa_kho_mang(inp, tool_use_id, ctx):
             return {}   # tệp văn bản/báo cáo: chỉ chặn script, tránh chặn nhầm báo cáo có chữ "move"/"delete"
     elif ten not in ("Bash", "PowerShell") and not ten.startswith("mcp__kuro__"):
         return {}
-    text = "\n".join(str(v) for k, v in vao.items() if k != "old_string")
+    text = "\n".join(str(v) for k, v in vao.items() if k not in ("old_string", "description"))
     if config.xoa_tren_kho_mang(text):
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                        "permissionDecisionReason": config.TU_CHOI_XOA_KHO}}
@@ -525,6 +535,16 @@ def _add_dirs_kho_mang() -> list[str]:
     return out
 
 
+def _luu_system_prompt_file(text: str) -> Path:
+    d = config.STATE / "prompt-cache"
+    d.mkdir(parents=True, exist_ok=True)
+    h = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    f = d / f"sys-{h}.txt"
+    if not f.is_file():
+        f.write_text(text, encoding="utf-8")
+    return f
+
+
 def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = None, model: str | None = None, provider: str | None = None,
             think: dict | None = None, prompt: str = "") -> ClaudeAgentOptions:
     extra = agent_prompt_block(agent)
@@ -542,8 +562,16 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
     ctx_mcp, ctx_allowed = tiet_kiem.mcp_claude(shell)
     plugin_mcp_allowed = goi.mcp_duoc_phep(mcp_nap)
     allowed = list(dict.fromkeys(config.ALLOWED_TOOLS + ["Agent"] + calc.KHO_TOOLS + ctx_allowed + plugin_mcp_allowed + [f"mcp__{t}" for t in mcp_nap]))
+    append_text = system_append(gio=False) + extra + ws_note + DOC_TEP_LON + pm_mac_dinh + SKILL_NGANH.format(skills=skill_index()) + tiet_kiem.huong_dan(shell) + mcp_goi_y
+    extra_args: dict[str, str | None] = {"strict-mcp-config": None}
+    if os.name == "nt" and len(append_text) > 26000:
+        # Tránh WinError 206 (CreateProcessW giới hạn 32.767 ký tự) khi agent chuyên trách có system prompt lớn
+        sys_prompt: dict[str, str] = {"type": "preset", "preset": "claude_code"}
+        extra_args["append-system-prompt-file"] = str(_luu_system_prompt_file(append_text))
+    else:
+        sys_prompt = {"type": "preset", "preset": "claude_code", "append": append_text}
     return ClaudeAgentOptions(
-        system_prompt={"type": "preset", "preset": "claude_code", "append": system_append(gio=False) + extra + ws_note + DOC_TEP_LON + pm_mac_dinh + SKILL_NGANH.format(skills=skill_index()) + tiet_kiem.huong_dan(shell) + mcp_goi_y},
+        system_prompt=sys_prompt,
         cwd=ws_path,
         add_dirs=_add_dirs_kho_mang(),
         model=chosen_model,
@@ -561,7 +589,7 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
         mcp_servers={**mcp_nap, **ctx_mcp, "kuro": calc.SERVER},
         # Chỉ MCP khai ở trên. Không có cờ này Claude CLI tự kéo kết nối claude.ai của tài khoản (Canva, Slack, Drive...:
         # 116 tool, ~72k token mỗi lần gọi, đo 26/11/2026) và MCP toàn máy trong ~/.claude.json vào mọi phiên Kuro
-        extra_args={"strict-mcp-config": None},
+        extra_args=extra_args,
         include_partial_messages=True,
         # Mặc định 1 MB: đọc tệp đính kèm lớn (PDF, Excel, txt) sinh một dòng JSON vượt mức là báo CLIJSONDecodeError.
         # Read của Claude Code tối đa ~20 MB PDF (~27 MB base64): 256 MB dư nhiều, chỉ tốn RAM khi có dòng lớn thật.
@@ -610,6 +638,22 @@ _QUY_TAC_DA_GUI: dict[str, str] = {}   # mã hội thoại CLI -> quy tắc thư
 
 def _quy_tac(ws_path: str) -> str:
     return workspace_rules.build_workspace_rules_prompt(Path(ws_path), get_workspaces_config()) + f"\n{_kho_mang_cam_xoa_prompt()}"
+
+
+def _claude_turn_prompt(prompt: str, resume: str | None, ws_path: str) -> tuple[str, str]:
+    """Tạo prompt cho lượt Claude Code; nếu là phiên cũ (--resume) và quy tắc chưa gửi/đã đổi thì chèn bản cập nhật."""
+    ws_rules = _quy_tac(ws_path)
+    header = f"({gio_may()})\n\n"
+    if resume and _QUY_TAC_DA_GUI.get(f"claude:{resume}") != ws_rules:
+        return (
+            f"{header}<cap_nhat_quy_tac_kuro>\n"
+            "Quy tắc hệ thống của Kuro vừa được cập nhật mới nhất (BẮT BUỘC ưu tiên áp dụng thay cho các quy tắc cũ ở đầu phiên này):\n"
+            f"{ws_rules}\n"
+            "</cap_nhat_quy_tac_kuro>\n\n"
+            f"{prompt}",
+            ws_rules,
+        )
+    return f"{header}{prompt}", ws_rules
 
 
 QUY_TAC_KURO_MCP = ("QUY TẮC BẮT BUỘC: câu hỏi chuyên môn thì gọi mcp__kuro__doc_skill_nganh đọc skill phù hợp trước; "
@@ -917,7 +961,8 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
         if thinking in THINK_LEVELS:
             think = thinking_options(claude_cap(await claude_models_caps(), model or config.get_provider_model(cur)), thinking)
         # giờ nằm trong câu hỏi (không trong system prompt) để prompt cache dùng lại được giữa các lượt
-        async for m in query(prompt=f"({gio_may()})\n\n{prompt}", options=options(resume, agent=agent, cwd=ws_path, model=model, provider=cur, think=think, prompt=prompt)):
+        turn_prompt, ws_rules_cur = _claude_turn_prompt(prompt, resume, ws_path)
+        async for m in query(prompt=turn_prompt, options=options(resume, agent=agent, cwd=ws_path, model=model, provider=cur, think=think, prompt=prompt)):
             if isinstance(m, StreamEvent):
                 ev = m.event
                 if m.parent_tool_use_id is None and ev.get("type") == "content_block_delta" \
@@ -934,6 +979,10 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
                 ghi_mcp_phien(m.session_id, mcp_cho_luot(prompt, resume)[2])
                 if m.is_error:
                     yield {"type": "error", "text": m.result or "; ".join(map(str, m.errors or [])) or m.subtype}
+                elif m.session_id:
+                    _QUY_TAC_DA_GUI[f"claude:{m.session_id}"] = ws_rules_cur
+                    if resume:
+                        _QUY_TAC_DA_GUI[f"claude:{resume}"] = ws_rules_cur
                 u = m.usage or {}   # token cả lượt (kể cả đọc cache) cho bảng thống kê phiên
                 yield {"type": "final", "text": m.result or "", "claude_id": m.session_id, "cost": m.total_cost_usd,
                        "token": sum(int(u.get(k) or 0) for k in ("input_tokens", "output_tokens", "cache_read_input_tokens",

@@ -169,12 +169,16 @@ def build_workspace_rules_prompt(ws_dir: Path, ws_cfg: dict | None = None) -> st
         )
     import config
 
-    ngoai_le = (
-        f" Ngoại lệ được phép đủ quyền (đọc, tạo, sửa, xóa): {', '.join(f'`{p}`' for p in config.KHO_MANG_DUOC_PHEP)}."
-        if config.KHO_MANG_DUOC_PHEP else ""
-    )
-    parts.append(
-        "- KHO DỮ LIỆU CÔNG TY (UNC): Các kho mạng chung như `\\\\phuongthanhtranconsin.data.com\\12.KỸ THUẬT THI CÔNG` và các kho hợp đồng CHỈ là nơi lưu trữ, tra cứu hồ sơ (READ-ONLY). "
-        f"TUYỆT ĐỐI KHÔNG tự ý lưu kết quả, tạo tệp tạm, ghi đè hoặc xóa trên kho mạng chung này.{ngoai_le}"
-    )
+    if config.KHO_MANG_DUOC_PHEP:
+        ds = ", ".join(f"`{p}`" for p in config.KHO_MANG_DUOC_PHEP)
+        parts.append(
+            "- KHO DỮ LIỆU CÔNG TY (UNC): Các kho mạng chung như `\\\\phuongthanhtranconsin.data.com\\12.KỸ THUẬT THI CÔNG` và các kho hợp đồng CHỈ là nơi lưu trữ, tra cứu hồ sơ (READ-ONLY), "
+            "TUYỆT ĐỐI KHÔNG tự ý lưu kết quả, tạo tệp tạm, ghi đè hoặc xóa trên kho mạng chung này (trừ các thư mục ngoại lệ được phép đủ quyền nêu ngay sau). "
+            f"Ngoại lệ được phép đủ quyền (đọc, tạo, sửa, đổi tên, di chuyển, xóa): {ds}."
+        )
+    else:
+        parts.append(
+            "- KHO DỮ LIỆU CÔNG TY (UNC): Các kho mạng chung như `\\\\phuongthanhtranconsin.data.com\\12.KỸ THUẬT THI CÔNG` và các kho hợp đồng CHỈ là nơi lưu trữ, tra cứu hồ sơ (READ-ONLY). "
+            "TUYỆT ĐỐI KHÔNG tự ý lưu kết quả, tạo tệp tạm, ghi đè hoặc xóa trên kho mạng chung này."
+        )
     return "\n\n".join(parts)

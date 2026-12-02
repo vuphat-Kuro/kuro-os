@@ -987,6 +987,45 @@ class CliEngines(unittest.TestCase):
             os.environ.update(keep_cfg[1])
             config.load_runtime()
 
+    def test_agy_prompt_qua_stdin_khong_vuot_gioi_han_windows(self):
+        import json
+        import cli_engines
+        keep_find = cli_engines.find
+        try:
+            cli_engines.find = lambda b: "agy.exe"
+            long_prompt = "A" * 50000
+            cmd, stdin_bytes = cli_engines._cmd("agy", long_prompt, None, True, model="gemini-4-neon-medium")
+            self.assertIn("--input-format", cmd)
+            self.assertIn("stream-json", cmd)
+            self.assertLess(sum(len(x) + 3 for x in cmd), 1000)
+            self.assertIsNotNone(stdin_bytes)
+            payload = json.loads(stdin_bytes.decode("utf-8"))
+            self.assertEqual(payload, {"event": "user", "message": {"role": "user", "content": long_prompt}})
+        finally:
+            cli_engines.find = keep_find
+
+    def test_claude_system_prompt_dai_ghi_ra_tep(self):
+        import engine
+        slug = "_test-long-agent-206"
+        ag_file = config.BRAIN / "agents" / f"{slug}.md"
+        ag_file.parent.mkdir(parents=True, exist_ok=True)
+        long_body = "B" * 25000
+        ag_file.write_text(
+            f"---\nname: Test Long Agent\nslug: {slug}\nrole: Test\ngroup: Chuyên môn\n---\n{long_body}\n",
+            encoding="utf-8",
+        )
+        try:
+            opts = engine.options(None, agent=slug, cwd=TMP, provider="claude")
+            if os.name == "nt":
+                sp_file = opts.extra_args.get("append-system-prompt-file")
+                self.assertTrue(sp_file and Path(sp_file).is_file())
+                self.assertIn(long_body, Path(sp_file).read_text(encoding="utf-8"))
+                self.assertNotIn("append", opts.system_prompt)
+            else:
+                self.assertIn(long_body, opts.system_prompt.get("append", ""))
+        finally:
+            ag_file.unlink(missing_ok=True)
+
 
 class KuroPet(unittest.TestCase):
     """specs/004: cài đặt pet đọc từ state, kéo vào màn hình, cắt cửa sổ theo dáng đo trên canvas."""
