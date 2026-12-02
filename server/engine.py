@@ -349,6 +349,18 @@ KHO_MANG_CAM_XOA = (
 )
 
 
+def _kho_mang_cam_xoa_prompt() -> str:
+    if not config.KHO_MANG_DUOC_PHEP:
+        return KHO_MANG_CAM_XOA
+    ds = ", ".join(f"`{p}`" for p in config.KHO_MANG_DUOC_PHEP)
+    return (
+        f"{KHO_MANG_CAM_XOA}\n"
+        f"- NGOẠI LỆ KHO MẠNG ĐƯỢC PHÉP ĐỦ QUYỀN (đọc, tạo, sửa, đổi tên, di chuyển, xóa): {ds} "
+        "(và đường dẫn ổ map tương ứng). Trên thư mục này và thư mục con bên trong, Kuro được thao tác đủ quyền "
+        "theo yêu cầu của người dùng; mọi thư mục khác trên kho mạng vẫn cấm xóa và chỉ đọc."
+    )
+
+
 async def chan_xoa_kho_mang(inp, tool_use_id, ctx):
     """PreToolUse (lớp chặn cứng sau lời dặn trên): chặn lệnh shell, mã tính toán, script viết ra có xóa/di chuyển tệp trên kho mạng."""
     ten, vao = inp.get("tool_name", ""), inp.get("tool_input") or {}
@@ -487,6 +499,27 @@ async def thinking_support(provider: str, model: str | None) -> dict:
     }
 
 
+def _add_dirs_kho_mang() -> list[str]:
+    """Danh sách thư mục bổ sung cho Claude Code (--add-dir); tự đổi UNC sang ổ map để Claude Code tin cậy cả UNC."""
+    raws = [config.DATA_PUBLIC_KTTC] + list(config.KHO_MANG_DUOC_PHEP) + [x for x in os.getenv("KURO_ADD_DIRS", "").split(";") if x.strip()]
+    bang_map = config._o_mang_da_map()
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in raws:
+        raw = raw.strip()
+        if not raw:
+            continue
+        cand = config.doi_unc_sang_o_map(raw, bang_map)
+        try:
+            exists = os.path.isdir(cand)
+        except OSError:
+            exists = False
+        if exists and cand.lower() not in seen:
+            seen.add(cand.lower())
+            out.append(cand)
+    return out
+
+
 def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = None, model: str | None = None, provider: str | None = None,
             think: dict | None = None, prompt: str = "") -> ClaudeAgentOptions:
     extra = agent_prompt_block(agent)
@@ -494,7 +527,7 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
     mcp_nap, mcp_cho, _ = mcp_cho_luot(prompt, claude_id, ws_path=ws_path)
     mcp_goi_y = ("\nMCP chưa nạp (tự nạp khi câu hỏi liên quan): " + "; ".join(f"{t} ({', '.join(k[:5])})" for t, k in mcp_cho) + ".") if mcp_cho else ""
     pm_mac_dinh = goi.cong_cu_mac_dinh_prompt()
-    ws_note = workspace_rules.build_workspace_rules_prompt(Path(ws_path), get_workspaces_config()) + f"\n{KHO_MANG_CAM_XOA}"
+    ws_note = workspace_rules.build_workspace_rules_prompt(Path(ws_path), get_workspaces_config()) + f"\n{_kho_mang_cam_xoa_prompt()}"
     prov = provider or config.PROVIDER or "claude"
     chosen_model = model or config.get_provider_model(prov) or None
     # Skill ngành của Kuro đi qua SKILL_NGANH (Read SKILL.md), không qua tool Skill. Tool Skill chỉ đưa vào 13 skill
@@ -507,6 +540,7 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
     return ClaudeAgentOptions(
         system_prompt={"type": "preset", "preset": "claude_code", "append": system_append(gio=False) + extra + ws_note + DOC_TEP_LON + pm_mac_dinh + SKILL_NGANH.format(skills=skill_index()) + tiet_kiem.huong_dan(shell) + mcp_goi_y},
         cwd=ws_path,
+        add_dirs=_add_dirs_kho_mang(),
         model=chosen_model,
         env={**config.provider_env(chosen_model, provider=prov), **tiet_kiem.ENV, **tiet_kiem.headroom_env(prov)},
         resume=claude_id,
@@ -570,7 +604,7 @@ _QUY_TAC_DA_GUI: dict[str, str] = {}   # mã hội thoại CLI -> quy tắc thư
 
 
 def _quy_tac(ws_path: str) -> str:
-    return workspace_rules.build_workspace_rules_prompt(Path(ws_path), get_workspaces_config()) + f"\n{KHO_MANG_CAM_XOA}"
+    return workspace_rules.build_workspace_rules_prompt(Path(ws_path), get_workspaces_config()) + f"\n{_kho_mang_cam_xoa_prompt()}"
 
 
 QUY_TAC_KURO_MCP = ("QUY TẮC BẮT BUỘC: câu hỏi chuyên môn thì gọi mcp__kuro__doc_skill_nganh đọc skill phù hợp trước; "

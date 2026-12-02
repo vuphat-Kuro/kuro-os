@@ -167,8 +167,14 @@ def build_workspace_rules_prompt(ws_dir: Path, ws_cfg: dict | None = None) -> st
             f"- NƠI LƯU KẾT QUẢ BẮT BUỘC: Mọi tệp tin kết quả (.xlsx, .html, .docx, .py, script, báo cáo...) do AI tạo ra PHẢI lưu vào thư mục dự án này (`{ws}`).\n"
             f"- NGUYÊN TẮC HỎI VỊ TRÍ LƯU: Nếu trong thư mục dự án chưa có quy định cấu trúc thư mục lưu cụ thể thì hỏi lại người dùng vị trí muốn lưu, không tự ý lưu vào các vị trí chưa được phép."
         )
+    import config
+
+    ngoai_le = (
+        f" Ngoại lệ được phép đủ quyền (đọc, tạo, sửa, xóa): {', '.join(f'`{p}`' for p in config.KHO_MANG_DUOC_PHEP)}."
+        if config.KHO_MANG_DUOC_PHEP else ""
+    )
     parts.append(
         "- KHO DỮ LIỆU CÔNG TY (UNC): Các kho mạng chung như `\\\\phuongthanhtranconsin.data.com\\12.KỸ THUẬT THI CÔNG` và các kho hợp đồng CHỈ là nơi lưu trữ, tra cứu hồ sơ (READ-ONLY). "
-        "TUYỆT ĐỐI KHÔNG tự ý lưu kết quả, tạo tệp tạm, ghi đè hoặc xóa trên kho mạng chung này."
+        f"TUYỆT ĐỐI KHÔNG tự ý lưu kết quả, tạo tệp tạm, ghi đè hoặc xóa trên kho mạng chung này.{ngoai_le}"
     )
     return "\n\n".join(parts)

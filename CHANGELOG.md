@@ -1,5 +1,14 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.5] - 2026-12-02
+- **Sửa lỗi Kuro Desktop bị đơ cứng 100% CPU ngay khi mở:**
+  - `dashboard/app.js`: sửa biểu thức `_FOLDER_PATH_RE` bỏ quantifier lồng nhau `(?:...+)+` gây catastrophic backtracking (ReDoS) khi lịch sử chat có đoạn inline `code` dài kết thúc bằng dấu `\`.
+  - `dashboard/index.html`: nâng `app.js?v=83`.
+- **Mở quyền `Grep`/`Read`/`Glob` trực tiếp trên kho mạng `Public\KY THUAT THI CONG` và ngoại lệ đủ quyền cho thư mục `NGHIA`:**
+  - `server/config.py`, `server/engine.py`: thêm `DATA_PUBLIC_KTTC`, tự quy đổi đường dẫn UNC sang ổ đĩa đã map (`doi_unc_sang_o_map`, vd `X:\KY THUAT THI CONG`) khi truyền `add_dirs` vào `ClaudeAgentOptions` để Claude Code tin cậy cả đường dẫn UNC ở chế độ `dontAsk`.
+  - Thêm `KHO_MANG_DUOC_PHEP` (mặc định `\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA`, cấu hình qua `KURO_KHO_MANG_DUOC_PHEP`) cho phép đọc, tạo, sửa, đổi tên, di chuyển và xóa trong vùng ngoại lệ; vẫn giữ nguyên khóa cấm xóa/chỉ đọc nghiêm ngặt cho mọi thư mục kho mạng khác (kể cả tiền tố giả và `..` traversal).
+  - Đồng bộ hướng dẫn trong `server/engine.py`, `server/workspace_rules.py`, `server/tiet_kiem.py`, `CLAUDE.md` và bổ sung bộ kiểm thử `tests/test_kho_mang.py`.
+
 ## [1.9.4] - 2026-12-01
 - **Thay plugin "Lam viec voi AutoCAD (chuan PKTTC)" cu bang plugin AutoCAD PKTTC dong goi san (`goi/pkttc-cad`):**
   - Plugin moi: chuan PT-CAD STANDARD (76 layer, 5 TextStyle Unicode, DimStyle, bo mau .dwt/.dws/.ctb), 83 AutoLISP chuan hoa, lenh `PKCAD_*` (kiem toan, khoa Viewport, quet Dim Override), nap AutoCAD 2020-2027+ (.NET 4.8 / .NET 8.0), cai mot nut khong can Admin, hoan tac `.old`, kiem SHA-256 theo `MANIFEST.txt`. May khac chi can `git pull` va bam Cai dat trong Cai dat > Plugins.

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TMP = tempfile.mkdtemp()
 os.environ["KURO_STATE_DIR"] = TMP
@@ -50,6 +51,90 @@ class ChanXoaKhoMang(unittest.TestCase):
         self.assertIn("XUAT/", p)
         self.assertTrue(p.endswith("dọn dẹp thư mục"))
 
+    def test_doi_unc_sang_o_map(self):
+        bmap = {"X:\\": r"\\phuongthanhtranconsin.data.com\Public"}
+        self.assertEqual(
+            config.doi_unc_sang_o_map(r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG", bmap),
+            r"X:\KY THUAT THI CONG",
+        )
+        self.assertEqual(
+            config.doi_unc_sang_o_map(r"\\phuongthanhtranconsin.data.com\Public", bmap),
+            "X:\\",
+        )
+        # Không khớp tiền tố giả
+        self.assertEqual(
+            config.doi_unc_sang_o_map(r"\\phuongthanhtranconsin.data.com\Public2\a", bmap),
+            r"\\phuongthanhtranconsin.data.com\Public2\a",
+        )
+        self.assertEqual(
+            config.doi_unc_sang_o_map(r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG", {}),
+            r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG",
+        )
+
+    def test_options_co_add_dirs_kho_mang(self):
+        fake_dir = Path(tempfile.mkdtemp())
+        sub = fake_dir / "KY THUAT THI CONG"
+        sub.mkdir()
+        bmap = {f"{fake_dir}\\": r"\\phuongthanhtranconsin.data.com\Public"}
+        cu = config.DATA_PUBLIC_KTTC
+        config.DATA_PUBLIC_KTTC = r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG"
+        try:
+            with mock.patch.object(config, "_o_mang_da_map", return_value=bmap):
+                opts = engine.options(None, cwd=TMP, provider="claude")
+            self.assertEqual(opts.add_dirs, [str(sub)])
+        finally:
+            config.DATA_PUBLIC_KTTC = cu
+
+    def test_ngoai_le_nghia_duoc_phep(self):
+        nghia_unc = r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA"
+        bmap = {
+            "X:\\": r"\\phuongthanhtranconsin.data.com\Public",
+            "Y:\\": r"\\phuongthanhtranconsin.data.com\12.KỸ THUẬT THI CÔNG",
+        }
+        with mock.patch.object(config, "_o_mang_da_map", return_value=bmap):
+            self.assertFalse(chan("Bash", command=f'Remove-Item -Recurse "{nghia_unc}\\tam"'))
+            self.assertFalse(chan("Bash", command='rm -rf "//phuongthanhtranconsin.data.com/Public/KY THUAT THI CONG/NGHIA/a.txt"'))
+            self.assertFalse(chan("Bash", command=r'Remove-Item "X:\KY THUAT THI CONG\NGHIA\sub\a.txt"'))
+            self.assertFalse(chan("Bash", command='rm -rf "/x/KY THUAT THI CONG/NGHIA/sub/a.txt"'))
+            self.assertFalse(chan("mcp__kuro__tinh_python", code=f'import os; os.remove(r"{nghia_unc}\\a.txt")'))
+            self.assertFalse(chan("Write", file_path=r"D:\1\don.py", content=f'import os; os.remove("{nghia_unc.replace(chr(92), chr(92)*2)}\\\\a.txt")'))
+        self.assertTrue(config.duoc_phep_tren_kho_mang(nghia_unc, bmap))
+        self.assertTrue(config.duoc_phep_tren_kho_mang(r"X:\KY THUAT THI CONG\NGHIA\sub\a.txt", bmap))
+        self.assertFalse(config.la_kho_mang(f"{nghia_unc}\\sub\\a.txt"))
+
+    def test_ngoai_le_khong_lam_ho_vung_cam(self):
+        nghia_unc = r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA"
+        bmap = {
+            "X:\\": r"\\phuongthanhtranconsin.data.com\Public",
+            "Y:\\": r"\\phuongthanhtranconsin.data.com\12.KỸ THUẬT THI CÔNG",
+        }
+        la_goc = config.la_kho_mang
+
+        def fake_la_kho_mang(p):
+            s = str(p).strip()
+            if s.upper().startswith(("X:", "Y:")):
+                return not config.duoc_phep_tren_kho_mang(s, bmap)
+            return la_goc(p)
+
+        with mock.patch.object(config, "_o_mang_da_map", return_value=bmap), \
+             mock.patch.object(config, "la_kho_mang", side_effect=fake_la_kho_mang):
+            self.assertTrue(chan("Bash", command=f'Remove-Item -Recurse "{KHO}\\old"'))
+            self.assertTrue(chan("Bash", command=r'Remove-Item "X:\KY THUAT THI CONG\BCSL HANG THANG\a.xlsx"'))
+            self.assertTrue(chan("Bash", command=r'Remove-Item "X:\KY THUAT THI CONG\NGHIA2\a.xlsx"'))
+            self.assertTrue(chan("Bash", command=f'Remove-Item "{nghia_unc}\\..\\BCSL\\a.xlsx"'))
+            self.assertTrue(chan("Bash", command=r'cd "X:\KY THUAT THI CONG\NGHIA" && rm -rf ..\BCSL\a.xlsx'))
+            self.assertTrue(chan("Bash", command=r'mv "X:\KY THUAT THI CONG\BCSL\a.xlsx" "X:\KY THUAT THI CONG\NGHIA\a.xlsx"'))
+            self.assertTrue(chan("Bash", command=r'cd "X:\KY THUAT THI CONG\NGHIA" && rm -rf "Y:\Cau A\a.xlsx"'))
+        self.assertFalse(config.duoc_phep_tren_kho_mang(r"X:\KY THUAT THI CONG\NGHIA2\a.md", bmap))
+        self.assertTrue(config.la_kho_mang(r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA2\a.md"))
+        self.assertTrue(config.la_kho_mang(r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\BCSL HANG THANG\a.md"))
+
+    def test_prompt_co_ngoai_le_nghia(self):
+        opts = engine.options(None, cwd=TMP, provider="claude")
+        app_txt = opts.system_prompt["append"]
+        self.assertIn(r"KY THUAT THI CONG\NGHIA", app_txt)
+        self.assertIn("NGOẠI LỆ KHO MẠNG ĐƯỢC PHÉP ĐỦ QUYỀN", app_txt)
+
 
 def chan_agy(ten: str, **args) -> bool:
     return agy_chan_xoa.quyet_dinh({"name": ten, "args": args}).get("decision") == "deny"
@@ -85,6 +170,14 @@ class ChanXoaAgy(unittest.TestCase):
         self.assertFalse(chan_agy("run_command", CommandLine=r"Remove-Item D:\1\a.pdf", Cwd=r"d:\1"))
         self.assertFalse(chan_agy("view_file", AbsolutePath=f"{KHO}\\del.pdf"))
         self.assertFalse(chan_agy("write_to_file", TargetFile=r"D:\1\bao-cao.md", CodeContent=f"delete {KHO}"))
+
+    def test_ngoai_le_nghia(self):
+        nghia_unc = r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA"
+        bmap = {"X:\\": r"\\phuongthanhtranconsin.data.com\Public"}
+        with mock.patch.object(config, "_o_mang_da_map", return_value=bmap):
+            self.assertFalse(chan_agy("delete_directory", DirectoryPath=f"{nghia_unc}\\tam"))
+            self.assertFalse(chan_agy("run_command", CommandLine=r'Remove-Item "X:\KY THUAT THI CONG\NGHIA\a.txt"', Cwd=r"d:\1"))
+            self.assertTrue(chan_agy("delete_directory", DirectoryPath=f"{nghia_unc}2\\tam"))
 
 
 if __name__ == "__main__":

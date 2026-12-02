@@ -76,7 +76,8 @@ const _INLINE_WIN_FILE_RE = new RegExp(`((?:[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\\\s<>
 const _VN = "\u00C0-\u1EF9";
 const _INLINE_REL_FILE_RE = new RegExp(String.raw`(?<![\w\\/.:@${_VN}-])((?:[\w.${_VN}-]+[\\/])*[\w${_VN}-][\w.${_VN}-]*\.(?:${_KNOWN_EXT_PATTERN}))(?![\w\\/${_VN}])`, "gi");
 // Thư mục viết trong `code` (có "\\" hoặc "/", cho phép dấu cách): 05 Du an mau\XL01_MR_HCMC_LT
-const _FOLDER_PATH_RE = new RegExp(String.raw`^(?:[\w.${_VN}-]+[ ]?)+(?:[\\/][\w.${_VN} -]+)+$`);
+// Tránh quantifier lồng nhau (?:...+)+ để không bị catastrophic backtracking khi chuỗi dài kết thúc bằng "\".
+const _FOLDER_PATH_RE = new RegExp(String.raw`^[\w.${_VN}-]+(?:[ ][\w.${_VN}-]+)*(?:[\\/][\w.${_VN} -]+)+$`);
 // Cho phép giao thức file:// và đường dẫn ổ đĩa Windows (C:/..., D:\...) qua DOMPurify để giữ nguyên liên kết tệp
 const KURO_ALLOWED_URI_RE = /^(?:(?:(?:f|ht)tps?|file|mailto|tel|callto|sms|cid|xmpp):|(?:[A-Za-z]:[\\/])|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i;
 

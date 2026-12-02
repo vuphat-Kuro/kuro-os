@@ -1,4 +1,5 @@
 """Cấu hình đọc từ .env, và tạo khung brain lần đầu chạy."""
+import ctypes
 import difflib
 import hashlib
 import json
@@ -31,18 +32,112 @@ REMINDERS_FILE = STATE / "reminders.json"
 DATA_KTTC = os.getenv("KURO_DATA_KTTC", r"\\phuongthanhtranconsin.data.com\12.KỸ THUẬT THI CÔNG")
 DATA_HD_DU_AN = os.getenv("KURO_DATA_HD_DU_AN", r"\\phuongthanhtranconsin.data.com\4.HÀNH CHÍNH QUẢN TRỊ\HỢP ĐỒNG KINH TẾ - HỢP ĐỒNG DỰ ÁN\HĐ các Dự án")
 DATA_HD_THAU_PHU = os.getenv("KURO_DATA_HD_THAU_PHU", r"\\phuongthanhtranconsin.data.com\4.HÀNH CHÍNH QUẢN TRỊ\HỢP ĐỒNG KINH TẾ - HỢP ĐỒNG DỰ ÁN\Hợp đồng kinh tế - Linh\HỢP ĐỒNG")
+DATA_PUBLIC_KTTC = os.getenv("KURO_DATA_PUBLIC_KTTC", r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG")
+_MAC_DINH_KHO_DUOC_PHEP = (r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA",)
+
+
+def _doc_kho_mang_duoc_phep() -> list[str]:
+    raw = os.getenv("KURO_KHO_MANG_DUOC_PHEP")
+    if raw is None:
+        return list(_MAC_DINH_KHO_DUOC_PHEP)
+    return [x.strip() for x in raw.split(";") if x.strip()]
+
+
+KHO_MANG_DUOC_PHEP: list[str] = _doc_kho_mang_duoc_phep()
 
 
 def goc_kho_mang() -> set[str]:
     """Tên máy chủ kho mạng chung (chữ thường), lấy từ các đường dẫn UNC DATA_*."""
-    return {d.lstrip("\\").split("\\")[0].lower() for d in (DATA_KTTC, DATA_HD_DU_AN, DATA_HD_THAU_PHU)
+    return {d.lstrip("\\").split("\\")[0].lower() for d in (DATA_KTTC, DATA_HD_DU_AN, DATA_HD_THAU_PHU, DATA_PUBLIC_KTTC)
             if d.startswith("\\\\")}
 
 
+def _chuan_hoa_unc(p, bang_map: dict[str, str] | None = None) -> str:
+    """Chuẩn hóa đường dẫn về dạng UNC (nếu có ổ map) và xử lý '..' để so khớp vùng ngoại lệ."""
+    s = str(p).strip().replace("/", "\\")
+    if not s:
+        return ""
+    if bang_map is not None:
+        s_low = s.lower()
+        best_drv, best_unc = "", ""
+        for drive, unc in bang_map.items():
+            d_clean = drive.replace("/", "\\").rstrip("\\")
+            d_low = d_clean.lower()
+            if (s_low == d_low or s_low.startswith(d_low + "\\")) and len(d_clean) > len(best_drv):
+                best_drv, best_unc = d_clean, unc.replace("/", "\\").rstrip("\\")
+        if best_drv:
+            s = best_unc + s[len(best_drv):]
+    else:
+        try:
+            s = str(Path(s).resolve())
+        except OSError:
+            pass
+    return os.path.normpath(s).rstrip("\\")
+
+
+def duoc_phep_tren_kho_mang(p, bang_map: dict[str, str] | None = None) -> bool:
+    """Đường dẫn nằm trong danh sách thư mục ngoại lệ được phép thao tác đủ quyền (xóa, sửa, tạo) trên kho mạng."""
+    if not KHO_MANG_DUOC_PHEP:
+        return False
+    s_low = _chuan_hoa_unc(p, bang_map).lower()
+    if not s_low:
+        return False
+    for allow in KHO_MANG_DUOC_PHEP:
+        a_low = _chuan_hoa_unc(allow, bang_map).lower()
+        if a_low and (s_low == a_low or s_low.startswith(a_low + "\\")):
+            return True
+    return False
+
+
 def la_kho_mang(p) -> bool:
-    """Đường dẫn nằm trên kho mạng chung công ty (Kuro cấm xóa). resolve() đổi ổ map (Y:) về UNC nên bắt cả ổ map."""
+    """Đường dẫn nằm trên kho mạng chung công ty (Kuro cấm xóa), trừ các thư mục ngoại lệ được phép."""
+    if duoc_phep_tren_kho_mang(p):
+        return False
     s = str(Path(p).resolve()).lower()
     return any(g in s for g in goc_kho_mang())
+
+
+def _o_mang_da_map() -> dict[str, str]:
+    """Bảng ánh xạ ổ đĩa mạng đã map trên Windows: {'X:\\\\': '\\\\\\\\server\\\\share'}."""
+    if os.name != "nt":
+        return {}
+    out: dict[str, str] = {}
+    k32 = ctypes.windll.kernel32
+    mask = k32.GetLogicalDrives()
+    for i in range(26):
+        if not (mask & (1 << i)):
+            continue
+        drive = f"{chr(65 + i)}:\\"
+        if k32.GetDriveTypeW(drive) != 4:   # DRIVE_REMOTE
+            continue
+        try:
+            real = os.path.realpath(drive).rstrip("\\")
+        except OSError:
+            continue
+        if real.startswith("\\\\"):
+            out[drive] = real
+    return out
+
+
+def doi_unc_sang_o_map(duong_dan: str, bang_map: dict[str, str] | None = None) -> str:
+    """Đổi đường dẫn UNC sang ổ đĩa đã map (vd X:\\...) để --add-dir của Claude CLI nhận và tin cậy cả UNC."""
+    if not duong_dan or not duong_dan.startswith("\\\\"):
+        return duong_dan
+    norm = duong_dan.replace("/", "\\").rstrip("\\")
+    norm_low = norm.lower()
+    bmap = _o_mang_da_map() if bang_map is None else bang_map
+    best_drive, best_unc = "", ""
+    for drive, unc in bmap.items():
+        unc_clean = unc.replace("/", "\\").rstrip("\\")
+        unc_low = unc_clean.lower()
+        if (norm_low == unc_low or norm_low.startswith(unc_low + "\\")) and len(unc_clean) > len(best_unc):
+            best_drive, best_unc = drive, unc_clean
+    if not best_drive:
+        return duong_dan
+    du = norm[len(best_unc):]
+    if not du:
+        return best_drive.rstrip("\\") + "\\"
+    return best_drive.rstrip("\\") + du
 
 
 # Chặn cứng xóa trên kho mạng, dùng chung cho hook của Claude Code (engine.py) và của agy (agy_chan_xoa.py).
@@ -55,11 +150,41 @@ TU_CHOI_XOA_KHO = ("Kuro bị cấm xóa hay di chuyển tệp trên kho mạng 
                    "Không thử cách khác: báo người dùng tự xóa bằng tay và ghi rõ đường dẫn.")
 
 
+def _go_vung_duoc_phep(text: str, bang_map: dict[str, str] | None = None) -> str:
+    """Gỡ các đường dẫn thuộc vùng ngoại lệ KHO_MANG_DUOC_PHEP khỏi chuỗi trước khi kiểm tra nhắc kho mạng."""
+    if not KHO_MANG_DUOC_PHEP or not text:
+        return text
+    if re.search(r'(?:^|[\s"\'/\\])\.\.(?:$|[\s"\'/\\])', text):
+        return text
+    bmap = _o_mang_da_map() if bang_map is None else bang_map
+    patterns: list[str] = []
+    tail = r"(?=$|[\s\"'/\\;,)&|<>])"
+    for allow in KHO_MANG_DUOC_PHEP:
+        allow_clean = allow.strip().replace("/", "\\").rstrip("\\")
+        if allow_clean.startswith("\\\\"):
+            parts = [seg for seg in allow_clean.lstrip("\\").split("\\") if seg]
+            if len(parts) >= 2:
+                patterns.append(r"[\\/]{2,}" + r"[\\/]+".join(re.escape(seg) for seg in parts) + tail)
+        mapped = doi_unc_sang_o_map(allow_clean, bmap)
+        m_drv = re.match(r"^([A-Za-z]):[\\/](.+)$", mapped)
+        if m_drv:
+            drv, rest = m_drv.group(1), m_drv.group(2)
+            sub_parts = [seg for seg in rest.replace("/", "\\").split("\\") if seg]
+            if sub_parts:
+                patterns.append(r"(?<!\w)" + re.escape(drv) + r":[\\/]+" + r"[\\/]+".join(re.escape(seg) for seg in sub_parts) + tail)
+                patterns.append(r"(?<![\w/\\])/" + re.escape(drv) + r"/+" + r"/+".join(re.escape(seg) for seg in sub_parts) + tail)
+    out = text
+    for pat in sorted(patterns, key=len, reverse=True):
+        out = re.sub(pat, " ", out, flags=re.I)
+    return out
+
+
 def nhac_kho_mang(text: str) -> bool:
-    """Chuỗi có nhắc tới kho mạng: tên máy chủ, hoặc ổ map tới kho (X:, Y:...)."""
-    low = text.lower()
+    """Chuỗi có nhắc tới kho mạng (ngoài vùng KHO_MANG_DUOC_PHEP): tên máy chủ, hoặc ổ map tới kho (X:, Y:...)."""
+    con_lai = _go_vung_duoc_phep(text)
+    low = con_lai.lower()
     return (any(g in low for g in goc_kho_mang())
-            or any(la_kho_mang(f"{o}:\\") for o in {m.upper() for m in _KY_TU_O.findall(text)}))
+            or any(la_kho_mang(f"{o}:\\") for o in {m.upper() for m in _KY_TU_O.findall(con_lai)}))
 
 
 def xoa_tren_kho_mang(text: str) -> bool:
@@ -282,7 +407,7 @@ def enabled_providers() -> list[str]:
 
 def load_runtime() -> None:
     """Các giá trị sửa được lúc đang chạy (mục Cài đặt), đọc lại từ os.environ."""
-    global MODEL, ALLOWED_TOOLS, TG_TOKEN, TG_OWNERS, PROVIDER, AI_KEY, BASE_URL, ENABLED_PROVIDERS, DATA_KTTC, DATA_HD_DU_AN, DATA_HD_THAU_PHU
+    global MODEL, ALLOWED_TOOLS, TG_TOKEN, TG_OWNERS, PROVIDER, AI_KEY, BASE_URL, ENABLED_PROVIDERS, DATA_KTTC, DATA_HD_DU_AN, DATA_HD_THAU_PHU, DATA_PUBLIC_KTTC, KHO_MANG_DUOC_PHEP
     if not os.getenv("ANTHROPIC_API_KEY"):
         os.environ.pop("ANTHROPIC_API_KEY", None)   # dòng trống trong .env không được che phiên đăng nhập Claude
     PROVIDER = os.getenv("KURO_PROVIDER", "")       # trống = chưa chọn: giao diện mở màn hình chọn AI
@@ -298,6 +423,8 @@ def load_runtime() -> None:
     DATA_KTTC = os.getenv("KURO_DATA_KTTC", r"\\phuongthanhtranconsin.data.com\12.KỸ THUẬT THI CÔNG")
     DATA_HD_DU_AN = os.getenv("KURO_DATA_HD_DU_AN", r"\\phuongthanhtranconsin.data.com\4.HÀNH CHÍNH QUẢN TRỊ\HỢP ĐỒNG KINH TẾ - HỢP ĐỒNG DỰ ÁN\HĐ các Dự án")
     DATA_HD_THAU_PHU = os.getenv("KURO_DATA_HD_THAU_PHU", r"\\phuongthanhtranconsin.data.com\4.HÀNH CHÍNH QUẢN TRỊ\HỢP ĐỒNG KINH TẾ - HỢP ĐỒNG DỰ ÁN\Hợp đồng kinh tế - Linh\HỢP ĐỒNG")
+    DATA_PUBLIC_KTTC = os.getenv("KURO_DATA_PUBLIC_KTTC", r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG")
+    KHO_MANG_DUOC_PHEP = _doc_kho_mang_duoc_phep()
 
 
 load_runtime()
@@ -318,6 +445,8 @@ SETTINGS = {
     "KURO_DATA_KTTC": (False, r".*"),
     "KURO_DATA_HD_DU_AN": (False, r".*"),
     "KURO_DATA_HD_THAU_PHU": (False, r".*"),
+    "KURO_DATA_PUBLIC_KTTC": (False, r".*"),
+    "KURO_KHO_MANG_DUOC_PHEP": (False, r".*"),
 }
 for _p in PROVIDERS:
     SETTINGS[model_key(_p)] = (False, r"[\w.:/\[\]-]*")

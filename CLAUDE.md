@@ -46,6 +46,8 @@ hiện trường, QC/QS và BIM. Trả lời tiếng Việt, xưng "mình", gọ
   Kuro KHÔNG được xóa bất kỳ tệp hay thư mục nào trên `\\phuongthanhtranconsin.data.com\...` (kể cả qua ổ map như `Y:\`), bằng mọi cách (lệnh shell, script, công cụ tệp). Việc xóa do người dùng tự làm bằng tay. Gặp yêu cầu xóa thì từ chối, ghi rõ đường dẫn cần xóa để người dùng tự xóa.
 - **KHÔNG tự động tạo tệp trên kho mạng:**
   Kuro không tự tạo, tự thêm tệp hay thư mục vào kho mạng. Chỉ thêm hoặc tạo tệp khi người dùng yêu cầu đích danh việc thêm/tạo tệp đó (chức năng Thêm/Tạo tệp), đúng tệp và đúng vị trí được yêu cầu.
+- **Ngoại lệ kho mạng được phép đủ quyền:**
+  Riêng thư mục `\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA` (và đường dẫn ổ map tương ứng như `X:\KY THUAT THI CONG\NGHIA`) cùng các thư mục con bên trong được loại trừ khỏi hạn chế chỉ đọc/cấm xóa - Kuro được phép đọc, tạo, sửa, đổi tên, di chuyển và xóa theo yêu cầu của người dùng. Mọi thư mục khác trên `\\phuongthanhtranconsin.data.com\...` vẫn bắt buộc chỉ đọc và cấm xóa.
 - **Vị trí lưu kết quả bắt buộc (Active Workspace trên máy người dùng):**
   Mọi tệp tin kết quả do AI/tool sinh ra (.xlsx, .html, .docx, .py, script, báo cáo, biểu mẫu...) BẮT BUỘC lưu vào thư mục dự án hiện hành trên máy người dùng đang cài (Active Workspace đang mở trong Kuro, ví dụ: `D:\1`, thư mục dự án trên máy cục bộ).
 - **Nguyên tắc hỏi vị trí lưu khi chưa rõ:**

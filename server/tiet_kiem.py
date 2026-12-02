@@ -144,7 +144,7 @@ def huong_dan(shell: bool) -> str:
                 "vào kho rồi ctx_search lấy đúng đoạn cần, đừng đọc cả tệp vào hội thoại.")
         if shell:
             out += (" Cần lọc/đếm/tổng hợp dữ liệu lớn thì chạy bằng ctx_execute và chỉ in kết quả, không in dữ liệu thô. "
-                    "Vẫn giữ luật kho mạng: không xoá, không ghi vào \\\\phuongthanhtranconsin.data.com.")
+                    "Vẫn giữ luật kho mạng: không xoá, không ghi vào \\\\phuongthanhtranconsin.data.com (trừ các thư mục ngoại lệ được phép trong cấu hình).")
     if shell and shutil.which("rtk"):
         out += ("\n\n## Lệnh shell gọn (RTK)\nCó sẵn `rtk`: chạy lệnh qua nó để đầu ra ngắn, vd `rtk git status`, "
                 "`rtk grep mẫu thư_mục`, `rtk read tệp`, `rtk ls`, `rtk find`, `rtk log tệp.log`, `rtk err lệnh`.")
