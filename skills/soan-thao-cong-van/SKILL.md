@@ -15,7 +15,7 @@ group: Vận hành
 
 ## 1. CHẠY TRONG KURO
 - Thư mục skill = thư mục chứa file này; gọi script bằng đường dẫn tuyệt đối `<thư mục skill>/scripts/...`.
-- Cwd là thư mục dự án hiện hành: file nháp và sổ theo dõi ghi vào đó (hoặc `--outdir`). Chưa rõ nơi lưu thì HỎI. Không ghi vào kho mạng công ty (chỉ đọc).
+- Thư mục nháp mặc định của nhóm `Việc thường xuyên PKTTC` nằm trên `<NGHIA>` (`\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA` hoặc `X:\KY THUAT THI CONG\NGHIA`): lưu bản thảo `NHAP_...` vào `<NGHIA>\99_TEMP\<COMPUTERNAME>\SOAN_THAO_CONG_VAN\<MaDuAn>\` (qua `--outdir` hoặc `output_path`); khi người dùng duyệt mới chuyển vào `<NGHIA>\04_KHO_DU_AN\<MaDuAn>\04_CONG_VAN_VA_TRAO_DOI\02_Cong_van_di_va_To_trinh\` và cập nhật `soan_thao_cong_van.db`. Chưa rõ mã dự án thì HỎI. Mọi kho mạng công ty ngoài `<NGHIA>` là chỉ đọc tuyệt đối.
 - Cần `python-docx`, `openpyxl` (có trong `requirements-ky-thuat.txt`). PDF cần Word + `pywin32`.
 
 ## 2. CHỌN MẪU

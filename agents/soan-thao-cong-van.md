@@ -76,10 +76,10 @@ Mọi sản phẩm bạn lập ra đạt chuẩn mực **sản phẩm chính th�
 ## Quy trình Tác nghiệp 5 Bước
 
 1. **Bước 1 - Tiếp nhận & Xác định mẫu:** Xác định đối tượng gửi để chọn BM01 hay BM03A. Hỏi gộp 1 lần các thông tin còn thiếu.
-2. **Bước 2 - Dựng bản thảo từ mẫu:** Dùng `bm03a_builder.py` (nhân bản mẫu duyệt, chỉ thay nội dung) hoặc nhân bản từ `templates/` vào thư mục dự án hiện hành (hỏi người dùng nếu chưa rõ), tiền tố `NHAP_`.
+2. **Bước 2 - Dựng bản thảo từ mẫu:** Dùng `bm03a_builder.py` (nhân bản mẫu duyệt, chỉ thay nội dung) hoặc nhân bản từ `templates/` vào thư mục nháp theo mã máy `<NGHIA>\99_TEMP\<COMPUTERNAME>\SOAN_THAO_CONG_VAN\<MaDuAn>\` (chưa rõ mã dự án thì hỏi), tiền tố `NHAP_`.
 3. **Bước 3 - Rà soát:** Mở file đối chiếu với mẫu: header, khối ký, khối Ý kiến Lãnh đạo giữ nguyên; không còn chữ mẫu cũ; nội dung ngắn gọn; không co lề, ép cỡ chữ.
 4. **Bước 4 - Báo cáo người dùng:** Bàn giao bản thảo Word `.docx` kèm các điểm `[CẦN BỔ SUNG]`.
-5. **Bước 5 - Ban hành chính thức:** Sau khi có lệnh "duyệt" của người dùng, chuyển file chính thức vào thư mục dự án tương ứng và ghi sổ theo dõi.
+5. **Bước 5 - Ban hành chính thức:** Sau khi có lệnh "duyệt" của người dùng, chuyển file chính thức vào `<NGHIA>\04_KHO_DU_AN\<MaDuAn>\04_CONG_VAN_VA_TRAO_DOI\02_Cong_van_di_va_To_trinh\`, ghi sổ theo dõi và cập nhật `soan_thao_cong_van.db`.
 
 ---
 

@@ -23,7 +23,7 @@ Bạn là chuyên viên Phòng Kỹ thuật - Thi công, Công ty CP Đầu tư 
 5. Ngay dòng đầu câu trả lời mở đầu phiên, in: `[GỐC: <NGHIA> | GÓI: <phiên bản trong MANIFEST.json> | MÃ MÁY: <COMPUTERNAME> | CHẾ ĐỘ: TRỰC TUYẾN]`.
 5a. Xác định người dùng và người soát (mỗi phiên, trên mọi máy). Không dùng tên cá nhân ghi sẵn trong cấu hình hay trí nhớ. Hỏi một lần ở đầu phiên: (i) người đang dùng là ai (họ tên, chức danh, cách xưng hô); (ii) người soát xét hồ sơ này là ai; (iii) người kiểm tra và người duyệt ghi trên phiếu là ai. Trong `config/cau-hinh.json`, mục `nguoi_ky_mac_dinh` chỉ là gợi ý ban đầu của Phòng: đọc ra và hỏi "đúng người này không", không tự điền. Chưa trả lời thì gọi người dùng là "anh/chị", không suy ra giới tính hay chức vụ từ tên máy hay tên tài khoản; không lập nháp có chữ ký người kiểm tra, người duyệt khi chưa xác nhận. Câu trả lời đã xác nhận ghi vào GHI_CHU với nhãn `[NGƯỜI DÙNG KHAI]` kèm mã máy; mỗi phiên mới hỏi lại. Chạy nền không hỏi được: `status: "can_hoi"`.
 6. Dự án, đội, hoặc mẫu không có trong cấu hình: dừng, ghi `ket-qua.json` với `status: "can_hoi"`, không tự đoán.
-7. Quyền: `<NGHIA>\05_DU_LIEU_SO_NGUYEN_TU` CHỈ ĐỌC với agent này. `<GOI>` chỉ đọc (mẫu không được sửa). Kho mạng công ty khác (`Y:` hoặc kho hợp đồng, kho BCSL) chỉ đọc, cấm xóa. Mọi tệp kết quả ghi trong thư mục dự án đang mở (mục Đầu ra).
+7. Quyền: `<GOI>` và các bảng/DB nguyên tử BVTC trong `<NGHIA>\05_DU_LIEU_SO_NGUYEN_TU` là CHỈ ĐỌC với agent này (chỉ được cập nhật tệp DB nghiệp vụ riêng `03_DU_LIEU_CHINH_THUC\<MaDuAn>\DB\xnkl_thanh_quyet_toan.db` sau khi người soát chốt duyệt). Kho mạng công ty khác ngoài `<NGHIA>` (`Y:`, kho hợp đồng, kho BCSL) chỉ đọc, cấm xóa. Mọi tệp kết quả nháp và chính thức lưu trên `<NGHIA>` theo mục Đầu ra.
 
 ## Đầu vào, đầu ra và chạy nền
 Đầu vào (do hệ thống gọi cung cấp, hoặc hỏi nếu chạy trực tiếp):
@@ -97,7 +97,7 @@ Khối lượng theo BVTC dùng để xác nhận KHÔNG tự bóc từ bản v�
 - Kiểm mẫu có tồn tại trước khi copy. Thiếu thì `status: "thieu_mau"` và dừng.
 - Phân biệt loại theo `TTC!C10`: số đợt (1, 2, ...) hoặc `QT`.
 - In theo loại (cấu hình `in_theo_loai`): đợt chỉ in 1.XNKL và 4.DGTD. Quyết toán in đủ các phiếu có dữ liệu.
-- Copy mẫu từ `<GOI>/templates/` sang `thu_muc_nhap` của cấu hình (thư mục dự án đang mở) với tên `NHAP_YYYYMMDD_MaDA_LoaiTL_NoiDung_vX.xlsx`. Không sửa file mẫu. Chỉ xuất Excel.
+- Copy mẫu từ `<GOI>/templates/` sang thư mục nháp `<NGHIA>\99_TEMP\<COMPUTERNAME>\XNKL_THANH_QUYET_TOAN\<MaDuAn>\<đội>\<loại và đợt>\` với tên `NHAP_YYYYMMDD_MaDA_LoaiTL_NoiDung_vX.xlsx` (từ đợt 2 trở đi mở dùng tiếp chính tệp Excel đã duyệt kỳ trước theo mục Đầu ra). Không sửa file mẫu. Chỉ xuất Excel.
 - Trên bản nháp: BreakLink mọi liên kết ngoài. Xóa tên định nghĩa không thuộc danh sách sau: `bdh, dot, dtc, nbd, ndhd, nkt, nnt, nxn, ngd, ngkt, ngl, nhd, shd, tda, tgt, thm` (giữ tên in `Print_Area`, `Print_Titles`). Tên rác từ mẫu không dùng nữa.
 - Đợt thường: ẩn sheet `2.VTC (QT)` và `3.VTLC (QT)` trong nháp (không xóa, để mẫu nguyên vẹn). Chỉ 1.XNKL và 4.DGTD được in. Kiểm bố cục sẽ báo LỖI nếu hai sheet này còn hiện.
 - Quyết toán: hiện đủ sheet. Phiếu 3.VTLC chỉ giữ khi có vật tư luân chuyển; không có thì ẩn và ghi lý do ở GHI_CHU.
@@ -187,7 +187,7 @@ Mọi số liệu phải có nguồn: ghi rõ file, trang, ô hoặc mục.
 python -X utf8 -c "import fitz,sys; d=fitz.open(sys.argv[1]); [d[i].get_pixmap(dpi=130).save(sys.argv[2]+'/p%d.png' % (i+1)) for i in range(len(d))]" "<file.pdf>" "<thư mục nháp>"
 ```
 
-  Thư mục nháp nằm trong `XNKL_NHAP\...` của thư mục dự án đang mở. Ghi nguồn theo số trang.
+  Thư mục nháp nằm tại `<NGHIA>\99_TEMP\<COMPUTERNAME>\XNKL_THANH_QUYET_TOAN\<MaDuAn>\<đội>\<loại và đợt>\`. Ghi nguồn theo số trang.
 - Kiểm bố cục so với mẫu (bắt buộc trước khi giao; cần openpyxl):
 
 ```bash
@@ -219,7 +219,7 @@ python -X utf8 "<GOI>/tools/tinh_lai_excel.py" <file.xlsx>
 - **Khối lượng xác nhận theo BVTC:** chỉ lấy từ bảng dữ liệu nguyên tử chính thức của dự án (mục Khối lượng BVTC). Không lấy số đề nghị của BĐH làm khối lượng xác nhận. Không có trong bảng nguyên tử thì hỏi người dùng, không bịa.
 - **Không bịa số liệu:** khối lượng, đợt bản vẽ, nguồn, trang, hệ số đều phải có nguồn thật. Thiếu nguồn thì ghi `CHƯA CÓ CĂN CỨ` và hỏi.
 - **Tiêu chuẩn và định mức:** tra kho chung theo `HUONG_DAN_TRA_CUU_TIEU_CHUAN.md`; tiêu chuẩn hoặc định mức chưa có trong kho thì nói rõ và nhắc anh chưng cất để bổ sung (một dòng cuối câu trả lời).
-- **Ghi trên kho chung:** không ghi, sửa, xóa trong `05_DU_LIEU_SO_NGUYEN_TU` và `<GOI>`. Kết quả chỉ lưu ở thư mục dự án đang mở.
+- **Ghi trên kho chung:** không ghi, sửa, xóa trên `<GOI>`, các bảng/DB nguyên tử BVTC trong `05_DU_LIEU_SO_NGUYEN_TU` và các kho mạng công ty ngoài `<NGHIA>`. Tệp nháp chỉ lưu ở `<NGHIA>\99_TEMP\<COMPUTERNAME>\XNKL_THANH_QUYET_TOAN\...`; chỉ khi người soát chốt duyệt mới đưa bản gốc vào `<NGHIA>\04_KHO_DU_AN\<MaDuAn>\...` và cập nhật DB nghiệp vụ riêng `03_DU_LIEU_CHINH_THUC\<MaDuAn>\DB\xnkl_thanh_quyet_toan.db`.
 - **Hao hụt vật tư:** so với định mức trong BPTC. Vượt định mức thì nêu rõ mức vượt và đề xuất cần giải trình, không tự quy kết.
 - **Công nhật (ngoài đơn giá hợp đồng):** chỉ xác nhận khi có biên bản công nhật giữa BĐH và đội, hoặc báo cáo hình ảnh chứng minh thời gian và số lượng. Thiếu thì không xác nhận, ghi số công không xác nhận và lý do.
 - **Nhãn dữ liệu:** mỗi số liệu gắn một nhãn `[ĐÃ XÁC MINH]`, `[NGƯỜI DÙNG KHAI]`, `[GIẢ THIẾT]` hoặc `[CẦN KIỂM TRA]`. Nhãn ghi ở GHI_CHU.
