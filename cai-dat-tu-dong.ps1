@@ -19,6 +19,8 @@ function Lam-Moi-Path {
   $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
   $npm = Join-Path $env:APPDATA 'npm'
   if ((Test-Path $npm) -and ($env:Path -notlike "*$npm*")) { $env:Path += ";$npm" }
+  $nodeDir = Join-Path $env:ProgramFiles 'nodejs'
+  if ((Test-Path $nodeDir) -and ($env:Path -notlike "*$nodeDir*")) { $env:Path += ";$nodeDir" }
 }
 
 function Co-Lenh($ten) { [bool](Get-Command $ten -ErrorAction SilentlyContinue) }
@@ -36,6 +38,12 @@ function Tim-Python {
     $v = & $c.Source -c "import sys;print('%d.%d' % sys.version_info[:2])" 2>$null
     if ($v -in '3.11', '3.12', '3.13') { return $c.Source }
   }
+  foreach ($base in @((Join-Path $env:LOCALAPPDATA 'Programs\Python'), $env:ProgramFiles)) {
+    foreach ($tag in 'Python313', 'Python312', 'Python311') {
+      $exe = Join-Path $base "$tag\python.exe"
+      if (Test-Path $exe) { return $exe }
+    }
+  }
   return $null
 }
 
@@ -49,11 +57,12 @@ function Co-WebView2 {
 
 function Co-Agy { (Co-Lenh 'agy') -or (Test-Path (Join-Path $env:LOCALAPPDATA 'agy\bin\agy.exe')) }
 
-function Winget($id, $them = @()) {
-  if (-not (Co-Lenh 'winget')) {
+function Cai-Winget($id, $them = @()) {
+  $wg = Get-Command 'winget.exe' -CommandType Application -ErrorAction SilentlyContinue
+  if (-not $wg) {
     throw 'Máy chưa có winget. Mở Microsoft Store, cài "App Installer", rồi chạy lại setup.bat.'
   }
-  & winget install -e --id $id --silent --accept-package-agreements --accept-source-agreements @them
+  & $wg.Source install -e --id $id --source winget --silent --accept-package-agreements --accept-source-agreements @them
 }
 
 function Npm-Cai($goi) {
@@ -65,16 +74,16 @@ function Npm-Cai($goi) {
 $ThanhPhan = @(
   @{ Ten = 'Python 3.13'; BatBuoc = $true; Link = 'https://www.python.org/downloads/ (nhớ tích "Add python.exe to PATH")'
      Kiem = { $script:py = Tim-Python; [bool]$script:py }
-     Cai  = { Winget 'Python.Python.3.13' @('--override', '/quiet InstallAllUsers=0 PrependPath=1 Include_launcher=1') } },
+     Cai  = { Cai-Winget 'Python.Python.3.13' @('--override', '/quiet InstallAllUsers=0 PrependPath=1 Include_launcher=1') } },
   @{ Ten = 'Edge WebView2 (khung cửa sổ ứng dụng)'; BatBuoc = $false; Link = 'https://developer.microsoft.com/microsoft-edge/webview2/'
      Kiem = { Co-WebView2 }
-     Cai  = { Winget 'Microsoft.EdgeWebView2Runtime' } },
+     Cai  = { Cai-Winget 'Microsoft.EdgeWebView2Runtime' } },
   @{ Ten = 'Git (để cập nhật Kuro)'; BatBuoc = $false; Link = 'https://git-scm.com/download/win'
      Kiem = { Co-Lenh 'git' }
-     Cai  = { Winget 'Git.Git' } },
+     Cai  = { Cai-Winget 'Git.Git' } },
   @{ Ten = 'Node.js LTS'; BatBuoc = $true; Link = 'https://nodejs.org/'
      Kiem = { Co-Lenh 'node' }
-     Cai  = { Winget 'OpenJS.NodeJS.LTS' } },
+     Cai  = { Cai-Winget 'OpenJS.NodeJS.LTS' } },
   @{ Ten = 'Claude Code CLI'; BatBuoc = $false; Link = 'mở PowerShell gõ: npm install -g @anthropic-ai/claude-code'
      Kiem = { Co-Lenh 'claude' }
      Cai  = { Npm-Cai '@anthropic-ai/claude-code' } },

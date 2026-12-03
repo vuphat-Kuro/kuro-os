@@ -143,8 +143,13 @@ Log "    OK $((git --version) 2>&1)"
 # ------------------------------------------------------------ 2. ma nguon
 Step 2 "Tai Kuro ve may"
 if (Test-Path (Join-Path $Dir ".git")) {
-  # Chay lai (sua loi, hoac sau buoc hong) khong duoc dong vao ban clone: trong do co ky uc, lich su, .env cua nguoi dung
-  Log "    Da co ban Kuro o $Dir, giu nguyen (cap nhat bang nut Cap nhat trong app)"
+  # Chay lai (sua loi, hoac sau buoc hong) khong duoc dong vao du lieu nguoi dung (.env, ky uc, lich su)
+  if (-not (Test-Path (Join-Path $Dir ".venv\Scripts\python.exe"))) {
+    Log "    Da co ban Kuro chua cai xong o $Dir, cap nhat nhanh ban cai dat..."
+    Run-Capped -File (Get-Command git).Source -Minutes 5 -Arguments "-C `"$Dir`" pull --ff-only" | Out-Null
+  } else {
+    Log "    Da co ban Kuro o $Dir, giu nguyen (cap nhat bang nut Cap nhat trong app)"
+  }
 } else {
   if ((Test-Path $Dir) -and (Get-ChildItem -Force $Dir | Select-Object -First 1)) {
     Finish 1 "Thu muc $Dir da co tep nhung khong phai ban Kuro tai bang git. Doi ten hoac chuyen thu muc do di roi chay lai."
