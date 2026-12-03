@@ -1209,6 +1209,7 @@ def get_agent_detail(slug: str):
         "model": (meta.get("model") or "").strip(),
         "prompt": body,
         "is_core": slug == "kuro-core",
+        "chuan_pkttc": bool(meta.get("chuan_pkttc")),
         "has_workflow_guide": engine.find_agent_workflow_html(slug) is not None,
     }
 
@@ -1229,18 +1230,21 @@ def get_agent_workflow(slug: str):
 def update_agent(slug: str, body: dict):
     if slug == "kuro-core":
         raise HTTPException(400, "Không thể sửa agent hệ thống Kuro Core")
+    old_meta, _ = engine.agent_persona(slug)
     name = (body.get("name") or "").strip()
     if not name:
         raise HTTPException(400, "Tên cộng sự không được để trống")
     role = (body.get("role") or "").strip()
     group = (body.get("group") or "Chuyên môn").strip()
     prompt = (body.get("prompt") or "").strip() or f"Bạn là {name}, chuyên trách {role}."
-    skills = body.get("skills") or []
+    skills = body["skills"] if "skills" in body else (old_meta.get("skills") or [])
     members = body.get("members") or []
     provider = (body.get("provider") or "").strip()
     if provider and provider not in config.PROVIDERS:
         raise HTTPException(400, f"Nhà cung cấp AI không hợp lệ: {provider}")
     model = (body.get("model") or "").strip()
+    chuan_pkttc = bool(body["chuan_pkttc"]) if "chuan_pkttc" in body else bool(old_meta.get("chuan_pkttc"))
+    chuan_line = "chuan_pkttc: true\n" if chuan_pkttc else ""
     from datetime import datetime
     content = f"""---
 type: agent
@@ -1248,7 +1252,7 @@ name: {name}
 slug: {slug}
 role: {role}
 group: {group}
-skills: {skills}
+{chuan_line}skills: {skills}
 members: {members}
 provider: "{provider}"
 model: "{model}"
@@ -1259,7 +1263,7 @@ updated: {datetime.now():%Y-%m-%d}
     for d in (config.BRAIN / "agents", config.ROOT / "agents"):
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{slug}.md").write_text(content, encoding="utf-8")
-    return {"ok": True, "slug": slug, "name": name, "group": group, "members": members, "provider": provider, "model": model}
+    return {"ok": True, "slug": slug, "name": name, "group": group, "chuan_pkttc": chuan_pkttc, "members": members, "provider": provider, "model": model}
 
 
 @app.post("/api/agents/upload")
@@ -1297,6 +1301,7 @@ async def upload_agent_file(file: UploadFile = File(...)):
         group = meta.get("group") or "Chuyên môn"
         skills = meta.get("skills") or []
         members = meta.get("members") or []
+        chuan_line = "chuan_pkttc: true\n" if meta.get("chuan_pkttc") else ""
 
         # Tái tạo frontmatter sạch chuẩn
         final_text = f"""---
@@ -1305,7 +1310,7 @@ name: {name}
 slug: {slug}
 role: {role}
 group: {group}
-skills: {skills}
+{chuan_line}skills: {skills}
 members: {members}
 model: ""
 updated: {datetime.now():%Y-%m-%d}

@@ -1,9 +1,9 @@
 # QUY TẮC LÀM VIỆC CHUNG - AGENT BÓC DỮ LIỆU NGUYÊN TỬ GỐC
 
-- **Phiên bản quy tắc:** `v0.2` (02/12/2026)
-- **Thư mục gốc áp dụng:** `\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA\04_DU_LIEU_SO_NGUYEN_TU` (ổ map thường gặp: `X:\KY THUAT THI CONG\NGHIA\04_DU_LIEU_SO_NGUYEN_TU`).
+- **Phiên bản quy tắc:** `v0.3` (03/12/2026; đổi số thứ tự thư mục gốc NGHIA: `04_DU_LIEU_SO_NGUYEN_TU` thành `05_DU_LIEU_SO_NGUYEN_TU`, bản v0.2 lưu ở `_lich_su_quy_tac`)
+- **Thư mục gốc áp dụng:** `\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA\05_DU_LIEU_SO_NGUYEN_TU` (ổ map thường gặp: `X:\KY THUAT THI CONG\NGHIA\05_DU_LIEU_SO_NGUYEN_TU`).
 - **Đối tượng bắt buộc tuân thủ:** Agent `ky-su-boc-bang-nguyen-tu` và **mọi phiên Kuro trên bất kỳ máy tính nào** trong Phòng Kỹ thuật - Thi công khi thực hiện bóc tách, kiểm tra hoặc đối chiếu bảng dữ liệu nguyên tử gốc.
-- **Quy ước đường dẫn:** Mọi đường dẫn ghi trong DB, JSON, CSV, Markdown bên trong thư mục này bắt buộc dùng **đường dẫn tương đối tính từ gốc `04_DU_LIEU_SO_NGUYEN_TU`** (không ghi cứng chữ ổ đĩa `X:\`, `Z:\` vì mỗi máy map ổ khác nhau).
+- **Quy ước đường dẫn:** Mọi đường dẫn ghi trong DB, JSON, CSV, Markdown bên trong thư mục này bắt buộc dùng **đường dẫn tương đối tính từ gốc `05_DU_LIEU_SO_NGUYEN_TU`** (không ghi cứng chữ ổ đĩa `X:\`, `Z:\` vì mỗi máy map ổ khác nhau).
 
 ---
 
@@ -16,23 +16,23 @@ Khi có khác biệt giữa các tài liệu hướng dẫn, áp dụng theo th�
 
 ## Điều 2. Cổng khởi động bắt buộc trước mọi phiên làm việc
 Trước khi hỏi Bước 0 hoặc đọc bất kỳ bản vẽ nào, Kuro / Agent trên mọi máy tính bắt buộc thực hiện đủ 3 việc:
-1. **Xác định kết nối gốc làm việc:** Kiểm tra đường dẫn UNC `\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA\04_DU_LIEU_SO_NGUYEN_TU` hoặc ổ map tương ứng (`X:\...` hoặc biến `PT_NGUYEN_TU_ROOT`). Lấy mã máy hiện tại (`COMPUTERNAME`) và tên tài khoản (`USERNAME`).
+1. **Xác định kết nối gốc làm việc:** Kiểm tra đường dẫn UNC `\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA\05_DU_LIEU_SO_NGUYEN_TU` hoặc ổ map tương ứng (`X:\...` hoặc biến `PT_NGUYEN_TU_ROOT`). Lấy mã máy hiện tại (`COMPUTERNAME`) và tên tài khoản (`USERNAME`).
 2. **Đọc tri thức sống tại chỗ (không dùng trí nhớ cũ):**
    - Đọc tệp này (`00_QUY_TAC_LAM_VIEC\00_DOC_TRUOC_QUY_TAC_CHUNG.md`).
    - Đọc `01_YEU_CAU_TRUONG_CHUAN\00_CHI_MUC_VA_NGUYEN_TAC_TRUONG.md`.
    - Đọc `01_YEU_CAU_TRUONG_CHUAN\01_BANG_CHUAN_HIEN_HANH\01_CHUNG_DINH_DANH_VA_TRUC_VI_TRI.md` và đúng tệp hạng mục liên quan.
    - Liệt kê 1 cấp thư mục `01_YEU_CAU_TRUONG_CHUAN\02_DE_XUAT_TU_CAC_MAY\CHO_TONG_HOP\` để xem có máy nào vừa đề xuất trường mới cho cùng hạng mục đang chờ tổng hợp hay không.
 3. **In dòng xác nhận kiểm chứng ở đầu câu trả lời đầu tiên:**
-   `[GỐC: 04_DU_LIEU_SO_NGUYEN_TU | QUY TẮC: v0.2 | BỘ TRƯỜNG: <phiên bản> | MÃ MÁY: <COMPUTERNAME> | CHẾ ĐỘ: TRỰC TUYẾN]`
+   `[GỐC: 05_DU_LIEU_SO_NGUYEN_TU | QUY TẮC: v0.3 | BỘ TRƯỜNG: <phiên bản> | MÃ MÁY: <COMPUTERNAME> | CHẾ ĐỘ: TRỰC TUYẾN]`
 
 ## Điều 3. Xử lý khi máy tính không kết nối được thư mục gốc chung
 Chỉ khi cả đường dẫn UNC lẫn ổ map đều không truy cập được:
-1. Báo rõ `[CHẾ ĐỘ: NGOẠI TUYẾN - KHÔNG KẾT NỐI ĐƯỢC 04_DU_LIEU_SO_NGUYEN_TU]` và dừng hỏi người dùng chỉ định **thư mục tạm trên máy tính đó**.
+1. Báo rõ `[CHẾ ĐỘ: NGOẠI TUYẾN - KHÔNG KẾT NỐI ĐƯỢC 05_DU_LIEU_SO_NGUYEN_TU]` và dừng hỏi người dùng chỉ định **thư mục tạm trên máy tính đó**.
 2. Tạo cấu trúc con y hệt vùng tạm bên trong thư mục được chỉ định (`CHO_DUYET\<MaDuAn>\<YYYYMMDD_HHMM>__<MaMay>__<NguoiDung>__<HangMuc>\` và `CHO_TONG_HOP\DXT_...md`).
 3. Khi kết nối lại được ổ mạng chung, chỉ đồng bộ thư mục lô của máy mình vào `02_VUNG_TAM_CHO_DUYET\CHO_DUYET\` và tệp đề xuất trường vào `01_YEU_CAU_TRUONG_CHUAN\02_DE_XUAT_TU_CAC_MAY\CHO_TONG_HOP\`; cấm ghi đè vào vùng chính thức.
 
-## Điều 4. Phân vùng đọc - ghi bắt buộc trên `04_DU_LIEU_SO_NGUYEN_TU`
-Toàn bộ quá trình và kết quả làm việc chỉ thực hiện trong `04_DU_LIEU_SO_NGUYEN_TU` theo đúng quyền từng vùng:
+## Điều 4. Phân vùng đọc - ghi bắt buộc trên `05_DU_LIEU_SO_NGUYEN_TU`
+Toàn bộ quá trình và kết quả làm việc chỉ thực hiện trong `05_DU_LIEU_SO_NGUYEN_TU` theo đúng quyền từng vùng:
 
 | Phân vùng | Quyền của Kuro trên máy nhân viên | Quyền của Người quản lý khi chốt duyệt |
 |---|---|---|
@@ -80,5 +80,5 @@ Khi một máy gặp hạng mục chưa có trong `01_BANG_CHUAN_HIEN_HANH\` ho�
 2. Việc đưa dữ liệu vào `03_DU_LIEU_CHINH_THUC\` chỉ thực hiện khi Người quản lý kiểm tra đạt và xác nhận tường minh cho từng lần nhập (**"ĐỒNG Ý NHẬP CHÍNH THỨC <Mã lô>"**) trên Phiếu xác nhận nhập kho (liệt kê lô nguồn, bảng/số dòng tác động, tệp đích, đường dẫn bản sao lưu `_lich_su_db\`, cách hoàn tác). Xác nhận lần trước không áp dụng cho lần sau.
 
 ## Điều 10. Kỷ luật bảo vệ dữ liệu và bảo mật
-1. Không tự ý xóa bất kỳ tệp/thư mục nào trong `04_DU_LIEU_SO_NGUYEN_TU`; tệp cần dọn phải liệt kê danh sách + kích thước chờ Người quản lý xác nhận hoặc đưa vào thư mục chờ dọn.
+1. Không tự ý xóa bất kỳ tệp/thư mục nào trong `05_DU_LIEU_SO_NGUYEN_TU`; tệp cần dọn phải liệt kê danh sách + kích thước chờ Người quản lý xác nhận hoặc đưa vào thư mục chờ dọn.
 2. Không đưa thông tin hợp đồng, đơn giá, tên dự án hoặc nội dung hồ sơ nội bộ lên các dịch vụ đám mây công cộng bên ngoài phạm vi công cụ được công ty cho phép.

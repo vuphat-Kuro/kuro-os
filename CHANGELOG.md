@@ -1,5 +1,15 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.10] - 2026-12-03
+- **Cơ chế đánh dấu "Chuẩn Phòng KT-TC" (`chuan_pkttc: true`) tự động đồng bộ bản chuẩn mới nhất từ GitHub:**
+  - `agents/ky-su-boc-bang-nguyen-tu.md`, `agents/ky-su-ke-hoach.md`, `agents/soan-thao-cong-van.md`, `agents/xac-nhan-thanh-quyet-toan.md`: gắn cờ `chuan_pkttc: true` và đồng bộ khớp với `brains/Brain Default/agents/`.
+  - `server/config.py`: thêm `la_agent_chuan_pkttc()` và cập nhật `sync_bundled()` để mọi agent gắn cờ chuẩn Phòng KT-TC (cùng tài liệu quy trình `agents/quy-trinh/*`) luôn tự động ghi đè bằng bản chuẩn mới nhất khi khởi động sau `cap-nhat.bat`, đồng thời sao lưu bản sửa cục bộ cũ (nếu có) vào `agents/_backup_chuan_pkttc/`.
+  - `server/engine.py`, `server/main.py`: bổ sung `chuan_pkttc` trong `list_agents_info()` / `GET /api/agents/{slug}` và bảo toàn `chuan_pkttc`, `skills` khi lưu qua `PUT /api/agents/{slug}` hoặc `POST /api/agents/upload`.
+  - `dashboard/index.html`, `dashboard/app.js?v=87`: hiển thị badge `Chuẩn Phòng KT-TC · Tự đồng bộ` trên thẻ agent và thông báo trong dialog chỉnh sửa.
+- **Đồng bộ đường dẫn kho chuẩn mới (`05_DU_LIEU_SO_NGUYEN_TU`, `02_THU_VIEN_TRI_THUC_VA_DU_LIEU_AI`):**
+  - Cập nhật `CLAUDE.md`, `skills/boc-bang-nguyen-tu-goc/` (kèm tài liệu dự phòng ngoại tuyến), các agent PKTTC và trang quy trình `agents/quy-trinh/xac-nhan-thanh-quyet-toan.html`.
+- **Kiểm thử:** mở rộng `tests/test_agent_workflow.py` (`4/4` test đạt) kiểm tra cờ `chuan_pkttc`, ép đồng bộ kèm sao lưu `_backup_chuan_pkttc/` và giữ nguyên bản sửa cục bộ của agent thường.
+
 ## [1.9.9] - 2026-12-03
 - **Đồng bộ 4 agent gốc nhóm `Việc thường xuyên PKTTC` (`agents/`):**
   - Cập nhật `ky-su-boc-bang-nguyen-tu.md`, `ky-su-ke-hoach.md`, `soan-thao-cong-van.md`, `xac-nhan-thanh-quyet-toan.md` theo bản ngày `2026-12-03` trong `brains/Brain Default/agents/` (quy tắc lưu nháp theo mã máy `99_TEMP\<COMPUTERNAME>`, kho chính `04_KHO_DU_AN`, kế thừa `.db` và tệp Excel/Word kỳ trước, chuẩn công thức động `KL_NGUYEN_TU` / `TINH_BO_SUNG_VTC` và kiểm ảnh in thử của `XNKL`).

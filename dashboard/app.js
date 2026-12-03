@@ -1215,8 +1215,15 @@ function createAgentCard(agent) {
       `;
     }
 
+    const stdBadgeHtml = agent.chuan_pkttc ? `
+      <div class="agent-std-badge" title="Agent chuẩn Phòng KT-TC: tự động cập nhật bản mới nhất từ GitHub khi chạy cập nhật Kuro">
+        ${kuroIcon("ic-shield-check", "ic-xs")} <span>Chuẩn Phòng KT-TC · Tự đồng bộ</span>
+      </div>
+    ` : "";
+
     html += `
       <div class="agent-details">
+        ${stdBadgeHtml}
         ${teamMembersHtml}
         <p class="agent-desc">${DOMPurify.sanitize(agent.role || 'Trợ lý kỹ sư hạ tầng chuyên trách.')}</p>
         <div class="agent-card-actions">
@@ -1310,6 +1317,7 @@ async function openEditAgent(slug) {
     $("ea-role").value = d.role || "";
     $("ea-prompt").value = d.prompt || "";
     $("ea-msg").textContent = "";
+    if ($("ea-chuan-note")) $("ea-chuan-note").style.display = d.chuan_pkttc ? "flex" : "none";
     populateAgentProviderSelect("ea-provider", "ea-model-list", d.provider || "");
     if ($("ea-model")) $("ea-model").value = d.model || "";
 

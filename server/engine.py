@@ -287,6 +287,7 @@ def list_agents_info() -> list[dict]:
         "is_team": False,
         "is_core": True,
         "pinned": True,
+        "chuan_pkttc": False,
         "has_workflow_guide": find_agent_workflow_html("kuro-core") is not None,
     }]
     seen = {"kuro-core"}
@@ -319,6 +320,7 @@ def list_agents_info() -> list[dict]:
                 "icon": "team" if is_team else slug,
                 "is_core": False,
                 "pinned": True,
+                "chuan_pkttc": bool(meta.get("chuan_pkttc")),
                 "has_workflow_guide": find_agent_workflow_html(slug) is not None,
             })
     return agents

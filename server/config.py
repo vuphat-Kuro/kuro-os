@@ -542,16 +542,35 @@ def _hash(p: Path) -> str:
     return h.hexdigest()
 
 
+def la_agent_chuan_pkttc(p: Path) -> bool:
+    """Kiểm tra tệp định nghĩa agent (.md) có gắn cờ chuẩn Phòng KT-TC (`chuan_pkttc: true`) trong frontmatter không."""
+    if not p.is_file() or p.suffix.lower() != ".md":
+        return False
+    try:
+        raw = p.read_text(encoding="utf-8", errors="ignore").replace("\r\n", "\n")
+    except OSError:
+        return False
+    if not raw.startswith("---\n"):
+        return False
+    parts = raw.split("---\n", 2)
+    if len(parts) < 3:
+        return False
+    return bool(re.search(r"(?im)^\s*chuan_pkttc\s*:\s*(?:true|yes|1)\s*$", parts[1]))
+
+
 def sync_bundled() -> None:
     """Chép skill/agent đi kèm mã nguồn vào brain; bản mới (sau cap-nhat.bat) thay bản cũ.
 
-    Bản người dùng đã tự sửa thì giữ nguyên: chỉ thay khi bản trong brain còn đúng y bản Kuro đã chép lần
-    trước (dấu vân tay lưu ở state/goi-kem.json), nên không bao giờ mất chỉnh sửa của người dùng.
+    Bản người dùng đã tự sửa thì giữ nguyên (dấu vân tay lưu ở state/goi-kem.json),
+    trừ các agent gắn cờ `chuan_pkttc: true` (luôn ép đồng bộ bản chuẩn mới nhất từ mã nguồn
+    và sao lưu bản sửa cục bộ cũ vào `agents/_backup_chuan_pkttc/`).
     """
     log = STATE / "goi-kem.json"
     seen = json.loads(log.read_text(encoding="utf-8")) if log.is_file() else {}
     pairs = [(s.parent, BRAIN / ".claude" / "skills" / s.parent.name) for s in (ROOT / "skills").glob("*/SKILL.md")]
-    pairs += [(a, BRAIN / "agents" / a.name) for a in (ROOT / "agents").glob("*.md")]
+    agent_srcs = list((ROOT / "agents").glob("*.md"))
+    chuan_slugs = {a.stem for a in agent_srcs if la_agent_chuan_pkttc(a)}
+    pairs += [(a, BRAIN / "agents" / a.name) for a in agent_srcs]
     qt_dir = ROOT / "agents" / "quy-trinh"
     if qt_dir.is_dir():
         pairs += [
@@ -598,14 +617,27 @@ def sync_bundled() -> None:
                 pairs.append((base / "agents" / a, BRAIN / "agents" / a))
     for src, dst in pairs:
         key, new = f"{src.parent.name}/{src.name}", _hash(src)
+        ep_dong_bo = (
+            (src.parent == ROOT / "agents" and src.stem in chuan_slugs)
+            or (
+                src.parent == ROOT / "agents" / "quy-trinh"
+                and any(src.name in (f"{slug}.html", f"{slug}.archify.md") for slug in chuan_slugs)
+            )
+        )
         if dst.exists():
             cur = _hash(dst)
             if cur == new:
                 seen[key] = new
                 continue
             if seen.get(key) != cur:
-                print(f"[goi-kem] giữ bản bạn đã sửa: {dst.name}")
-                continue
+                if not ep_dong_bo:
+                    print(f"[goi-kem] giữ bản bạn đã sửa: {dst.name}")
+                    continue
+                if dst.is_file() and dst.suffix.lower() == ".md":
+                    bk_dir = BRAIN / "agents" / "_backup_chuan_pkttc"
+                    bk_dir.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(dst, bk_dir / f"{dst.stem}_{datetime.now():%Y%m%d_%H%M%S}.md")
+                print(f"[goi-kem] đồng bộ chuẩn Phòng KT-TC: {dst.name}")
             shutil.rmtree(dst) if dst.is_dir() else dst.unlink()
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(src, dst) if src.is_dir() else shutil.copy2(src, dst)

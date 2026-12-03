@@ -666,6 +666,16 @@
   .agent-desc {
     margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); white-space: normal;
   }
+  .agent-std-badge {
+    display: inline-flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%;
+    padding: 3px 8px; border-radius: 999px; font: 600 10px/1.2 var(--hud); letter-spacing: .04em;
+    color: var(--cyan-soft); background: rgba(34,211,238,.1); border: 1px solid rgba(34,211,238,.32);
+  }
+  .ea-chuan-note {
+    display: none; align-items: flex-start; gap: 8px; padding: 8px 10px; margin: 4px 0 10px;
+    border-radius: 8px; font-size: 12px; line-height: 1.45;
+    color: var(--cyan-soft); background: rgba(34,211,238,.08); border: 1px solid rgba(34,211,238,.3);
+  }
 
   .agent-card-actions {
     display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: 5px; margin-top: 2px;
@@ -3725,6 +3735,16 @@
   body .agent-details {
     border-top: 1px dashed var(--line);
   }
+  body .agent-std-badge {
+    color: var(--accent);
+    background: var(--accent-tint);
+    border-color: var(--accent-border);
+  }
+  body .ea-chuan-note {
+    color: var(--accent);
+    background: var(--accent-tint);
+    border-color: var(--accent-border);
+  }
   body .btn-agent-act {
     background: var(--surface);
     border: 1px solid var(--line);
@@ -4526,7 +4546,17 @@
   .bn-dau { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-bottom: 1px solid #1c1f26; flex-wrap: wrap; }
   .bn-ten b { display: block; font-size: 15px; letter-spacing: .06em; color: #fff; }
   .bn-ten small, .bn-so small, .bn-p h5 span, .bn-buoc small { color: #6b7280; font-size: 10px; letter-spacing: .08em; }
-  .bn-dau select { background: #0b0d12; color: #d9dde3; border: 1px solid #2a2f3a; border-radius: 4px; padding: 3px 6px; font: inherit; }
+  .bn-kho { position: relative; }
+  .bn-kho summary { list-style: none; cursor: pointer; background: #0b0d12; color: #d9dde3; border: 1px solid #2a2f3a; border-radius: 4px; padding: 3px 22px 3px 8px; max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; }
+  .bn-kho summary::-webkit-details-marker { display: none; }
+  .bn-kho summary::after { content: "▾"; position: absolute; right: 7px; color: #6b7280; }
+  .bn-kho summary:focus-visible { outline: 1px solid #f5b942; }
+  .bn-kho-ds { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 260px; max-width: 420px; max-height: 60vh; overflow: auto; background: #0b0d12; border: 1px solid #2a2f3a; border-radius: 4px; padding: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.6); }
+  .bn-kho-ds label { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 3px; cursor: pointer; white-space: nowrap; }
+  .bn-kho-ds label:hover { background: #151922; }
+  .bn-kho-ds label i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .bn-kho-ds label small { color: #6b7280; overflow: hidden; text-overflow: ellipsis; }
+  .bn-kho-ds input { accent-color: #f5b942; margin: 0; }
   .bn-so { display: flex; gap: 18px; flex: 1; flex-wrap: wrap; }
   .bn-so div { display: flex; flex-direction: column; }
   .bn-so b { font-size: 16px; color: #fff; font-weight: 600; }
@@ -6920,6 +6950,10 @@
   <form id="eaf" class="dialog-form" style="max-width:540px;">
     <h2 id="ea-title">CHỈNH SỬA AGENT</h2>
     <p class="sub">Thay đổi tên, phân nhóm hoặc quy trình hướng dẫn của Agent.</p>
+    <div id="ea-chuan-note" class="ea-chuan-note">
+      <svg class="ic ic-sm" style="flex:none; margin-top:1px;" aria-hidden="true"><use href="#ic-shield-check"/></svg>
+      <span><b>Agent Chuẩn Phòng KT-TC:</b> Khi bạn cập nhật Kuro từ GitHub, hệ thống sẽ tự động đồng bộ bản chuẩn mới nhất cho Agent này (bản sửa cục bộ cũ được sao lưu vào <code>agents/_backup_chuan_pkttc/</code>).</span>
+    </div>
     <input type="hidden" id="ea-slug" name="slug">
 
     <label for="ea-name">Tên Agent</label>
@@ -7178,7 +7212,10 @@
   <div class="bn-khung">
     <div class="bn-dau">
       <div class="bn-ten"><b id="bn-ten">KURO / BỘ NÃO</b><small id="bn-phu">ĐANG ĐỌC...</small></div>
-      <select id="bn-kho" aria-label="Kho"></select>
+      <details id="bn-kho" class="bn-kho">
+        <summary id="bn-kho-ten" title="Chọn một hoặc nhiều kho để xem chung một mạng tri thức">Não hiện hành</summary>
+        <div id="bn-kho-ds" class="bn-kho-ds" role="group" aria-label="Kho đưa vào mạng tri thức"></div>
+      </details>
       <div class="bn-so" id="bn-so"></div>
       <div class="bn-nut">
         <button type="button" id="bn-che-do" title="Đổi mạng 3D / 2D">3D</button>
@@ -7711,8 +7748,8 @@
 <div class="kuro-resize-handle kuro-rh-se" data-edge="bottom-right"></div>
 
 <script src="pet.js?v=4"></script>
-<script src="app.js?v=86"></script>
+<script src="app.js?v=87"></script>
 <script src="so-tay.js?v=8"></script>
-<script src="bo-nao.js?v=5"></script>
+<script src="bo-nao.js?v=6"></script>
 </body>
 </html>

@@ -4,6 +4,7 @@ name: Soạn thảo Văn bản
 slug: soan-thao-cong-van
 role: Soạn thảo, soát xét và xuất bản công văn, văn bản hành chính theo biểu mẫu Phương Thành (BM01 gửi ngoài, BM03A nội bộ/trình Ban Lãnh đạo) chuẩn 100% thể thức được duyệt.
 group: Việc thường xuyên PKTTC
+chuan_pkttc: true
 skills: []
 members: []
 provider: ""

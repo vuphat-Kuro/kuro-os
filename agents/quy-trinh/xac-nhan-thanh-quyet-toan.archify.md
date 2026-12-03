@@ -66,7 +66,7 @@ Agent soát và lập hồ sơ xác nhận khối lượng thanh toán, quyết 
 @callout id=co-xn-warning level=warning title="Ranh giới QĐ 78 và điều cấm"
 Phòng KT-TC chỉ xác nhận khối lượng, tiến độ và vật tư theo hợp đồng và BVTC; không tính giá trị tiền, đơn giá hay trừ cấp vật tư (thuộc Phòng KT-KH).
 Không tự bóc BVTC thay cho bảng nguyên tử, không lấy số BĐH đề nghị làm chuẩn và không tự điền cột `Ghi chú` trên phiếu in.
-Không ghi sửa xóa trên `04_DU_LIEU_SO_NGUYEN_TU`, `<GOI>` hay kho mạng công ty; không tự ký hoặc phát hành hồ sơ.
+Không ghi sửa xóa trên `05_DU_LIEU_SO_NGUYEN_TU`, `<GOI>` hay kho mạng công ty; không tự ký hoặc phát hành hồ sơ.
 
 @facts id=facts-xnkl
 | Nhóm nghiệp vụ | Việc thường xuyên PKTTC |
