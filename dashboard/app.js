@@ -1221,9 +1221,11 @@ function createAgentCard(agent) {
         <p class="agent-desc">${DOMPurify.sanitize(agent.role || 'Trợ lý kỹ sư hạ tầng chuyên trách.')}</p>
         <div class="agent-card-actions">
           ${!agent.is_core ? `
-            <button type="button" class="btn-agent-act" data-edit-agent="${agent.slug}" title="Chỉnh sửa thông tin, đổi nhóm hoặc chọn Agent điều phối">${kuroIcon("ic-pencil", "ic-xs")} Sửa / Điều phối</button>
-            <button type="button" class="btn-agent-act danger" data-delete-agent="${agent.slug}" title="Xóa cộng sự này">${kuroIcon("ic-trash-2", "ic-xs")} Xóa</button>
+            ${agent.has_workflow_guide ? `<button type="button" class="btn-agent-act guide" data-workflow-agent="${agent.slug}" title="Xem quy trình hoạt động của Agent" aria-label="Quy trình">${kuroIcon("ic-book-open", "ic-xs")}<span class="btn-act-label">Quy trình</span></button>` : ""}
+            <button type="button" class="btn-agent-act" data-edit-agent="${agent.slug}" title="Sửa / Điều phối Agent" aria-label="Sửa / Điều phối">${kuroIcon("ic-pencil", "ic-xs")}<span class="btn-act-label">Sửa / Điều phối</span></button>
+            <button type="button" class="btn-agent-act danger" data-delete-agent="${agent.slug}" title="Xóa cộng sự này" aria-label="Xóa">${kuroIcon("ic-trash-2", "ic-xs")}<span class="btn-act-label">Xóa</span></button>
           ` : `
+            ${agent.has_workflow_guide ? `<button type="button" class="btn-agent-act guide" data-workflow-agent="${agent.slug}" title="Xem quy trình hoạt động" aria-label="Quy trình">${kuroIcon("ic-book-open", "ic-xs")}<span class="btn-act-label">Quy trình</span></button>` : ""}
             <span style="font-size:10px; color:var(--amber); letter-spacing:.05em;">LÕI HỆ THỐNG</span>
           `}
         </div>
@@ -1233,7 +1235,15 @@ function createAgentCard(agent) {
 
   card.innerHTML = html;
 
-  // Xử lý nút Sửa và Xóa trong card
+  // Xử lý nút Quy trình, Sửa và Xóa trong card
+  const wfBtn = card.querySelector("[data-workflow-agent]");
+  if (wfBtn) {
+    wfBtn.onclick = (e) => {
+      e.stopPropagation();
+      openAgentWorkflow(agent);
+    };
+  }
+
   const editBtn = card.querySelector("[data-edit-agent]");
   if (editBtn) {
     editBtn.onclick = (e) => {
@@ -4230,6 +4240,11 @@ function buildPluginCard(p) {
     ? (p.da_cai ? "Tắt trong Kuro" : "Bật trong Kuro")
     : (p.da_cai ? "Gỡ cài đặt" : "Cài đặt");
   actBtn.disabled = pluginOpBusy;
+  if (p.khoa_cai && !p.da_cai) {
+    actBtn.disabled = true;
+    actBtn.textContent = "Đang thử nghiệm";
+    actBtn.title = p.khoa_cai;
+  }
   actBtn.onclick = async () => {
     if (pluginOpBusy) return;
     if (p.da_cai && p.nguon === "external") {
@@ -7480,6 +7495,38 @@ function renderBinaryFilePreview(filePath, fileName, ext, size) {
 
 // Đóng modal xem trước
 $("btn-fp-close").onclick = () => $("file-preview-dialog").close();
+
+// Xem quy trình hoạt động Agent (Archify HTML)
+let currentWorkflowUrl = "";
+function openAgentWorkflow(agent) {
+  const dlg = $("agent-workflow-dialog");
+  const frame = $("aw-frame");
+  if (!dlg || !frame || !agent || !agent.slug) return;
+  const url = `/api/agents/${encodeURIComponent(agent.slug)}/workflow?v=${Date.now()}`;
+  currentWorkflowUrl = url;
+  if ($("aw-title")) $("aw-title").textContent = `Quy trình: ${agent.name || agent.slug}`;
+  if ($("aw-sub")) $("aw-sub").textContent = `${agent.group || "Cộng sự chuyên môn"} - Hướng dẫn & sơ đồ hoạt động (Archify)`;
+  frame.src = url;
+  dlg.showModal();
+}
+
+const awDialog = $("agent-workflow-dialog");
+if ($("btn-aw-close") && awDialog) {
+  $("btn-aw-close").onclick = () => awDialog.close();
+}
+if ($("btn-aw-newtab")) {
+  $("btn-aw-newtab").onclick = () => {
+    if (currentWorkflowUrl) window.open(currentWorkflowUrl, "_blank", "noopener");
+  };
+}
+if (awDialog) {
+  awDialog.addEventListener("close", () => {
+    if ($("aw-frame")) $("aw-frame").src = "about:blank";
+  });
+  awDialog.addEventListener("click", (e) => {
+    if (e.target === awDialog) awDialog.close();
+  });
+}
 
 // Nút mở file và thư mục trong modal
 if ($("btn-fp-open-native")) {

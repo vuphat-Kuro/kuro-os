@@ -1,5 +1,16 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.9] - 2026-12-03
+- **Đồng bộ 4 agent gốc nhóm `Việc thường xuyên PKTTC` (`agents/`):**
+  - Cập nhật `ky-su-boc-bang-nguyen-tu.md`, `ky-su-ke-hoach.md`, `soan-thao-cong-van.md`, `xac-nhan-thanh-quyet-toan.md` theo bản ngày `2026-12-03` trong `brains/Brain Default/agents/` (quy tắc lưu nháp theo mã máy `99_TEMP\<COMPUTERNAME>`, kho chính `04_KHO_DU_AN`, kế thừa `.db` và tệp Excel/Word kỳ trước, chuẩn công thức động `KL_NGUYEN_TU` / `TINH_BO_SUNG_VTC` và kiểm ảnh in thử của `XNKL`).
+- **Trang giới thiệu & sơ đồ quy trình tương tác Archify cho 4 agent nhóm `Việc thường xuyên PKTTC`:**
+  - `agents/quy-trinh/*.html`, `agents/quy-trinh/*.archify.md`: tạo 4 trang Explainer có sơ đồ `@workflow` và thanh bước `@steps` tương tác cho từng agent trong nhóm.
+  - `server/config.py`, `server/engine.py`, `server/main.py`: tự đồng bộ `agents/quy-trinh/` sang brain khi khởi động (`ensure_dirs`, `sync_bundled`), thêm `find_agent_workflow_html()`, trường `has_workflow_guide` và route `GET /api/agents/{slug}/workflow`.
+  - `tests/test_agent_workflow.py`: bổ sung unit test kiểm tra đồng bộ file, chặn path traversal và endpoint trả về HTML/404.
+- **Nút hành động gọn dạng icon-hover trên thẻ Agent (`dashboard/index.html`, `dashboard/app.js?v=86`):**
+  - Thêm nút **Quy trình** mở modal `#agent-workflow-dialog` xem trực tiếp trang quy trình Archify (kèm nút mở tab mới).
+  - Thu gọn các nút `Quy trình`, `Sửa / Điều phối`, `Xóa` về 1 hàng chỉ hiển thị biểu tượng mặc định và trượt mở nhãn chữ khi di chuột hoặc focus.
+
 ## [1.9.8] - 2026-12-02
 - **Nhóm agent "Việc thường xuyên PKTTC" đặt ngay dưới "Hệ thống" và cập nhật agent `XNKL thanh, quyết toán`:**
   - `dashboard/app.js`, `dashboard/index.html`: bổ sung nhóm `Việc thường xuyên PKTTC` vào `GROUP_ICONS`, `getGroupIcon()`, `preferredOrder` (ngay sau `Hệ thống`), datalist gợi ý và nâng `app.js?v=85`.
@@ -18,6 +29,19 @@
   - `CLAUDE.md`: thêm mục "Tiêu chuẩn, quy chuẩn, định mức (kích hoạt theo từ khóa)" (6 dòng). Chỉ khi việc nhắc tiêu chuẩn/định mức mới đọc `HUONG_DAN_KURO.md` trong kho `03_Tieu_chuan_TCVN_QCVN_va_Dinh_muc`, nên phiên không liên quan không tốn thêm token. Cập nhật luật kho mạng: thư mục NGHIA được đọc/ghi/xóa, nơi khác chỉ đọc.
   - Phần trên kho mạng (không theo git): `HUONG_DAN_KURO.md` thêm mục 8 (quy tắc tra mặc định) và mục 9 (nhắc chưng cất), công cụ `cong_cu\cho_chung_cat.py`, thư mục hàng đợi `CHO_CHUNG_CAT\` (mỗi máy một tệp), `NHAT_KY_QUY_TAC.md`.
   - Đã thử công cụ hàng đợi (nhắc, trùng mã giữa hai máy, từ chối, tổng hợp) trên thư mục tạm. CHƯA thử qua phiên Kuro thật với từng bộ não (Claude, agy, codex) và chưa mở dashboard kiểm icon agent mới.
+
+## [1.9.6] - 2026-12-02 (chưa phát hành)
+- **Gop plugin Convert Font (TextHub) vao plugin AutoCAD PKTTC, mot menu KTTC chung, ten lenh tieng Viet (`pkttc-cad` 1.0.2):**
+  - Van de: bundle `pkttc-cad` da nap dung (lenh `PKCAD_*`, 83 AutoLISP chay duoc) nhung khong co menu; ban thu dau (menu bang LISP) lai de mat nhom "Text" cua TextHub khi khoi dong lai AutoCAD vi menu KTTC bi tao truoc.
+  - `goi/texthub` chuyen vao `goi/pkttc-cad/texthub-cad` (cung skill `texthub-cad`, script, kho font); chi con MOT plugin trong Cai dat > Plugins, `goi.json` khai 2 skill va `thay_the: [autocad, texthub]`. `pkttc_setup.py` cai/go/kiem tra ca 2 bundle trong AutoCAD (van la `PKTTC.CAD.bundle` + `PKTTC.TextHub.bundle`, chua gop thanh mot DLL).
+  - Menu KTTC viet bang C# trong `Pkttc.Cad.dll` (`MenuKttc.cs`, ca .NET 4.8 va .NET 8): nhom **Chung** (doi ten tu PKTTC CAD; bo lenh RR) va nhom **Doi font sang Unicode** (TextHub, chi hien tren AutoCAD 2020). Moi muc: ten tieng Viet ben trai, lenh goc ben phai (tab). Tao truoc nhom "Text" cu cua TextHub neu no chen vao truoc. Loi ghi o `%LOCALAPPDATA%\PKTTC\menu.log`.
+  - Da bo menu LISP ban thu dau khoi `PKTTC_Loader.lsp`. DLL .NET 4.8 va .NET 8 build lai thanh cong; `config.sync_bundled` don skill cua goi da go va bat goi thay the.
+  - CHUA THU tren AutoCAD that: menu C# chua duoc nap thu (ket noi AutoCAD bi ngat luc kiem), can khoi dong lai AutoCAD de kiem menu, ky tu tab (cot lenh ben phai) va chu co dau.
+  - Chua giai thich duoc: hop thoai Text Style hien "ARIALUNI.ttf" thay vi "Arial Unicode MS" du font da cai (Windows thay ho font, XData style dung, do chu co dau ra dung).
+  - **Font chuan doi tu Arial Unicode MS sang Arial (`pkttc-cad` 1.0.3, TextHub 0.9.4):** Arial Unicode MS xau va khong co chu dam. Style moi `Arial-20`, `Arial`, `Arial-35`, `Arial-50` (2 cai sau dam that, file `arialbd.ttf`). `PKCAD_INIT` va lenh `111` doi TEN style cu `Arial Unicode MS*` (chu va Dim dang dung tu theo) roi dat font Arial. Da tao lai 4 mau `.dwt`, `.dws`, `PT-BLOCKS.dwg`, `PT-TITLEBLOCK.dwg` bang AutoCAD 2020 that; Layout A1/A3 dat san thiet bi `AutoCAD PDF (General Documentation)`. TextHub: font dich mac dinh Arial (build lai DLL, 19/19 PlanTests dat), bo Arial khoi danh sach "font loi".
+  - **Nguyen nhan "Arial thuong mat chu Viet" (ghi nhan truoc day) la do thiet bi PDF, khong phai font:** thu that tren AutoCAD 2020 thi man hinh ve du chu Viet; PDF tu `DWG To PDF.pc3` va `AutoCAD PDF (Smallest File)` KHONG nhung Arial thuong (chu dam van nhung nen kho nhan ra) con 3 thiet bi `AutoCAD PDF (General Documentation / High Quality Print / Web and Mobile)` nhung dung. Ky tu Arial khong co (`⌀ ℃ ㎡ ① ⇒ ✓ ₂`...) va cach thay: `pkttc-cad/references/KY_TU_DAC_BIET.md`.
+  - **02/12/2026 (pkttc-cad 1.0.5, TextHub 0.9.5):** quy tac ve chi dung bo Arial: chu Dim la `Arial` (`Arial-20` cho chu 2,0 mm), `uv-abc` SHX chi con la style tuy chon tao san. TextHub: font dich mac dinh cho nguon SHX cung la Arial. Bo `ARIALUNI.ttf` (Arial Unicode MS, 23 MB) khoi kho font. Tao lai mau voi DimStyle va chu ky hieu dung Arial. Menu KTTC thu lai khi AutoCAD khoi dong bang COM.
+  - Da thu tren AutoCAD 2020 that: `PKCAD_INIT` (DLL C#) doi ten style cu `Arial Unicode MS*` thanh `Arial*`, DIMTXSTY D50/DM500 = Arial, DA3-50 = Arial-20; menu KTTC du 2 nhom, nhan tieng Viet, tab, macro.
 
 ## [1.9.5] - 2026-12-02
 - **Sửa lỗi Kuro Desktop bị đơ cứng 100% CPU ngay khi mở:**

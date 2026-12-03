@@ -169,7 +169,20 @@ def save_workspaces_config(cfg: dict):
 
 
 def get_default_workspace() -> Path:
-    default_dir = config.ROOT / "projects" / "DuAn_KhoiTao"
+    """Dự án mặc định khi người dùng chưa chọn thư mục: <brain>/DuAn_KhoiTao (bản cũ ở projects/, tự chuyển sang)."""
+    default_dir = config.BRAIN / "DuAn_KhoiTao"
+    old = config.ROOT / "projects" / "DuAn_KhoiTao"
+    if old.is_dir() and not default_dir.exists():
+        default_dir.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(old), str(default_dir))   # giữ nguyên tệp người dùng đã để trong dự án mặc định cũ
+        cfg = get_workspaces_config()
+        if cfg:
+            doi = lambda p: str(default_dir) if p and store.normalize_workspace(p) == store.normalize_workspace(str(old)) else p
+            cfg["active"] = doi(cfg.get("active"))
+            for r in cfg.get("recent") or []:
+                if isinstance(r, dict):
+                    r["path"] = doi(r.get("path"))
+            save_workspaces_config(cfg)
     if not default_dir.is_dir():
         default_dir.mkdir(parents=True, exist_ok=True)
         readme = default_dir / "README.md"
@@ -182,11 +195,11 @@ def get_default_workspace() -> Path:
 
 
 def active_workspace_dir() -> Path:
+    def_ws = get_default_workspace()   # gọi trước để chuyển dự án mặc định cũ (nếu có) trước khi đọc cấu hình
     cfg = get_workspaces_config()
     act = (cfg.get("active") or "").strip()
     if act and Path(act).is_dir():
         return Path(act).resolve()
-    def_ws = get_default_workspace()
     save_workspaces_config({
         "active": str(def_ws.resolve()),
         "recent": [
@@ -248,6 +261,17 @@ Trách nhiệm của bạn là nhận bài toán tổng thể từ kỹ sư hạ
     return {}, ""
 
 
+def find_agent_workflow_html(slug: str) -> Path | None:
+    """Tìm file HTML quy trình/giới thiệu của agent theo slug."""
+    if not slug or not re.fullmatch(r"[a-zA-Z0-9_-]+", slug):
+        return None
+    for d in (config.BRAIN / "agents", config.ROOT / "agents"):
+        for cand in (d / "quy-trinh" / f"{slug}.html", d / f"{slug}.quy-trinh.html", d / f"{slug}.html"):
+            if cand.is_file():
+                return cand
+    return None
+
+
 def list_agents_info() -> list[dict]:
     """Danh sách tất cả agent cho giao diện web (Kuro Core + các kỹ sư chuyên môn)."""
     agents = [{
@@ -263,6 +287,7 @@ def list_agents_info() -> list[dict]:
         "is_team": False,
         "is_core": True,
         "pinned": True,
+        "has_workflow_guide": find_agent_workflow_html("kuro-core") is not None,
     }]
     seen = {"kuro-core"}
     for d in (config.BRAIN / "agents", config.ROOT / "agents"):
@@ -294,6 +319,7 @@ def list_agents_info() -> list[dict]:
                 "icon": "team" if is_team else slug,
                 "is_core": False,
                 "pinned": True,
+                "has_workflow_guide": find_agent_workflow_html(slug) is not None,
             })
     return agents
 

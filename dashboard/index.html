@@ -147,6 +147,20 @@
   .btn-link { background:none; border:none; color:var(--cyan); cursor:pointer; font:inherit; padding:0; }
   .btn-link:hover { text-decoration:underline; }
 
+  /* Modal xem quy trình hoạt động Agent (Archify) */
+  #agent-workflow-dialog { width:min(1240px, calc(100vw - 32px)); height:min(88vh, 860px); padding:0; }
+  .aw-wrap { display:flex; flex-direction:column; height:100%; background:var(--panel-solid); }
+  .aw-header {
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:12px 18px; border-bottom:1px solid var(--line); background:rgba(0,0,0,.35); flex:none;
+  }
+  .aw-title-zone { display:flex; align-items:center; gap:10px; min-width:0; }
+  .aw-title { margin:0; font:700 15px/1.2 var(--hud); letter-spacing:.05em; color:var(--cyan-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .aw-sub { display:block; color:var(--muted); font-size:12px; margin-top:2px; }
+  .aw-actions { display:flex; align-items:center; gap:8px; flex:none; }
+  .aw-body { flex:1; min-height:0; background:#0b1117; }
+  #aw-frame { width:100%; height:100%; border:none; display:block; background:#ffffff; }
+
   /* Modal xem trước tệp tin (File Preview Modal) */
   #file-preview-dialog { width:min(860px, calc(100vw - 32px)); height:min(680px, calc(100vh - 48px)); }
   .file-preview-wrap { display:flex; flex-direction:column; height:100%; background:var(--panel-solid); }
@@ -654,17 +668,36 @@
   }
 
   .agent-card-actions {
-    display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 2px;
+    display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: 5px; margin-top: 2px;
   }
   .btn-agent-act {
-    padding: 3px 8px; font: 600 10px/1 var(--hud); letter-spacing: .05em; text-transform: uppercase;
-    border-radius: 3px; background: rgba(255,255,255,.05); border: 1px solid var(--line);
-    color: var(--muted); cursor: pointer; transition: all .15s; display: inline-flex; align-items: center; gap: 4px;
+    height: 26px; min-width: 26px; padding: 0 7px; font: 600 10px/1 var(--hud); letter-spacing: .04em; text-transform: uppercase;
+    border-radius: 5px; background: rgba(255,255,255,.05); border: 1px solid var(--line);
+    color: var(--muted); cursor: pointer; transition: all .18s ease; display: inline-flex; align-items: center; justify-content: center; gap: 0;
+    white-space: nowrap; overflow: hidden; flex: 0 0 auto;
   }
-  .btn-agent-act:hover {
+  .btn-agent-act .btn-act-label {
+    display: inline-block; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; margin-left: 0;
+    transition: max-width .22s ease, opacity .18s ease, margin-left .18s ease;
+  }
+  .btn-agent-act:hover,
+  .btn-agent-act:focus-visible {
+    padding: 0 9px;
     color: var(--cyan-soft); border-color: var(--cyan); background: rgba(34,211,238,.1);
   }
-  .btn-agent-act.danger:hover {
+  .btn-agent-act:hover .btn-act-label,
+  .btn-agent-act:focus-visible .btn-act-label {
+    max-width: 120px; opacity: 1; margin-left: 5px;
+  }
+  .btn-agent-act.guide {
+    color: var(--cyan-soft); border-color: rgba(34,211,238,.38); background: rgba(34,211,238,.08);
+  }
+  .btn-agent-act.guide:hover,
+  .btn-agent-act.guide:focus-visible {
+    color: #ffffff; border-color: var(--cyan); background: rgba(34,211,238,.2);
+  }
+  .btn-agent-act.danger:hover,
+  .btn-agent-act.danger:focus-visible {
     color: #ef4444; border-color: #ef4444; background: rgba(239,68,68,.12);
   }
 
@@ -3697,11 +3730,25 @@
     border: 1px solid var(--line);
     border-radius: 7px;
     color: var(--text-2);
+    padding: 0 7px;
   }
-  body .btn-agent-act:hover {
+  body .btn-agent-act:hover,
+  body .btn-agent-act:focus-visible {
+    padding: 0 9px;
     background: var(--accent-tint);
     border-color: var(--accent-border);
     color: var(--accent);
+  }
+  body .btn-agent-act.guide {
+    background: var(--accent-tint);
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+  body .btn-agent-act.guide:hover,
+  body .btn-agent-act.guide:focus-visible {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
   }
 
   /* Chân cột trái */
@@ -4934,7 +4981,8 @@
   body dialog::backdrop,
   body #version-dialog::backdrop,
   body #remote-dialog::backdrop,
-  body #workspace-rules-dialog::backdrop {
+  body #workspace-rules-dialog::backdrop,
+  body #agent-workflow-dialog::backdrop {
     background: var(--backdrop-bg);
     backdrop-filter: blur(5px);
   }
@@ -5488,11 +5536,15 @@
     border-color: var(--accent-border);
   }
 
-  body .file-preview-wrap { background: var(--surface); }
-  body .fp-header {
+  body .file-preview-wrap,
+  body .aw-wrap { background: var(--surface); }
+  body .fp-header,
+  body .aw-header {
     background: var(--card);
     border-bottom: 1.5px solid var(--line);
   }
+  body .aw-title { color: var(--text); }
+  body .aw-body { background: var(--content-bg); }
   body .fp-body { background: var(--content-bg); color: var(--text-2); }
   body .fp-body pre { color: var(--text); font-family: var(--mono); }
 
@@ -5904,6 +5956,7 @@
 
   /* Nút ẩn/hiện Kuro pet (cửa sổ riêng, specs/004) */
   .btn-pet-img { width: 16px; height: 16px; display: block; }
+  .bn-brain-ic { width: 18px; height: 18px; display: block; }
   #btn-pet:not(.is-on) .btn-pet-img { opacity: .5; filter: grayscale(1); }
 
   @keyframes kuroMiniPulse {
@@ -6109,7 +6162,7 @@
         <span class="ws-banner-icon"><svg class="ic ic-md ic-accent" aria-hidden="true"><use href="#ic-folder-open"/></svg></span>
         <div class="ws-banner-meta">
           <div class="ws-banner-name" id="ws-active-name">DuAn_KhoiTao</div>
-          <div class="ws-banner-path" id="ws-active-path">C:\Kuro-os\Kuro\projects\DuAn_KhoiTao</div>
+          <div class="ws-banner-path" id="ws-active-path">C:\Kuro-os\Kuro\brains\Brain Default\DuAn_KhoiTao</div>
         </div>
       </div>
       <button type="button" class="btn-ws-switch" id="btn-ws-banner-switch" title="Mở hộp thoại Windows chọn thư mục mới">ĐỔI</button>
@@ -6227,7 +6280,7 @@
         <span class="btn-text">Bóng chat</span>
       </button>
       <button id="btn-bo-nao" class="btn-hdr" type="button" title="Bộ não: mạng tri thức, ký ức, tự học của Kuro">
-        <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-book-open"/></svg></span>
+        <span class="btn-icon"><svg xmlns="http://www.w3.org/2000/svg" class="bn-brain-ic" aria-hidden="true" viewBox="-4 -4 136 136" fill="none">  <style> .obsAnim_pulse { stroke-dasharray: 14 54; stroke-dashoffset: 68; animation: obsAnim_flow 2.2s linear infinite; } .obsAnim_pulse2 { stroke-dasharray: 12 58; stroke-dashoffset: 70; animation: obsAnim_flow 2.7s linear infinite reverse; } .obsAnim_node { transition: opacity 0.25s ease; opacity: 0.8; } .obsAnim_core { animation: obsAnim_breathe 2.4s ease-in-out infinite; transform-origin: center; transform-box: fill-box; } #btn-bo-nao:hover .obsAnim_pulse, #btn-bo-nao:hover .obsAnim_pulse2 { animation-duration: 0.85s; } #btn-bo-nao:hover .obsAnim_node { opacity: 1; } @keyframes obsAnim_flow { to { stroke-dashoffset: 0; } } @keyframes obsAnim_breathe { 0%, 100% { opacity: 0.88; transform: scale(1); } 50% { opacity: 1; transform: scale(1.18); } } @media (prefers-reduced-motion: reduce) { .obsAnim_pulse, .obsAnim_pulse2, .obsAnim_core { animation: none; } } </style><g><line x1="57" y1="16" x2="41" y2="20" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="71" y1="16" x2="87" y2="20" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="41" y1="20" x2="25" y2="33" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="87" y1="20" x2="103" y2="33" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="33" x2="16" y2="51" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="33" x2="112" y2="51" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="51" x2="16" y2="71" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="51" x2="112" y2="71" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="71" x2="25" y2="90" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="71" x2="103" y2="90" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="90" x2="40" y2="105" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="90" x2="88" y2="105" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="40" y1="105" x2="56" y2="110" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="88" y1="105" x2="72" y2="110" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="57" y1="16" x2="55" y2="38" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="71" y1="16" x2="73" y2="38" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="55" y1="38" x2="53" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="73" y1="38" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="53" y1="63" x2="55" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="75" y1="63" x2="73" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="55" y1="87" x2="56" y2="110" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="73" y1="87" x2="72" y2="110" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="57" y1="16" x2="36" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="71" y1="16" x2="92" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="41" y1="20" x2="36" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="87" y1="20" x2="92" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="33" x2="36" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="33" x2="92" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="55" y1="38" x2="36" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="73" y1="38" x2="92" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="33" x2="33" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="33" x2="95" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="51" x2="33" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="51" x2="95" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="71" x2="33" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="71" x2="95" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="36" y1="44" x2="33" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="92" y1="44" x2="95" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="71" x2="38" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="71" x2="90" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="90" x2="38" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="90" x2="90" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="40" y1="105" x2="38" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="88" y1="105" x2="90" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="33" y1="66" x2="38" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="95" y1="66" x2="90" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="36" y1="44" x2="53" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="92" y1="44" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="33" y1="66" x2="53" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="95" y1="66" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="38" y1="87" x2="53" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="90" y1="87" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="38" y1="87" x2="55" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="90" y1="87" x2="73" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="40" y1="105" x2="55" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="88" y1="105" x2="73" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="55" y1="38" x2="73" y2="38" stroke="currentColor" stroke-opacity="0.55" stroke-width="2.01" stroke-linecap="round" /><line x1="53" y1="63" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.55" stroke-width="2.01" stroke-linecap="round" /><line x1="55" y1="87" x2="73" y2="87" stroke="currentColor" stroke-opacity="0.55" stroke-width="2.01" stroke-linecap="round" /> <g stroke="currentColor" stroke-width="2.19" stroke-linecap="round" fill="none"> <path class="obsAnim_pulse" d="M25,33 L36,44 L53,63 L75,63 L92,44 L103,33" /> <path class="obsAnim_pulse2" d="M16,71 L33,66 L53,63 L75,63 L95,66 L112,71" /> <path class="obsAnim_pulse" d="M40,105 L38,87 L55,87 L73,87 L90,87 L88,105" /> <path class="obsAnim_pulse2" d="M41,20 L57,16 L55,38 L73,38 L71,16 L87,20" /> </g><circle class="obsAnim_node" cx="57" cy="16" r="2.9" fill="currentColor" /><circle class="obsAnim_node" cx="71" cy="16" r="2.9" fill="currentColor" /><circle class="obsAnim_node" cx="41" cy="20" r="3.1" fill="currentColor" /><circle class="obsAnim_node" cx="87" cy="20" r="3.1" fill="currentColor" /><circle class="obsAnim_node" cx="25" cy="33" r="3.3" fill="currentColor" /><circle class="obsAnim_node" cx="103" cy="33" r="3.3" fill="currentColor" /><circle class="obsAnim_node" cx="16" cy="51" r="3.5" fill="currentColor" /><circle class="obsAnim_node" cx="112" cy="51" r="3.5" fill="currentColor" /><circle class="obsAnim_node" cx="16" cy="71" r="3.4" fill="currentColor" /><circle class="obsAnim_node" cx="112" cy="71" r="3.4" fill="currentColor" /><circle class="obsAnim_node" cx="25" cy="90" r="3.2" fill="currentColor" /><circle class="obsAnim_node" cx="103" cy="90" r="3.2" fill="currentColor" /><circle class="obsAnim_node" cx="40" cy="105" r="3.1" fill="currentColor" /><circle class="obsAnim_node" cx="88" cy="105" r="3.1" fill="currentColor" /><circle class="obsAnim_node" cx="56" cy="110" r="2.9" fill="currentColor" /><circle class="obsAnim_node" cx="72" cy="110" r="2.9" fill="currentColor" /><circle class="obsAnim_node" cx="55" cy="38" r="3.9" fill="currentColor" /><circle class="obsAnim_node" cx="73" cy="38" r="3.9" fill="currentColor" /><circle class="obsAnim_node obsAnim_core" cx="53" cy="63" r="4.9" fill="currentColor" /><circle class="obsAnim_node obsAnim_core" cx="75" cy="63" r="4.9" fill="currentColor" /><circle class="obsAnim_node" cx="55" cy="87" r="3.9" fill="currentColor" /><circle class="obsAnim_node" cx="73" cy="87" r="3.9" fill="currentColor" /><circle class="obsAnim_node" cx="36" cy="44" r="4.2" fill="currentColor" /><circle class="obsAnim_node" cx="92" cy="44" r="4.2" fill="currentColor" /><circle class="obsAnim_node" cx="33" cy="66" r="4.4" fill="currentColor" /><circle class="obsAnim_node" cx="95" cy="66" r="4.4" fill="currentColor" /><circle class="obsAnim_node" cx="38" cy="87" r="3.9" fill="currentColor" /><circle class="obsAnim_node" cx="90" cy="87" r="3.9" fill="currentColor" /></g></svg></span>
         <span class="btn-text">Bộ não</span>
       </button>
       <button id="btn-pet" class="btn-hdr" type="button" title="Ẩn/hiện Kuro pet" hidden>
@@ -7231,6 +7284,28 @@
   </div>
 </dialog>
 
+<!-- DIALOG XEM QUY TRÌNH HOẠT ĐỘNG AGENT (ARCHIFY) -->
+<dialog id="agent-workflow-dialog" aria-labelledby="aw-title">
+  <div class="aw-wrap">
+    <div class="aw-header">
+      <div class="aw-title-zone">
+        <span class="fp-icon"><svg class="ic ic-md ic-accent" aria-hidden="true"><use href="#ic-book-open"/></svg></span>
+        <div style="min-width:0;">
+          <h3 id="aw-title" class="aw-title">Quy trình hoạt động</h3>
+          <small id="aw-sub" class="aw-sub">Hướng dẫn và sơ đồ hoạt động (Archify)</small>
+        </div>
+      </div>
+      <div class="aw-actions">
+        <button id="btn-aw-newtab" class="btn" type="button" title="Mở trang quy trình trong tab trình duyệt mới"><svg class="ic ic-xs" aria-hidden="true"><use href="#ic-external-link"/></svg><span>Mở tab mới</span></button>
+        <button id="btn-aw-close" class="btn" type="button"><svg class="ic ic-xs" aria-hidden="true"><use href="#ic-x"/></svg><span>Đóng</span></button>
+      </div>
+    </div>
+    <div class="aw-body">
+      <iframe id="aw-frame" title="Quy trình hoạt động của Agent"></iframe>
+    </div>
+  </div>
+</dialog>
+
 <!-- DIALOG QUẢN LÝ PHIÊN BẢN & CẬP NHẬT KURO -->
 <dialog id="version-dialog" aria-labelledby="vd-title">
   <div class="version-dialog-wrap">
@@ -7636,7 +7711,7 @@
 <div class="kuro-resize-handle kuro-rh-se" data-edge="bottom-right"></div>
 
 <script src="pet.js?v=4"></script>
-<script src="app.js?v=85"></script>
+<script src="app.js?v=86"></script>
 <script src="so-tay.js?v=8"></script>
 <script src="bo-nao.js?v=5"></script>
 </body>

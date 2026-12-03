@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import shutil
+from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -497,18 +498,29 @@ def save_env(updates: dict[str, str]) -> None:
 
 BRAIN_CLAUDE_MD = """# Brain của Kuro
 
-- `memory/MEMORY.md`: mục lục ký ức, mỗi dòng trỏ tới một file trong `memory/facts/`.
+Thư mục này mở được bằng Obsidian (một vault): mọi tệp là Markdown thường, người và Kuro cùng đọc, cùng ghi.
+
+- `memory/MEMORY.md`: mục lục ký ức, mỗi dòng `- [Tiêu đề](facts/<slug>.md): mô tả ngắn`.
+  Link GIỮA CÁC TỆP TRONG BRAIN (MEMORY.md, facts/, wiki/) luôn tương đối như vậy, không dùng `file:///` (Obsidian không nối được).
+  Luật này không áp dụng cho câu trả lời chat: tệp kết quả vẫn ghi đường dẫn tuyệt đối hoặc `file:///` như cũ.
 - Gặp thông tin bền vững về người dùng (nghề, dự án, sở thích, quyết định) thì ghi một file
   `memory/facts/<slug>.md` (frontmatter `type: user|preference|business|decision`) và thêm 1 dòng vào MEMORY.md.
   Trùng thì sửa file cũ, không tạo bản sao.
-- `sources/`: tài liệu gốc người dùng đưa vào, chỉ đọc. `wiki/`: tri thức đã chưng cất, có `[[liên kết]]`.
+- `sources/`: tài liệu gốc người dùng đưa vào, chỉ đọc.
+- `wiki/`: tri thức đã chưng cất (quy trình, bài học, biện pháp mẫu), liên kết bằng `[[tên-ghi-chú]]`.
+- `wiki/_graphify/`: graphify sinh lại mỗi lần build, KHÔNG sửa tay. Ghi chú trong `wiki/` chỉ link sang.
+- graphify (lớp máy): dựng đồ thị từ `sources/` bằng
+  `/graphify sources --obsidian --obsidian-dir wiki/_graphify` (lần sau thêm `--update`).
+  Có `graphify-out/graph.json` thì chạy `graphify query "<câu hỏi>"` trước khi đọc tràn `sources/`.
+  Trích tài liệu tốn token: chỉ chạy khi người dùng yêu cầu, theo lô. Không trỏ graphify vào kho mạng công ty.
+- `DuAn_KhoiTao/`: thư mục dự án mặc định khi người dùng chưa chọn dự án (tệp kết quả, `tinh-toan/`). Không phải tri thức của não, không ghi ký ức vào đây.
 - Skill nằm ở `.claude/skills/<slug>/SKILL.md`.
 """
 
 
 def ensure_dirs() -> None:
     STATE.mkdir(parents=True, exist_ok=True)
-    for sub in ("memory/facts", "sources", "wiki", ".claude/skills", "agents"):
+    for sub in ("memory/facts", "sources", "wiki", ".claude/skills", "agents", "agents/quy-trinh"):
         (BRAIN / sub).mkdir(parents=True, exist_ok=True)
     mem = BRAIN / "memory" / "MEMORY.md"
     if not mem.exists():
@@ -540,13 +552,40 @@ def sync_bundled() -> None:
     seen = json.loads(log.read_text(encoding="utf-8")) if log.is_file() else {}
     pairs = [(s.parent, BRAIN / ".claude" / "skills" / s.parent.name) for s in (ROOT / "skills").glob("*/SKILL.md")]
     pairs += [(a, BRAIN / "agents" / a.name) for a in (ROOT / "agents").glob("*.md")]
+    qt_dir = ROOT / "agents" / "quy-trinh"
+    if qt_dir.is_dir():
+        pairs += [
+            (f, BRAIN / "agents" / "quy-trinh" / f.name)
+            for f in sorted(qt_dir.iterdir())
+            if f.is_file() and (f.suffix.lower() == ".html" or f.name.lower().endswith(".archify.md"))
+        ]
     goi = STATE / "goi-cai.json"   # gói tiện ích tùy chọn (server/goi.py): chỉ gói người dùng đã yêu cầu cài
     cai = json.loads(goi.read_text(encoding="utf-8")) if goi.is_file() else {}
-    for gid in [k for k, v in cai.items() if v.get("nguon") != "external" and not (ROOT / "goi" / k / "goi.json").is_file()]:
-        # Gói tích hợp đã bị gỡ khỏi mã nguồn (vd 'autocad' thay bằng 'pkttc-cad'): dọn skill mồ côi, bỏ khỏi danh sách đã cài
+    manifests = {}
+    for mf in (ROOT / "goi").glob("*/goi.json"):
+        try:
+            manifests[mf.parent.name] = json.loads(mf.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+    thay = {old: nid for nid, m in manifests.items() for old in m.get("thay_the") or []}   # goi.json: "thay_the": ["id cu", ...]
+    doi = False
+    for gid in [k for k, v in cai.items() if v.get("nguon") != "external" and k not in manifests]:
+        # Gói tích hợp đã bị gỡ khỏi mã nguồn: dọn skill mồ côi; nếu có gói thay thế thì bật gói đó (vd 'autocad', 'texthub' -> 'pkttc-cad')
         g = cai.pop(gid)
         for s in g.get("skills") or ([g["skill"]] if g.get("skill") else []):
             shutil.rmtree(BRAIN / ".claude" / "skills" / s, ignore_errors=True)
+        nid = thay.get(gid)
+        if nid and nid not in cai and (os.environ.get("KURO_MO_KHOA_CAI") or not manifests[nid].get("khoa_cai")):   # gói thay thế đang khóa cài thì không tự bật
+            cai[nid] = {"agents": [], "mcp": [], "nguon": "builtin", "cai_luc": datetime.now().isoformat(timespec="seconds")}
+        doi = True
+    for gid, g in cai.items():   # gói tích hợp thêm/bớt skill ở bản mới: lấy theo goi.json hiện tại
+        m = manifests.get(gid)
+        if m and g.get("nguon") != "external":
+            want = [x for x in dict.fromkeys([m.get("skill", "")] + list(m.get("skills") or [])) if x]
+            if want != (g.get("skills") or []):
+                g["skills"], g["skill"] = want, want[0] if want else ""
+                doi = True
+    if doi:
         goi.write_text(json.dumps(cai, indent=1, ensure_ascii=False), encoding="utf-8")
     for gid, g in cai.items():
         base = (STATE / "plugins" / gid) if g.get("nguon") == "external" else (ROOT / "goi" / gid)
@@ -568,6 +607,7 @@ def sync_bundled() -> None:
                 print(f"[goi-kem] giữ bản bạn đã sửa: {dst.name}")
                 continue
             shutil.rmtree(dst) if dst.is_dir() else dst.unlink()
+        dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(src, dst) if src.is_dir() else shutil.copy2(src, dst)
         seen[key] = new
     log.write_text(json.dumps(seen, indent=1, ensure_ascii=False), encoding="utf-8")

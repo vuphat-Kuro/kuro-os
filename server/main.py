@@ -1209,7 +1209,20 @@ def get_agent_detail(slug: str):
         "model": (meta.get("model") or "").strip(),
         "prompt": body,
         "is_core": slug == "kuro-core",
+        "has_workflow_guide": engine.find_agent_workflow_html(slug) is not None,
     }
+
+
+@app.get("/api/agents/{slug}/workflow")
+def get_agent_workflow(slug: str):
+    p = engine.find_agent_workflow_html(slug)
+    if not p:
+        raise HTTPException(404, "Cộng sự này chưa có tài liệu quy trình")
+    return FileResponse(
+        p,
+        media_type="text/html; charset=utf-8",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @app.put("/api/agents/{slug}")
