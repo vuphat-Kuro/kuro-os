@@ -15,7 +15,7 @@ from pathlib import Path
 import goi
 import workspace_rules
 
-# Bảng TCVN3 (ABC) -> Unicode, lấy từ goi/texthub/.../charsets.csv (bộ chữ thường, không tính font chữ hoa "H")
+# Bảng TCVN3 (ABC) -> Unicode, lấy từ goi/pkttc-cad/texthub-cad/nguon/texthub_s1/data/charsets.csv (bộ chữ thường, không tính font chữ hoa "H")
 _TCVN3 = str.maketrans(
     "¡¢£¤¥¦§¨©ª«¬\xad®µ¶·¸¹»¼½¾ÆÇÈÉÊËÌÎÏÐÑÒÓÔÕÖ×ØÜÝÞßáâãäåæçèéêëìíîïñòóôõö÷øùúûüýþ",
     "ĂÂÊÔƠƯĐăâêôơưđàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ")

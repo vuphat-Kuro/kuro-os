@@ -58,9 +58,9 @@
 (defun c:99 () (PK004:set-layer "9"))
 
 ;; --- ON / OFF / ISOLATE LAYER ---
-(defun c:AS () (pk:begin "AS" '() nil nil) (command "_.LAYON")  (while (> (logand (getvar "CMDACTIVE") 3) 0) (command pause)) (pk:end) (princ))
-(defun c:AD () (pk:begin "AD" '() nil nil) (command "_.LAYOFF") (while (> (logand (getvar "CMDACTIVE") 3) 0) (command pause)) (pk:end) (princ))
-(defun c:AF () (pk:begin "AF" '() nil nil) (command "_.LAYISO") (while (> (logand (getvar "CMDACTIVE") 3) 0) (command pause)) (pk:end) (princ))
+(defun c:AS () (vl-cmdf "_.LAYON") (princ))
+(defun c:AD () (vl-cmdf "_.LAYOFF") (princ))
+(defun c:AF () (vl-cmdf "_.LAYISO") (princ))
 
 ;; ======================================================================================================================
 ;; 222 & 333 Hide & Show Objects (Da sua loi typo / WhatNext SSet)

@@ -1,7 +1,7 @@
 (vl-load-com)
 ;; ======================================================================================================================
-;; SDS - Chuan hoa cac Dimension tren ban ve theo quy chuan PT-CAD (DIMTXSTY = uv-abc, BYLAYER, T/A3 2.5/2.0mm)
-;; Da nang cap 2026-12-01 (thay the KT/mau 8 cu bang uv-abc/BYLAYER, co pk:begin/pk:end)
+;; SDS - Chuan hoa cac Dimension tren ban ve theo quy chuan PT-CAD (DIMTXSTY = Arial / Arial-20, BYLAYER, T/A3 2.5/2.0mm)
+;; Da nang cap 2026-12-01 (thay the KT/mau 8 cu bang Arial/BYLAYER, co pk:begin/pk:end)
 ;; ======================================================================================================================
 (defun C:SDS ( / htKw scopeKw ss isSmall txtH aszH exeH gapH )
   (pk:begin "SDS"
@@ -32,7 +32,7 @@
   (if ss
     (progn
       (vl-cmdf "_.DIMOVERRIDE"
-        "DIMTXSTY" "uv-abc"
+        "DIMTXSTY" (if isSmall "Arial-20" "Arial")
         "DIMCLRD"  256
         "DIMCLRE"  256
         "DIMCLRT"  3
@@ -49,7 +49,7 @@
         "DIMTMOVE" 2
         "" ss ""
       )
-      (princ (strcat "\n[PT-CAD SDS] Da chuan hoa " (itoa (sslength ss)) " doi tuong Dimension (uv-abc, BYLAYER, H=" htKw "mm)."))
+      (princ (strcat "\n[PT-CAD SDS] Da chuan hoa " (itoa (sslength ss)) " doi tuong Dimension (Arial, BYLAYER, H=" htKw "mm)."))
     )
     (princ "\n[PT-CAD SDS] Khong co doi tuong Dimension nao duoc chon/tim thay.")
   )

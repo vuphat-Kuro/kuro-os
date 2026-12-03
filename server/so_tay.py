@@ -5,6 +5,7 @@
 Phân giải [[tên]] như Obsidian: khớp đường dẫn tương đối, không thì khớp tên tệp (không phân biệt hoa thường); trùng tên
 thì ưu tiên cùng thư mục với ghi chú đang trỏ, rồi đường dẫn ngắn nhất.
 """
+import hashlib
 import os
 import re
 from pathlib import Path
@@ -13,7 +14,8 @@ from urllib.parse import unquote
 import config
 
 TOI_DA, DO_SAU, TEP_TOI_DA = 3000, 8, 2_000_000   # số ghi chú, độ sâu thư mục, byte mỗi tệp
-BO_QUA = {"node_modules", "__pycache__"}          # cộng mọi thư mục bắt đầu bằng "." (.obsidian, .git, .trash...)
+BO_QUA = {"node_modules", "__pycache__", "DuAn_KhoiTao"}   # cộng mọi thư mục bắt đầu bằng "." (.obsidian, .git, .trash...);
+# DuAn_KhoiTao: dự án mặc định nằm trong não, là kho "Dự án đang mở" riêng, không tính vào não
 WIKI = re.compile(r"!?\[\[([^\]\|#\n]*)(?:#[^\]\|\n]*)?(?:\|[^\]\n]*)?\]\]")
 # [chữ](a b.md), [chữ](<a b.md>), [chữ](a%20b.md#mục)
 MD_LINK = re.compile(r"\]\(<?([^)<>#\n]+?\.md)>?(?:#[^)]*)?\)", re.I)
@@ -27,9 +29,21 @@ class XungDot(Exception):
 
 
 def kho_ds() -> list[dict]:
+    """Não hiện hành, dự án đang mở, các thư mục làm việc gần đây trên máy (id ws-<băm>), kho Obsidian riêng."""
     import engine   # nhập muộn: engine nhập nhiều module nặng
-    ds = [{"id": "nao", "ten": "Não Kuro", "goc": str(config.BRAIN)},
+    ds = [{"id": "nao", "ten": f"Não hiện hành ({config.BRAIN.name})", "goc": str(config.BRAIN)},
           {"id": "du_an", "ten": "Dự án đang mở", "goc": str(engine.active_workspace_dir())}]
+    da = {str(Path(k["goc"]).resolve()).lower() for k in ds}
+    for r in engine.get_workspaces_config().get("recent") or []:
+        p = str(r.get("path") or "").strip() if isinstance(r, dict) else ""
+        # bỏ kho mạng (kể cả thư mục NGHIA): quét đệ quy qua mạng chậm và trái luật tra cứu kho công ty
+        if not p or config._chuan_hoa_unc(p).startswith("\\\\") or not Path(p).is_dir():
+            continue
+        rp = str(Path(p).resolve())
+        if rp.lower() not in da:
+            da.add(rp.lower())
+            ds.append({"id": "ws-" + hashlib.sha1(rp.lower().encode("utf-8")).hexdigest()[:8],
+                       "ten": r.get("name") or Path(rp).name, "goc": rp})
     v = os.getenv("KURO_OBSIDIAN_VAULT", "").strip().strip('"')
     if v and Path(v).is_dir():
         ds.append({"id": "obsidian", "ten": "Obsidian của tôi", "goc": v})
@@ -37,6 +51,8 @@ def kho_ds() -> list[dict]:
 
 
 def goc(kho: str) -> Path:
+    if kho == "nao":   # đường nóng: tra ký ức mỗi câu hỏi, khỏi dựng cả danh sách kho
+        return config.BRAIN.resolve()
     for k in kho_ds():
         if k["id"] == kho:
             return Path(k["goc"]).resolve()

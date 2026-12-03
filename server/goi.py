@@ -168,6 +168,7 @@ def _normalize_manifest(raw: dict, gid: str, base_dir: Path, nguon: str) -> dict
         "import": imp_list,
         "mcp": mcp_cfg,
         "kiem_tra": str(raw.get("kiem_tra") or "").strip(),
+        "khoa_cai": "" if os.environ.get("KURO_MO_KHOA_CAI") else str(raw.get("khoa_cai") or "").strip(),   # có chuỗi = gói đang thử nghiệm: chặn cài/cập nhật từ Kuro (lý do hiện cho người dùng); đặt biến môi trường KURO_MO_KHOA_CAI=1 để mở khóa khi thử
         "mcp_tu_khoa": [str(x) for x in raw.get("mcp_tu_khoa") or [] if str(x).strip()],   # có khóa này: MCP chỉ nạp khi câu hỏi nhắc từ khóa
         "mcp_khi_mo": [str(x).lower() for x in raw.get("mcp_khi_mo") or [] if str(x).strip()],   # ... hoặc khi app này đang chạy
         "mcp_cai": bool(raw.get("mcp_cai")),   # script kiem_tra có hành động mcp-install / mcp-uninstall (cài thành phần MCP riêng)
@@ -338,6 +339,8 @@ def cai_dat_may(gid: str, hanh_dong: str) -> dict:
     if action not in _SETUP_ACTIONS:
         raise ValueError(f"Hành động không hợp lệ: '{action}'. Chỉ hỗ trợ: {', '.join(sorted(_SETUP_ACTIONS))}.")
     base, m, nguon = _find_plugin(gid)
+    if m["khoa_cai"] and action in ("install", "fonts-install"):
+        raise ValueError(f"Plugin '{gid}' đang bị khóa cài: {m['khoa_cai']}")
     found = _setup_script(base, m, nguon)
     if not found:
         raise ValueError(f"Plugin '{gid}' không có trình cài đặt phần mềm đi kèm.")
@@ -405,6 +408,7 @@ def danh_sach(kiem_tra: bool = False) -> dict:
                 "mcp_da_cai": _mcp_da_dang_ky(m),
                 "pip": m["pip"],
                 "thieu_pip": thieu,
+                "khoa_cai": m["khoa_cai"],
                 "co_cai_dat_may": bool(setup_info),
                 "trang_thai_may": may_status,
             })
@@ -604,6 +608,8 @@ def mcp_bat(gid: str, bat: bool) -> str:
 
 def cai(gid: str) -> str:
     base, m, nguon = _find_plugin(gid)
+    if m["khoa_cai"] and gid not in da_cai():
+        raise ValueError(f"Plugin '{gid}' đang bị khóa cài: {m['khoa_cai']}")
     pip_specs = _validate_pip_specs(m["pip"])
     mcp_cfg = _validate_mcp(m["mcp"])
 

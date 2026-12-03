@@ -45,8 +45,9 @@ def init() -> None:
         except Exception:
             pass
     try:
-        def_ws = normalize_workspace(str(config.ROOT / "projects" / "DuAn_KhoiTao"))
-        _q("UPDATE sessions SET workspace=? WHERE workspace='' OR workspace IS NULL", (def_ws,))
+        def_ws = normalize_workspace(str(config.BRAIN / "DuAn_KhoiTao"))
+        old_ws = normalize_workspace(str(config.ROOT / "projects" / "DuAn_KhoiTao"))   # vị trí cũ
+        _q("UPDATE sessions SET workspace=? WHERE workspace='' OR workspace IS NULL OR workspace=?", (def_ws, old_ws))
     except Exception:
         pass
 

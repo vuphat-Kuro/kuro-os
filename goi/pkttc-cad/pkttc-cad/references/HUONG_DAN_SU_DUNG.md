@@ -1,7 +1,7 @@
 # Hướng dẫn sử dụng PKTTC CAD Standard (`pkttc-cad`)
 
 ## 1. Khởi tạo & Chuẩn hóa bản vẽ mới hoặc bản vẽ cũ
-- **Bằng lệnh .NET (`PKCAD_INIT`):** Tạo tức thì `76` Master Layer, `5` TextStyle Unicode (`uv-abc`, `Arial Unicode MS-20`, `Arial Unicode MS`, `Arial Unicode MS-35` Bold, `Arial Unicode MS-50` Bold), hệ DimStyle cơ sở `D50`/`DA3-50`/`DM500` và đồng bộ `LTSCALE = 1`, `PSLTSCALE = 1`, `MSLTSCALE = 1`.
+- **Bằng lệnh .NET (`PKCAD_INIT`):** Tạo tức thì `76` Master Layer, `4` TextStyle Arial (`Arial-20`, `Arial`, `Arial-35` Bold, `Arial-50` Bold; chữ Dim cũng dùng Arial). `uv-abc` (SHX) vẫn có sẵn trong bản vẽ nhưng chỉ dùng khi cần, quy tắc vẽ không dùng, hệ DimStyle cơ sở `D50`/`DA3-50`/`DM500` và đồng bộ `LTSCALE = 1`, `PSLTSCALE = 1`, `MSLTSCALE = 1`.
 - **Bằng lệnh AutoLISP (`111`):** Cho phép chọn lọc từng nhóm `[General/Road/Bridge/Temp/All]` và đơn vị `[mm/m]`.
 
 ## 2. Kiểm toán & Xử lý bản vẽ thực tế

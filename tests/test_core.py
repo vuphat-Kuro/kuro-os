@@ -184,6 +184,40 @@ class BoNao(unittest.TestCase):
         self.assertEqual(cum["wiki/vong-vay.md"], cum["memory/facts/coc-van.md"])
         self.assertEqual(cum["wiki/bcsl.md"], -1)
 
+    def test_gop_nhieu_kho(self):
+        """Tích nhiều kho -> một mạng: id '<kho>:<path>', liên kết ngầm chéo kho, kho hỏng thì bỏ qua."""
+        import so_tay
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "bptc.md").write_text(
+                "# BPTC\nVòng vây cọc ván thép Larssen cho hố móng trụ cầu, bơm nước hố móng.", encoding="utf-8")
+            so_tay.kho_ds = lambda: [{"id": "nao", "ten": "não", "goc": self.tmp.name}, {"id": "ws-1", "ten": "dự án", "goc": d}]
+            a = self.bo_nao.phan_tich("nao,ws-1,khong-co")
+            ids = {g["path"] for g in a["ghi_chu"]}
+            self.assertIn("ws-1:bptc.md", ids)
+            self.assertIn("nao:wiki/ho-mong.md", ids)
+            self.assertTrue(any(x["cheo"] and "ws-1:bptc.md" in (x["tu"], x["den"]) for x in a["ngam"]))
+            self.assertEqual([x["kho"] for x in a["bo_qua"]], ["khong-co"])
+            self.assertEqual(self.bo_nao.phan_tich("nao")["ghi_chu"][0]["path"].count(":"), 0)   # một kho: id giữ nguyên
+
+    def test_kho_ds_thu_muc_gan_day(self):
+        import engine
+        import so_tay
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as dang_mo:
+            cu = engine.get_workspaces_config()
+            # active phải là thư mục có thật: active hỏng thì engine dựng lại cấu hình, xoá danh sách gần đây
+            engine.save_workspaces_config({"active": dang_mo, "recent": [{"name": "dang-mo", "path": dang_mo},
+                {"name": "DA1", "path": d}, {"name": "trung", "path": d + "\\"},
+                {"name": "mang", "path": r"\\may-chu\chia-se\du-an"}, {"name": "mat", "path": d + "-khong-co"}]})
+            try:
+                ds = self.cu[1]()   # kho_ds thật (setUp đã thay bằng bản giả)
+                ws = [k for k in ds if k["id"].startswith("ws-")]
+                self.assertEqual([k["ten"] for k in ws], ["DA1"])   # bỏ trùng, kho mạng, thư mục không còn
+                self.assertTrue(ds[0]["ten"].startswith("Não hiện hành"))
+                so_tay.kho_ds = self.cu[1]
+                self.assertEqual(so_tay.goc(ws[0]["id"]), Path(d).resolve())
+            finally:
+                engine.save_workspaces_config(cu)
+
     def test_y_ghi_nho(self):
         """Câu có ý ghi nhớ -> engine nhắc gọi ghi_nho (Codex hay chỉ 'nói là đã nhớ')."""
         for s in ("Nhớ giúp mình: từ nay báo cáo gửi thứ Sáu", "lần sau xuất PDF", "Hãy nhớ rằng tôi xưng tôi"):
@@ -457,7 +491,9 @@ class Calc(unittest.TestCase):
         out = self.calc.run_python("print(2 * 21, 'tiếng Việt')", "thử")
         self.assertTrue(out.startswith("[OK]"))
         self.assertIn("42 tiếng Việt", out)
-        self.assertTrue(any((config.BRAIN / "tinh-toan").glob("*.py")))   # script được lưu để truy vết
+        import engine
+        self.assertTrue(any((engine.active_workspace_dir() / "tinh-toan").glob("*.py")))   # script lưu trong dự án đang mở
+        self.assertFalse((config.BRAIN / "tinh-toan").exists())   # không rải vào não
         self.assertIn("LỖI", self.calc.run_python("raise SystemExit(3)"))
         old, self.calc.TIMEOUT_S = self.calc.TIMEOUT_S, 2
         try:

@@ -4,19 +4,7 @@
 ;; ======================================================================================================================
 (vl-load-com)
 
-;; Dong bo Registry Startup Suite neu tim thay AutoLoadPKTTC_QLDA.lsp trong Support Path
-(if (and (findfile "AutoLoadPKTTC_QLDA.lsp")
-         (not (vl-catch-all-error-p (vl-catch-all-apply 'vlax-product-key nil)))
-         (getvar "CPROFILE"))
-  (vl-catch-all-apply
-    'vl-registry-write
-    (list
-      (strcat "HKEY_CURRENT_USER\\" (vlax-product-key) "\\Profiles\\" (getvar "CPROFILE") "\\Dialogs\\Appload\\Startup")
-      "1Startup"
-      (findfile "AutoLoadPKTTC_QLDA.lsp")
-    )
-  )
-)
+;; (Da bo doan ghi Registry Startup Suite: ghi de muc 1Startup cua nguoi dung o moi lan mo ban ve. Bundle tu nap qua ApplicationPlugins.)
 
 ;; Nap truc tiep bo AutoLISP 3 Tang neu chua nap trong ban ve hien hanh
 (if (not (boundp '*PKTTC_DOC_INIT_DONE*))

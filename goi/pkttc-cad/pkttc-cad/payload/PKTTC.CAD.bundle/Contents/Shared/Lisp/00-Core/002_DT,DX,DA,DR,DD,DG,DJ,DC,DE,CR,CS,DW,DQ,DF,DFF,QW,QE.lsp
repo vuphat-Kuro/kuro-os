@@ -5,14 +5,8 @@
 ;; ======================================================================================================================
 
 (defun PK002:run-dim ( cmdName cmdList layerKind / )
-  (pk:begin cmdName '("CLAYER" "OSMODE" "CMDECHO") nil nil)
-  (setvar "CLAYER" (pk:layer-for layerKind))
-  (apply 'command cmdList)
-  (while (> (logand (getvar "CMDACTIVE") 3) 0)
-    (command pause)
-  )
-  (pk:end)
-  (princ)
+  ;; Dat Layer chuan roi chay thang lenh Dim goc (chon diem, doi tuong, tuy chon nhu ban dau); Layer cu tu khoi phuc khi lenh ket thuc
+  (pk:native (vl-string-left-trim "_.-" (car cmdList)) cmdList (list (cons "CLAYER" (pk:layer-for layerKind))))
 )
 
 ;; --- Nhom lenh ve Dimension (AN-DIM) & Tam duong tron (GN-AXIS-CL) ---

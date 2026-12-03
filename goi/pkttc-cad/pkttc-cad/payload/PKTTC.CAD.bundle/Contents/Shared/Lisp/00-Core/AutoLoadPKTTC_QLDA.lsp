@@ -60,6 +60,25 @@
   result
 )
 
+;; 3b. Them thu muc bang net in vao PrinterStyleSheetDir (giu nguyen cac thu muc nguoi dung da co)
+(defun PKTTC:add-ctb-dir ( dir / old dn )
+  (if (and dir (vl-file-directory-p dir))
+    (progn
+      (setq dn  (vl-string-right-trim "\\" (vl-string-translate "/" "\\" dir))
+            old (getenv "PrinterStyleSheetDir")
+            old (if old (vl-string-right-trim ";" old) ""))
+      ;; Ban cu da THAY thu muc .ctb cua nguoi dung bang chinh thu muc nay: tra lai thu muc cha neu thu muc cha co .ctb
+      (if (and (/= old "")
+               (= (strcase (vl-string-right-trim "\\" old)) (strcase dn))
+               (vl-directory-files (vl-filename-directory dn) "*.ctb" 1))
+        (setq old (vl-filename-directory dn)))
+      (if (not (vl-string-search (strcase dn) (strcase old)))
+        (setq old (if (= old "") dn (strcat old ";" dn))))
+      (setenv "PrinterStyleSheetDir" old)
+    )
+  )
+)
+
 ;; 4. Ham tim thu muc 00-Core khong phu thuoc user/may co dinh
 (defun PKTTC:detect-core-dir ( / candidates p base d res )
   (setq res nil)
@@ -125,10 +144,10 @@
         )
       )
 
-      ;; Dang ky thu muc bang net in (.ctb)
-      (if (vl-file-directory-p dir_cad)
-        (setenv "PrinterStyleSheetDir" dir_cad)
-      )
+      ;; Dang ky thu muc bang net in (.ctb): CHI THEM vao danh sach san co, KHONG thay the.
+      ;; (Ban 2.1 truoc thay ca danh sach bang thu muc PT-CAD-v1 nen mat bang net KTTC/acad.ctb cua nguoi dung, INN bao loi.)
+      (PKTTC:add-ctb-dir dir_cad)
+      (PKTTC:add-ctb-dir (strcat (PKTTC:parent-dir pth 2) "\\Templates"))
 
       ;; === TANG 1: 00-CORE (NAP TU DONG 100% KHI MO BAN VE) ===
       (setq lst (vl-directory-files dir_core "*.lsp" 1))

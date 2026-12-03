@@ -68,7 +68,7 @@
   (setq lst
     '(
       ("Khoi tao & Ky hieu PT-CAD"
-        ("111"  ("Khoi tao 76 Master Layer, 5 TextStyle, Dim D/DA3/DM" "theo chuan PT-CAD STANDARD (LTSCALE=1)."))
+        ("111"  ("Khoi tao 76 Master Layer, 4 TextStyle Arial, Dim D/DA3/DM" "theo chuan PT-CAD STANDARD (LTSCALE=1)."))
         ("LGDC" ("Load giao dien chuan NK-WorkSpace.cuix."))
         ("CD"   ("Chen Block ky hieu cao do (Layer AN-SYMB)."))
         ("DH"   ("Ve duong han (Layer AN-SYMB)."))
@@ -92,9 +92,9 @@
         ("CS"   ("DCE - Tao duong tam duong tron (GN-AXIS-CL)."))
         ("DQ"   ("Giong bang cac duong kich thuoc."))
         ("DW"   ("Cat chan duong kich thuoc theo phuong bat ky."))
-        ("DF"   ("Tao/Dat DimStyle D<scale> hoac DM<scale> (chuan uv-abc)."))
+        ("DF"   ("Tao/Dat DimStyle D<scale> hoac DM<scale> (chu Dim = Arial)."))
         ("DFF"  ("Dat DimStyle theo ty le Viewport hien hanh."))
-        ("SDS"  ("Dua Dim ve chuan PT-CAD (uv-abc, BYLAYER, 2.5/2.0mm)."))
+        ("SDS"  ("Dua Dim ve chuan PT-CAD (Arial, BYLAYER, 2.5/2.0mm)."))
         ("QW"   ("Tao nhanh Leader khong chua ghi chu (AN-DIM)."))
         ("QE"   ("Tao nhanh Leader lay text hoac nhap moi (AN-DIM)."))
       )
@@ -144,7 +144,7 @@
         ("SCI"  ("Scale cac Block tai diem chen cua tung Block."))
       )
       ("Cac lenh tien ich & Chuyen nganh"
-        ("UP"   ("Cap nhat Dim, Block, Text (5 style PT-CAD) theo DIMSCALE."))
+        ("UP"   ("Cap nhat Dim, Block, Text (4 style Arial PT-CAD) theo DIMSCALE."))
         ("SUP"  ("Tu dong chay UP & DimStyle cho tat ca Viewport/Layout."))
         ("TT"   ("Chuyen qua lai Model/Layout (giu chuan LTSCALE=1)."))
         ("TTT"  ("Chuyen nhanh sang Layout bat ky bang danh sach."))

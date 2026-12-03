@@ -60,8 +60,9 @@ def _tfidf(docs: dict[str, list[str]]) -> dict[str, dict[str, float]]:
     return out
 
 
-def lien_ket_ngam(kho: str, ds: list[str], co_canh: set) -> list[dict]:
-    vec = _tfidf({p: _tu(_noi_dung(kho, p)) for p in ds})
+def lien_ket_ngam(ds: list[str], co_canh: set, doc) -> list[dict]:
+    """doc(path) -> nội dung ghi chú (một kho hoặc nhiều kho đã gộp)."""
+    vec = _tfidf({p: _tu(doc(p)) for p in ds})
     top = {p: [w for w, _ in sorted(v.items(), key=lambda x: -x[1])[:15]] for p, v in vec.items()}
     chi_so = defaultdict(set)   # từ quan trọng -> ghi chú (chỉ so cặp có chung từ: tránh n^2 với kho lớn)
     for p, ws in top.items():
@@ -122,11 +123,51 @@ def chia_cum(nut: list[str], canh: list[tuple[str, str]]) -> dict[str, int]:
     return nhan
 
 
+def _gop(khos: list[str]) -> tuple[dict, callable]:
+    """Gộp chỉ mục nhiều kho thành một: path đổi thành '<kho>:<path>' cho khỏi trùng; kho đọc không được thì bỏ qua."""
+    ten = {k["id"]: k["ten"] for k in so_tay.kho_ds()}
+    goc, ghi_chu, canh, mo, bo_qua, cat = {}, [], [], [], [], False
+    for k in khos:
+        try:
+            cm = so_tay.chi_muc(k)
+        except (PermissionError, ValueError, OSError) as e:
+            bo_qua.append({"kho": k, "ly_do": str(e)})
+            continue
+        goc[k], cat = Path(cm["goc"]), cat or cm["cat"]
+        ghi_chu += [{**g, "path": f"{k}:{g['path']}", "kho": k} for g in cm["ghi_chu"]]
+        canh += [{**c, "tu": f"{k}:{c['tu']}", "den": f"{k}:{c['den']}"} for c in cm["canh"]]
+        mo += [{**m, "tu": f"{k}:{m['tu']}"} for m in cm["mo"]]
+
+    def doc(p: str) -> str:
+        k, rel = p.split(":", 1)
+        try:
+            return so_tay._phan_tich(goc[k] / rel)["noi_dung"]
+        except OSError:
+            return ""
+    return {"kho": ",".join(goc), "goc": " + ".join(ten.get(k, k) for k in goc), "ghi_chu": ghi_chu, "canh": canh,
+            "mo": mo, "cat": cat, "toi_da": so_tay.TOI_DA, "bo_qua": bo_qua}, doc
+
+
 def phan_tich(kho: str) -> dict:
-    cm = so_tay.chi_muc(kho)
+    """kho: một id ('nao') hoặc nhiều id cách nhau dấu phẩy ('nao,du_an,ws-1a2b3c4d') để xem chung một đồ thị."""
+    khos = list(dict.fromkeys(k for k in kho.split(",") if k)) or ["nao"]
+    if len(khos) == 1:
+        kho = khos[0]
+        cm = so_tay.chi_muc(kho)
+        def doc(p: str, g0: Path = Path(cm["goc"])) -> str:   # gốc tính một lần, không dựng lại danh sách kho mỗi ghi chú
+            try:
+                return so_tay._phan_tich(g0 / p)["noi_dung"]
+            except OSError:
+                return ""
+    else:
+        cm, doc = _gop(khos)
+        kho = "nao" if "nao" in khos else khos[0]   # ô token / nguồn gốc / tự học tính theo não
     ds = [g["path"] for g in cm["ghi_chu"]]
     that = {(c["tu"], c["den"]) for c in cm["canh"]}
-    ngam = lien_ket_ngam(kho, ds, that)
+    ngam = lien_ket_ngam(ds, that, doc)
+    if len(khos) > 1:
+        for x in ngam:   # liên kết ngầm giữa hai kho khác nhau: nối các thư mục làm việc
+            x["cheo"] = x["tu"].split(":", 1)[0] != x["den"].split(":", 1)[0]
     bac = Counter()
     for a, b in that:
         bac[a] += 1

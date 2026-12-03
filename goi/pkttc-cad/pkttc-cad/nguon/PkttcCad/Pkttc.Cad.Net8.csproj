@@ -15,6 +15,7 @@
     <Compile Include="StandardConfig.cs" />
     <Compile Include="PluginApp.cs" />
     <Compile Include="CadCommands.cs" />
+    <Compile Include="MenuKttc.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AutoCAD.NET.Core" Version="25.0.0">

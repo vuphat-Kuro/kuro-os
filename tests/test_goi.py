@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -39,11 +40,33 @@ class GoiPkttcCad(unittest.TestCase):
         th = pkttc_setup._texthub()
         self.assertIsNotNone(th)
         self.assertTrue(th.KHO_SRC.is_dir())
+        self.assertEqual(th.KHO_SRC.parents[2].name, "pkttc-cad")   # TextHub + kho font nam trong cung goi
+
+    def test_goi_json_khai_du_skill_va_thay_the(self):
+        m = json.loads((ROOT / "goi" / "pkttc-cad" / "goi.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(m["skills"]), {"pkttc-cad", "texthub-cad"})
+        self.assertTrue(set(m["thay_the"]) >= {"autocad", "texthub"})
+        for s in m["skills"]:
+            self.assertTrue((ROOT / "goi" / "pkttc-cad" / s / "SKILL.md").is_file())
 
 
 class CaiGoi(unittest.TestCase):
     def setUp(self):
         config.ensure_dirs()   # brain tạm cần đủ thư mục như lúc Kuro khởi động
+        patcher = mock.patch.dict(os.environ, {"KURO_MO_KHOA_CAI": "1"})   # pkttc-cad đang khóa cài (goi.json khoa_cai): mở khóa cho các test cài/gỡ
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_khoa_cai_chan_cai_tu_kuro(self):
+        with mock.patch.dict(os.environ, {"KURO_MO_KHOA_CAI": ""}):
+            m = json.loads((ROOT / "goi" / "pkttc-cad" / "goi.json").read_text(encoding="utf-8"))
+            if not m.get("khoa_cai"):
+                self.skipTest("pkttc-cad đã mở khóa")
+            goi.go("pkttc-cad")
+            with self.assertRaises(ValueError):
+                goi.cai("pkttc-cad")
+            with self.assertRaises(ValueError):
+                goi.cai_dat_may("pkttc-cad", "install")
 
     def test_cai_roi_go(self):
         skill = config.BRAIN / ".claude" / "skills" / "pkttc-cad"
@@ -70,6 +93,10 @@ class CaiGoi(unittest.TestCase):
         config.sync_bundled()
         self.assertFalse(old.exists())
         self.assertNotIn("autocad", goi.da_cai())
+        # 'autocad' có gói thay thế (pkttc-cad, goi.json "thay_the"): gói đó được bật cùng đủ 2 skill
+        self.assertIn("pkttc-cad", goi.da_cai())
+        self.assertTrue((config.BRAIN / ".claude" / "skills" / "texthub-cad" / "SKILL.md").is_file())
+        goi.go("pkttc-cad")
 
     def test_cai_goi_ngoai_tu_zip_day_du_va_go(self):
         # Giữ sẵn 1 MCP server của người dùng để kiểm tra không bị ghi đè/xóa nhầm
@@ -237,6 +264,9 @@ class CaiGoi(unittest.TestCase):
 class PluginsApi(unittest.TestCase):
     def setUp(self):
         config.ensure_dirs()
+        patcher = mock.patch.dict(os.environ, {"KURO_MO_KHOA_CAI": "1"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.client = TestClient(srv_main.app, base_url="http://127.0.0.1:7788", client=("127.0.0.1", 50000))
 
     def test_api_plugins_end_to_end(self):
@@ -292,33 +322,37 @@ class PluginsApi(unittest.TestCase):
         remote.cookies.set("kuro_t", config.remote_token())
         self.assertEqual(remote.get("/api/plugins").status_code, 403)
 
-    def test_texthub_tich_hop_va_kiem_tra_may(self):
+    def test_pkttc_cad_gom_texthub_va_kiem_tra_may(self):
         r = self.client.get("/api/plugins")
         self.assertEqual(r.status_code, 200)
-        th = next((p for p in r.json()["plugins"] if p["id"] == "texthub"), None)
+        th = next((p for p in r.json()["plugins"] if p["id"] == "pkttc-cad"), None)
         self.assertIsNotNone(th)
         self.assertEqual(th["nguon"], "builtin")
-        self.assertEqual(th["phien_ban"], "0.9.3")
+        self.assertEqual(th["phien_ban"], "1.0.7")
+        self.assertEqual(set(th["skills"]), {"pkttc-cad", "texthub-cad"})
+        self.assertNotIn("texthub", [p["id"] for p in r.json()["plugins"]])   # đã gộp, không còn plugin riêng
         self.assertTrue(th["co_cai_dat_may"])
         self.assertIsInstance(th["trang_thai_may"], dict)
-        self.assertEqual(th["trang_thai_may"].get("id"), "texthub")
+        self.assertEqual(th["trang_thai_may"].get("id"), "pkttc-cad")
+        self.assertIn("texthub", th["trang_thai_may"])
         self.assertNotEqual(th["trang_thai_may"].get("trang_thai"), "loi")
 
         # Cài & gỡ skill texthub trong Brain (không đụng AutoCAD)
-        r_inst = self.client.post("/api/plugins/install", json={"id": "texthub"})
+        r_inst = self.client.post("/api/plugins/install", json={"id": "pkttc-cad"})
         self.assertEqual(r_inst.status_code, 200)
         self.assertTrue((config.BRAIN / ".claude" / "skills" / "texthub-cad" / "SKILL.md").is_file())
 
         # API setup chỉ đọc (status) hoạt động, hành động lạ bị chặn 400
-        r_st = self.client.post("/api/plugins/setup", json={"id": "texthub", "action": "status"})
+        r_st = self.client.post("/api/plugins/setup", json={"id": "pkttc-cad", "action": "status"})
         self.assertEqual(r_st.status_code, 200)
-        self.assertEqual(r_st.json()["ket_qua"]["id"], "texthub")
-        self.assertEqual(self.client.post("/api/plugins/setup", json={"id": "texthub", "action": "hack"}).status_code, 400)
+        self.assertEqual(r_st.json()["ket_qua"]["id"], "pkttc-cad")
+        self.assertEqual(self.client.post("/api/plugins/setup", json={"id": "pkttc-cad", "action": "hack"}).status_code, 400)
         self.assertEqual(self.client.post("/api/plugins/setup", json={"id": "khong-co-goi", "action": "status"}).status_code, 400)
 
-        r_un = self.client.post("/api/plugins/uninstall", json={"id": "texthub"})
+        r_un = self.client.post("/api/plugins/uninstall", json={"id": "pkttc-cad"})
         self.assertEqual(r_un.status_code, 200)
         self.assertFalse((config.BRAIN / ".claude" / "skills" / "texthub-cad").exists())
+        self.assertFalse((config.BRAIN / ".claude" / "skills" / "pkttc-cad").exists())
 
 
 if __name__ == "__main__":

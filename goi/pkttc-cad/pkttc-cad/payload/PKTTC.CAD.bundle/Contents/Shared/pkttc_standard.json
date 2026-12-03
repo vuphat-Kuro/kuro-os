@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "standard_id": "PT-CAD-STANDARD",
-  "version": "1.0.0",
+  "version": "1.0.7",
   "effective_date": "2026-11-30",
   "status": "DRAFT_FOR_FINAL_REVIEW",
   "owner": "Phòng Kỹ thuật - Thi công · Công ty CP ĐTXD Giao thông Phương Thành",
@@ -11,16 +11,15 @@
     "plot_style": "CTB_HYBRID_USE_OBJECT_LINEWEIGHT",
     "encoding": "100%_UNICODE",
     "fonts": {
-      "shx_primary": "uv-abc.shx",
-      "ttf_primary": "Arial Unicode MS (ARIALUNI.ttf - tích hợp sẵn kho font)",
+      "shx_optional": "uv-abc.shx (chi dung khi can; quy tac ve KHONG dung)",
+      "ttf_primary": "Arial (arial.ttf / arialbd.ttf - có sẵn trong Windows, có chữ đậm thật)",
       "text_styles_standard": [
-        "uv-abc",
-        "Arial Unicode MS-20",
-        "Arial Unicode MS",
-        "Arial Unicode MS-35",
-        "Arial Unicode MS-50"
+        "Arial-20",
+        "Arial",
+        "Arial-35",
+        "Arial-50"
       ],
-      "text_style_naming_rule": "FONT_NAME_PLUS_PAPER_HEIGHT_MATCHING_TEXTHUB_AND_UP",
+      "text_style_naming_rule": "FONT_NAME_PLUS_PAPER_HEIGHT_MATCHING_UP",
       "ttf_width_factor": 0.9,
       "ttf_title_bold": true,
       "up_command_height_strategy": "STYLE_NAME_DIRECT_MAPPING",
@@ -139,29 +138,29 @@
   "text_heights": [
     {
       "height_mm": 2.0,
-      "styles": "uv-abc / Arial Unicode MS-20",
-      "font": "uv-abc.shx / ARIALUNI.ttf",
+      "styles": "Arial-20",
+      "font": "arial.ttf",
       "usage": "Ghi chú bảng nhỏ, bảng thống kê, kích thước khổ A3 (Layer AN-TEXT)",
       "source": "Nhóm C (Đạt sàn tối thiểu >= 2,0 mm của TCVN 4608:2012)"
     },
     {
       "height_mm": 2.5,
-      "styles": "Arial Unicode MS",
-      "font": "ARIALUNI.ttf",
+      "styles": "Arial",
+      "font": "arial.ttf",
       "usage": "Chữ ghi chú kỹ thuật thường, thuyết minh dài, khung tên (Layer AN-TEXT / GN-TITLE)",
       "source": "Nhóm A (TCVN 4608:2012 / ISO 3098)"
     },
     {
       "height_mm": 3.5,
-      "styles": "Arial Unicode MS-35 (Bold)",
-      "font": "ARIALUNI.ttf (Bold)",
+      "styles": "Arial-35 (Bold)",
+      "font": "arialbd.ttf (Bold)",
       "usage": "Phụ đề hình chiếu, tên mặt cắt (MẶT CẮT 1-1), tên chi tiết trích (Layer AN-TITLE-TXT)",
       "source": "Nhóm A (TCVN 4608:2012 / ISO 3098)"
     },
     {
       "height_mm": 5.0,
-      "styles": "Arial Unicode MS-50 (Bold)",
-      "font": "ARIALUNI.ttf (Bold)",
+      "styles": "Arial-50 (Bold)",
+      "font": "arialbd.ttf (Bold)",
       "usage": "Tiêu đề chính trên tờ bản vẽ, tên hạng mục lớn trên Model Space (Layer AN-TITLE-TXT)",
       "source": "Nhóm A (TCVN 4608:2012 / ISO 3098)"
     }
@@ -179,11 +178,11 @@
       "fixed_height_mm": 0.0,
       "encoding": "SHX Unicode",
       "source": "Nhóm A/C (Khớp TextHub & c:UP)",
-      "usage": "Chữ kỹ thuật gọn trên Model (AN-TEXT), chữ Dim (DIMTXSTY = uv-abc), bảng thống kê gọn"
+      "usage": "TÙY CHỌN, chỉ dùng khi cần (chữ SHX nét mảnh). Quy tắc vẽ không dùng: chữ, Dim, khung tên đều dùng 4 style Arial"
     },
     {
-      "name": "Arial Unicode MS-20",
-      "font_file": "ARIALUNI.ttf",
+      "name": "Arial-20",
+      "font_file": "arial.ttf",
       "bigfont": "",
       "bold": false,
       "style_weight": "Regular",
@@ -192,12 +191,12 @@
       "paper_height_mm": 2.0,
       "fixed_height_mm": 0.0,
       "encoding": "TTF Unicode",
-      "source": "Nhóm C (Tích hợp kho font)",
+      "source": "Nhóm C (Font có sẵn trong Windows)",
       "usage": "Bảng thống kê, ghi chú nhỏ khổ A3, nhãn phụ trong khung tên (AN-TEXT / GN-TITLE)"
     },
     {
-      "name": "Arial Unicode MS",
-      "font_file": "ARIALUNI.ttf",
+      "name": "Arial",
+      "font_file": "arial.ttf",
       "bigfont": "",
       "bold": false,
       "style_weight": "Regular",
@@ -210,8 +209,8 @@
       "usage": "Chữ ghi chú thường, thuyết minh dài, thông tin khung tên (AN-TEXT / GN-TITLE)"
     },
     {
-      "name": "Arial Unicode MS-35",
-      "font_file": "ARIALUNI.ttf",
+      "name": "Arial-35",
+      "font_file": "arialbd.ttf",
       "bigfont": "",
       "bold": true,
       "style_weight": "Bold",
@@ -224,8 +223,8 @@
       "usage": "Tiêu đề mặt cắt (MẶT CẮT 1-1), tên chi tiết trích, tiêu đề hạng mục (AN-TITLE-TXT)"
     },
     {
-      "name": "Arial Unicode MS-50",
-      "font_file": "ARIALUNI.ttf",
+      "name": "Arial-50",
+      "font_file": "arialbd.ttf",
       "bigfont": "",
       "bold": true,
       "style_weight": "Bold",
@@ -245,7 +244,7 @@
       "mode": "Non-Annotative",
       "lfac": 1.0,
       "dec": 0,
-      "txsty": "uv-abc",
+      "txsty": "Arial",
       "txt_mm": 2.5,
       "asz": 1.5,
       "exe": 0.8,
@@ -262,7 +261,7 @@
       "mode": "Non-Annotative",
       "lfac": 1.0,
       "dec": 0,
-      "txsty": "uv-abc",
+      "txsty": "Arial-20",
       "txt_mm": 2.0,
       "asz": 1.25,
       "exe": 0.6,
@@ -279,7 +278,7 @@
       "mode": "Non-Annotative",
       "lfac": 1.0,
       "dec": 2,
-      "txsty": "uv-abc",
+      "txsty": "Arial",
       "txt_mm": 2.5,
       "asz": 1.5,
       "exe": 0.8,
@@ -296,7 +295,7 @@
       "mode": "Non-Annotative",
       "lfac": 1.0,
       "dec": 1,
-      "txsty": "uv-abc",
+      "txsty": "Arial",
       "txt_mm": 2.5,
       "asz": 1.5,
       "exe": 0.8,

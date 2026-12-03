@@ -38,7 +38,7 @@ namespace Pkttc.Cad
         private static string _bundleRoot = "";
         private static string _contentsDir = "";
         private static string _sharedDir = "";
-        private static string _version = "1.0.0";
+        private static string _version = "1.0.7";
         private static List<LayerSpec> _layers = new List<LayerSpec>();
         private static HashSet<string> _masterLayerNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static List<TextStyleSpec> _textStyles = new List<TextStyleSpec>();
@@ -206,10 +206,10 @@ namespace Pkttc.Cad
             if (parsedStyles.Count == 0)
             {
                 parsedStyles.Add(new TextStyleSpec { Name = "uv-abc", FontFile = "uv-abc.shx", Bold = false, WidthFactor = 0.75, PaperHeightMm = 2.0 });
-                parsedStyles.Add(new TextStyleSpec { Name = "Arial Unicode MS-20", FontFile = "ARIALUNI.ttf", Bold = false, WidthFactor = 0.90, PaperHeightMm = 2.0 });
-                parsedStyles.Add(new TextStyleSpec { Name = "Arial Unicode MS", FontFile = "ARIALUNI.ttf", Bold = false, WidthFactor = 0.90, PaperHeightMm = 2.5 });
-                parsedStyles.Add(new TextStyleSpec { Name = "Arial Unicode MS-35", FontFile = "ARIALUNI.ttf", Bold = true, WidthFactor = 0.90, PaperHeightMm = 3.5 });
-                parsedStyles.Add(new TextStyleSpec { Name = "Arial Unicode MS-50", FontFile = "ARIALUNI.ttf", Bold = true, WidthFactor = 0.90, PaperHeightMm = 5.0 });
+                parsedStyles.Add(new TextStyleSpec { Name = "Arial-20", FontFile = "arial.ttf", Bold = false, WidthFactor = 0.90, PaperHeightMm = 2.0 });
+                parsedStyles.Add(new TextStyleSpec { Name = "Arial", FontFile = "arial.ttf", Bold = false, WidthFactor = 0.90, PaperHeightMm = 2.5 });
+                parsedStyles.Add(new TextStyleSpec { Name = "Arial-35", FontFile = "arialbd.ttf", Bold = true, WidthFactor = 0.90, PaperHeightMm = 3.5 });
+                parsedStyles.Add(new TextStyleSpec { Name = "Arial-50", FontFile = "arialbd.ttf", Bold = true, WidthFactor = 0.90, PaperHeightMm = 5.0 });
             }
 
             _layers = parsedLayers;

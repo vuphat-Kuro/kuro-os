@@ -70,21 +70,63 @@
   (princ)
 )
 
+;; ----------------------------------------------------------------------------------------------------------------------
+;; VA/VS/VB/VC: nguoi dung QUET CHON (cua so, cat chon, chon tung khung) bang ssget roi moi chay MVIEW.
+;; (Ban truoc dung vong lap `command pause` nen moi lan chi chon duoc 1 khung, khong quet chon duoc.)
+;; ----------------------------------------------------------------------------------------------------------------------
+(defun PK005:in-layout ( / )
+  (cond
+    ((= (getvar "TILEMODE") 1) (princ "\n[PKTTC] Hay chuyen sang tab Layout de chon khung nhin Viewport.") nil)
+    (T (if (> (getvar "CVPORT") 1) (vl-cmdf "_.PSPACE")) T)
+  )
+)
+
+(defun PK005:mview-sel ( opt1 opt2 / ss )
+  (if (PK005:in-layout)
+    (progn
+      (princ "\nChon cac khung nhin Viewport (quet chon duoc): ")
+      (if (setq ss (ssget '((0 . "VIEWPORT"))))
+        (if opt2
+          (vl-cmdf "_.MVIEW" opt1 opt2 ss "")
+          (vl-cmdf "_.MVIEW" opt1 ss "")
+        )
+        (princ "\n[PKTTC] Khong chon duoc Viewport nao.")
+      )
+    )
+  )
+  (princ)
+)
+
 ;; VA - Khoa khung nhin Viewport
-(defun C:VA () (pk:begin "VA" '() nil nil) (command "_.MVIEW" "_L" "_ON") (while (> (logand (getvar "CMDACTIVE") 3) 0) (command pause)) (pk:end) (princ))
+(defun C:VA () (PK005:mview-sel "_L" "_ON"))
 
 ;; VS - Mo khoa khung nhin Viewport
-(defun C:VS () (pk:begin "VS" '() nil nil) (command "_.MVIEW" "_L" "_OFF") (while (> (logand (getvar "CMDACTIVE") 3) 0) (command pause)) (pk:end) (princ))
+(defun C:VS () (PK005:mview-sel "_L" "_OFF"))
 
-;; VD - Cat Clip khung nhin Viewport (giu tren GN-VPORT-NP)
-(defun C:VD () (pk:begin "VD" '("CLAYER") T nil) (setvar "CLAYER" (pk:layer-for "VPORT")) (command "_.VPCLIP") (while (> (logand (getvar "CMDACTIVE") 3) 0) (command pause)) (pk:end) (princ))
+;; VD - Cat Clip khung nhin Viewport (chay thang VPCLIP: chon khung, chon da giac/doi tuong nhu goc)
+(defun C:VD () (vl-cmdf "_.VPCLIP") (princ))
 
 ;; VF - Chuyen doi tuong kin thanh khung nhin Viewport tren GN-VPORT-NP
-(defun C:VF () (pk:begin "VF" '("CLAYER") T nil) (setvar "CLAYER" (pk:layer-for "VPORT")) (command "_.MVIEW" "_Object") (while (> (logand (getvar "CMDACTIVE") 3) 0) (command pause)) (pk:end) (princ))
+(defun C:VF ( / e )
+  (if (PK005:in-layout)
+    (progn
+      (pk:begin "VF" '("CLAYER") T nil)
+      (setq e (entsel "\nChon doi tuong kin (Polyline, Circle...) de tao khung nhin Viewport: "))
+      (if e
+        (progn
+          (setvar "CLAYER" (pk:layer-for "VPORT"))
+          (vl-cmdf "_.MVIEW" "_O" (car e))
+        )
+      )
+      (pk:end)
+    )
+  )
+  (princ)
+)
 
-;; VC - Tat hien thi khung nhin VIEWPORT
-(defun C:VC () (pk:begin "VC" '() nil nil) (command "_.MVIEW" "_OFF") (while (> (logand (getvar "CMDACTIVE") 3) 0) (command pause)) (pk:end) (princ))
+;; VC - Tat hien thi khung nhin VIEWPORT (quet chon duoc)
+(defun C:VC () (PK005:mview-sel "_OFF" nil))
 
-;; VB - Bat hien thi khung nhin VIEWPORT
-(defun C:VB () (pk:begin "VB" '() nil nil) (command "_.MVIEW" "_ON") (while (> (logand (getvar "CMDACTIVE") 3) 0) (command pause)) (pk:end) (princ))
+;; VB - Bat hien thi khung nhin VIEWPORT (quet chon duoc)
+(defun C:VB () (PK005:mview-sel "_ON" nil))
 (princ)

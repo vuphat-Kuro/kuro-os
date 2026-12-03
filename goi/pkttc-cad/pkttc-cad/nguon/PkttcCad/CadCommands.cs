@@ -104,6 +104,14 @@ namespace Pkttc.Cad
         private static ObjectId EnsureTextStyle(Transaction tr, TextStyleTable tst, TextStyleSpec ts)
         {
             TextStyleTableRecord tstr;
+            // Chuan cu dung "Arial Unicode MS*": doi TEN style cu sang ten Arial (doi tuong dung style do tu theo), roi chinh font ben duoi
+            string legacy = ts.Name.StartsWith("Arial", StringComparison.OrdinalIgnoreCase)
+                ? "Arial Unicode MS" + ts.Name.Substring(5) : null;
+            if (!tst.Has(ts.Name) && legacy != null && tst.Has(legacy))
+            {
+                TextStyleTableRecord old = (TextStyleTableRecord)tr.GetObject(tst[legacy], OpenMode.ForWrite);
+                old.Name = ts.Name;
+            }
             if (tst.Has(ts.Name))
             {
                 tstr = (TextStyleTableRecord)tr.GetObject(tst[ts.Name], OpenMode.ForWrite);
@@ -128,14 +136,14 @@ namespace Pkttc.Cad
             }
             else
             {
-                tstr.FileName = string.IsNullOrEmpty(ts.FontFile) ? "ARIALUNI.ttf" : ts.FontFile;
+                tstr.FileName = string.IsNullOrEmpty(ts.FontFile) ? (ts.Bold ? "arialbd.ttf" : "arial.ttf") : ts.FontFile;
                 tstr.BigFontFileName = "";
-                tstr.Font = new FontDescriptor("Arial Unicode MS", ts.Bold, false, 0, 0);
+                tstr.Font = new FontDescriptor("Arial", ts.Bold, false, 0, 0);
             }
             return tstr.ObjectId;
         }
 
-        private static ObjectId EnsureDimStyle(Transaction tr, DimStyleTable dst, ObjectId uvAbcId, string name, double scaleVal, double txtMm, int decVal)
+        private static ObjectId EnsureDimStyle(Transaction tr, DimStyleTable dst, ObjectId txStyleId, string name, double scaleVal, double txtMm, int decVal)
         {
             DimStyleTableRecord dsr;
             if (dst.Has(name))
@@ -163,7 +171,7 @@ namespace Pkttc.Cad
             dsr.Dimtad = 1;
             dsr.Dimtih = false;
             dsr.Dimtoh = false;
-            if (!uvAbcId.IsNull) dsr.Dimtxsty = uvAbcId;
+            if (!txStyleId.IsNull) dsr.Dimtxsty = txStyleId;
             dsr.Dimclrd = Color.FromColorIndex(ColorMethod.ByLayer, 256);
             dsr.Dimclre = Color.FromColorIndex(ColorMethod.ByLayer, 256);
             dsr.Dimclrt = Color.FromColorIndex(ColorMethod.ByAci, 3);
@@ -214,7 +222,8 @@ namespace Pkttc.Cad
             if (primary.Contains("UNICODE") || primary.Contains("ARIALUNI") || primary.Contains("UV-ABC") ||
                 primary.Contains("VN_UNI") || primary.Contains("3T-UNICODE") || primary.Contains("VNSIMPLEU") ||
                 primary.Contains("VNROMANDU") || primary.Contains("VNTXTU") || primary.Contains("VNITALICU") ||
-                primary.Contains("BE VIETNAM") || primary.Contains("SEGOE UI"))
+                primary.Contains("BE VIETNAM") || primary.Contains("SEGOE UI") ||
+                primary == "ARIAL" || primary == "ARIAL.TTF" || primary == "ARIALBD.TTF" || primary == "ARIALI.TTF" || primary == "ARIALBI.TTF")
             {
                 return false;
             }
@@ -310,24 +319,22 @@ namespace Pkttc.Cad
                 }
 
                 TextStyleTable tst = (TextStyleTable)tr.GetObject(db.TextStyleTableId, OpenMode.ForRead);
-                ObjectId uvAbcId = ObjectId.Null;
+                ObjectId arialId = ObjectId.Null, arial20Id = ObjectId.Null;
                 foreach (TextStyleSpec ts in StandardConfig.TextStyles)
                 {
                     ObjectId sid = EnsureTextStyle(tr, tst, ts);
-                    if (string.Equals(ts.Name, "uv-abc", StringComparison.OrdinalIgnoreCase))
-                    {
-                        uvAbcId = sid;
-                    }
+                    if (string.Equals(ts.Name, "Arial", StringComparison.OrdinalIgnoreCase)) arialId = sid;
+                    else if (string.Equals(ts.Name, "Arial-20", StringComparison.OrdinalIgnoreCase)) arial20Id = sid;
                     styCount++;
                 }
 
                 DimStyleTable dst = (DimStyleTable)tr.GetObject(db.DimStyleTableId, OpenMode.ForRead);
-                ObjectId d50Id = EnsureDimStyle(tr, dst, uvAbcId, "D50", 50.0, 2.5, 0);
-                EnsureDimStyle(tr, dst, uvAbcId, "DA3-50", 50.0, 2.0, 0);
-                ObjectId dm500Id = EnsureDimStyle(tr, dst, uvAbcId, "DM500", 0.50, 2.5, 2);
+                ObjectId d50Id = EnsureDimStyle(tr, dst, arialId, "D50", 50.0, 2.5, 0);
+                EnsureDimStyle(tr, dst, arial20Id, "DA3-50", 50.0, 2.0, 0);
+                ObjectId dm500Id = EnsureDimStyle(tr, dst, arialId, "DM500", 0.50, 2.5, 2);
 
                 db.Dimstyle = isMeters ? dm500Id : d50Id;
-                if (!uvAbcId.IsNull) db.Textstyle = uvAbcId;
+                if (!arialId.IsNull) db.Textstyle = arialId;
                 db.Ltscale = 1.0;
                 db.Psltscale = true;
                 db.Celtscale = 1.0;

@@ -160,14 +160,6 @@
   (princ)
 )
 
-;; SE - HATCH EDIT
-(defun C:SE ( / )
-  (pk:begin "SE" '() nil nil)
-  (command "_.hatchedit")
-  (while (> (logand (getvar "CMDACTIVE") 3) 0)
-    (command pause)
-  )
-  (pk:end)
-  (princ)
-)
+;; SE - HATCH EDIT (chay thang lenh goc de chon HATCH nhu ban dau)
+(defun C:SE ( / ) (vl-cmdf "_.HATCHEDIT") (princ))
 (princ)

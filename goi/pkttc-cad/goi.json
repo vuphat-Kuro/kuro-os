@@ -1,10 +1,19 @@
 {
   "ten": "Làm việc với AutoCAD (chuẩn PKTTC)",
-  "mo_ta": "Plugin AutoCAD 2020-2027+ của Phòng KT-TC: chuẩn PT-CAD STANDARD (76 layer, 5 TextStyle Unicode, DimStyle D/DA3/DM, bộ mẫu .dwt/.dws/.ctb), 83 lệnh AutoLISP đã chuẩn hóa và lệnh PKCAD_* kiểm toán/sửa Viewport. Cài một nút, không cần Admin, dùng chung kho font với TextHub. Chỉ nạp khi việc liên quan đến vẽ, chuẩn hóa hoặc kiểm bản vẽ AutoCAD.",
+  "mo_ta": "Bộ plugin AutoCAD 2020-2027+ của Phòng KT-TC, cài một nút: chuẩn PT-CAD STANDARD (76 layer, 4 TextStyle Arial, DimStyle, bộ mẫu .dwt/.dws/.ctb), 83 lệnh AutoLISP, lệnh PKCAD_* kiểm toán/sửa Viewport, và đổi chữ TCVN3/VNI sang Unicode (TextHub: quét, đổi, quản lý font/style, cổng cho trợ lý Kuro). Một menu KTTC chung, một kho font. Chỉ nạp khi việc liên quan đến bản vẽ AutoCAD hoặc chữ tiếng Việt trong bản vẽ.",
   "skill": "pkttc-cad",
+  "skills": [
+    "pkttc-cad",
+    "texthub-cad"
+  ],
+  "thay_the": [
+    "autocad",
+    "texthub"
+  ],
   "pip": [],
   "import": [],
-  "phien_ban": "1.0.0",
+  "phien_ban": "1.0.7",
+  "khoa_cai": "đang thử nghiệm trên máy phát triển, chưa cho cài trên máy khác. Mở khóa: xóa khóa khoa_cai trong goi/pkttc-cad/goi.json sau khi thử xong.",
   "kiem_tra": "scripts/pkttc_setup.py status",
-  "mac_dinh": "Khởi tạo, kiểm toán và chuẩn hóa bản vẽ AutoCAD theo PT-CAD STANDARD v1.0, khóa Viewport mọi Layout sang GN-VPORT-NP, quét Dim Override và nạp đồng bộ 83 AutoLISP PKTTC (skill pkttc-cad)."
+  "mac_dinh": "Khởi tạo, kiểm toán và chuẩn hóa bản vẽ AutoCAD theo PT-CAD STANDARD v1.0, khóa Viewport mọi Layout sang GN-VPORT-NP, quét Dim Override và nạp đồng bộ 83 AutoLISP PKTTC (skill pkttc-cad). Đổi chữ TCVN3/VNI sang Unicode, quản lý font và style chữ trong AutoCAD (skill texthub-cad)."
 }

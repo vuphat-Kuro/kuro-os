@@ -38,7 +38,7 @@
   (vl-cmdf "_.REGENALL")
 
   (princ (strcat "\n[PT-CAD] Khoi tao thanh cong (" scopeKw " / " unitKw "): "
-                 (itoa cnt) " Master Layers, 5 TextStyles (uv-abc + 4 Arial Unicode MS), DimStyles ("
+                 (itoa cnt) " Master Layers, 4 TextStyles Arial (+ uv-abc tuy chon), DimStyles ("
                  (if (= (strcase unitKw) "M") "DM50..DM2000" "D1..D1000 + DA3") "), LTSCALE=1."))
   (pk:end)
   (princ)

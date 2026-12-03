@@ -1122,7 +1122,7 @@
                            (mapcar '(lambda (x) (strcat (car x) " (" (cdr x) ")")) drawing_styles)))
 
   (setq font_list '(
-    "Arial Unicode MS (Chuan PT-CAD - ARIALUNI.ttf)"
+    "Arial (Chuan PT-CAD - arial.ttf)"
     "Arial (Unicode)"
     "Times New Roman (Unicode - Chuan ho so van ban)"
     "BeVietnamPro-Regular (Unicode TTF - Quy dinh TMPT)"
@@ -1145,7 +1145,7 @@
   ))
 
   (setq font_files '(
-    "ARIALUNI.ttf"
+    "arial.ttf"
     "arial.ttf"
     "times.ttf"
     "BeVietnamPro-Regular.ttf"
@@ -1190,8 +1190,8 @@
   (setq ok T)
   (if (not (new_dialog "PKTTC_VFC" dcl_id))
     (progn
-      (princ "\n[PKTTC] Khong the nap giao dien DCL. Chuyen sang che do Mac dinh (Arial Unicode MS - Auto).")
-      (setq src_filter "*ALL*" tgt_font "ARIALUNI.ttf" conv_mode "AUTO" case_mode "KEEP" scope "sel")
+      (princ "\n[PKTTC] Khong the nap giao dien DCL. Chuyen sang che do Mac dinh (Arial - Auto).")
+      (setq src_filter "*ALL*" tgt_font "arial.ttf" conv_mode "AUTO" case_mode "KEEP" scope "sel")
     )
     (progn
       (start_list "src_style")
@@ -1270,9 +1270,9 @@
     (progn
       (cond
         ((not tgt_font) (setq tgt_style nil))
-        ((= (strcase tgt_font) "ARIALUNI.TTF")
+        ((= (strcase tgt_font) "ARIAL.TTF")
           (pk:ensure-textstyles)
-          (setq tgt_style "Arial Unicode MS")
+          (setq tgt_style "Arial")
         )
         ((= (strcase tgt_font) "UV-ABC.SHX")
           (pk:ensure-textstyles)
@@ -1324,7 +1324,7 @@
   (setvar "CMDECHO" 0)
   (setq old_os (getvar "OSMODE"))
 
-  (pk:ensure-textstyles) (setq tgt_style "Arial Unicode MS")
+  (pk:ensure-textstyles) (setq tgt_style "Arial")
   (setq ss (ssget "X" '((0 . "TEXT,MTEXT,INSERT,DIMENSION,MULTILEADER"))))
   (if ss
     (progn
@@ -1333,7 +1333,7 @@
       (princ (strcat "\n[PKTTC] Dang tu dong chuyen doi TOAN BO ban ve (" (itoa count_ent) " doi tuong) sang Unicode Arial..."))
       (repeat count_ent
         (setq ent (ssname ss idx))
-        (PKTTC:ConvertEntity ent tgt_style "ARIALUNI.ttf" "AUTO" "*ALL*" "KEEP")
+        (PKTTC:ConvertEntity ent tgt_style "arial.ttf" "AUTO" "*ALL*" "KEEP")
         (setq idx (1+ idx))
       )
       (if doc (vla-Regen doc acActiveViewport))

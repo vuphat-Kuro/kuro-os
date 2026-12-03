@@ -4,14 +4,11 @@
 ;; ======================================================================================================================
 
 (defun PKLT:run ( cmdName cmdList layerKind / )
-  (pk:begin cmdName (if layerKind '("CLAYER" "CMDECHO") '()) nil nil)
-  (if layerKind (setvar "CLAYER" (pk:layer-for layerKind)))
-  (apply 'command cmdList)
-  (while (> (logand (getvar "CMDACTIVE") 3) 0)
-    (command pause)
+  ;; Chay thang lenh goc (chon cua so, tuy chon... nhu ban dau). Co layerKind: doi Layer chuan trong luc chay lenh, tu khoi phuc sau do
+  (if layerKind
+    (pk:native (vl-string-left-trim "_.-" (car cmdList)) cmdList (list (cons "CLAYER" (pk:layer-for layerKind))))
+    (progn (apply 'vl-cmdf cmdList) (princ))
   )
-  (pk:end)
-  (princ)
 )
 
 (defun C:CC  () (PKLT:run "CC"  '("_.CIRCLE") nil))
@@ -39,15 +36,11 @@
 
 ;; --- Copy / Move / Rotate / Stretch / Scale / Mirror / DrawOrder voi Space ---
 (defun PKLT:edit-prev ( cmdName acadCmd optArgs / ss )
-  (pk:begin cmdName '() nil nil)
+  ;; Chon truoc bang ssget (quet chon duoc) roi giao lenh goc cho nguoi dung de chon diem; Enter/Space goi lai tap chon truoc (P)
   (if (setq ss (ssget))
     (apply 'vl-cmdf (append (list acadCmd ss "") optArgs))
     (apply 'vl-cmdf (append (list acadCmd "_P" "") optArgs))
   )
-  (while (> (logand (getvar "CMDACTIVE") 3) 0)
-    (command pause)
-  )
-  (pk:end)
   (princ)
 )
 
@@ -82,21 +75,17 @@
 
 ;; --- EXPLODE nhieu doi tuong (luon hoan tra QAFLAGS ke ca khi Esc) ---
 (defun c:XX ( / )
-  (pk:begin "XX" '("QAFLAGS") T nil)
+  ;; Giu cach lam goc: QAFLAGS=1 de EXPLODE khong hoi, roi chay thang EXPLODE (quet chon duoc)
   (setvar "QAFLAGS" 1)
-  (command "_.EXPLODE")
-  (while (> (logand (getvar "CMDACTIVE") 3) 0)
-    (command pause)
-  )
-  (pk:end)
+  (vl-cmdf "_.EXPLODE")
+  (setvar "QAFLAGS" 0)
   (princ)
 )
 
-;; --- PURGE lam nhe ban ve nhanh ---
 (defun c:PUA ( / )
   (pk:begin "PUA" '("CMDECHO") T nil)
   (setvar "CMDECHO" 0)
-  (vl-cmdf "_.-PURGE" "_A" "*" "_N")
+  (repeat 3 (vl-cmdf "_.-PURGE" "_A" "*" "_N"))
   (prompt "\n[PKTTC] All clear (Purged all unused objects)!")
   (pk:end)
   (princ)

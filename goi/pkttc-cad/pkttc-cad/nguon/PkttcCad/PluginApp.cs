@@ -43,6 +43,7 @@ namespace Pkttc.Cad
             {
                 StandardConfig.EnsureLoaded();
                 AcadApp.DocumentManager.DocumentCreated += OnDocumentCreated;
+                MenuKttc.Schedule();
                 var doc = AcadApp.DocumentManager.MdiActiveDocument;
                 if (doc != null)
                 {

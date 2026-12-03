@@ -76,7 +76,7 @@ def build_net48(out_dll: Path, acad_sdk: Path) -> None:
     if not CSC_EXE.is_file():
         raise FileNotFoundError(f"Khong thay csc.exe tai {CSC_EXE}")
     out_dll.parent.mkdir(parents=True, exist_ok=True)
-    cs_files = [str(CS_DIR / "StandardConfig.cs"), str(CS_DIR / "PluginApp.cs"), str(CS_DIR / "CadCommands.cs")]
+    cs_files = [str(CS_DIR / "StandardConfig.cs"), str(CS_DIR / "PluginApp.cs"), str(CS_DIR / "CadCommands.cs"), str(CS_DIR / "MenuKttc.cs")]
     cmd = [
         str(CSC_EXE),
         "/nologo",

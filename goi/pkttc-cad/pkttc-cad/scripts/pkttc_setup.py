@@ -3,14 +3,14 @@
 Chi dung thu vien chuan Python (Windows). Khong can quyen Admin.
 
     python pkttc_setup.py status                     kiem tra trang thai (chi doc)
-    python pkttc_setup.py install [--no-fonts]       cai hoac cap nhat .bundle (hoan tac .old neu loi) + nap kho font dung chung
+    python pkttc_setup.py install [--no-fonts]       cai hoac cap nhat .bundle (hoan tac .old neu loi) + PKTTC.TextHub.bundle + nap kho font
     python pkttc_setup.py install --hot-shared       nap nhanh thu muc Shared/ (LISP/JSON/Templates/Fonts), khong dung DLL
-    python pkttc_setup.py uninstall                  go PKTTC.CAD.bundle (giu kho font vi dung chung voi TextHub)
-    python pkttc_setup.py fonts-install              cai Arial Unicode MS (font TrueType cua 5 TextStyle chuan) cho nguoi dung hien tai (HKCU)
+    python pkttc_setup.py uninstall                  go ca 2 bundle (giu kho font, _backup)
+    python pkttc_setup.py fonts-install              cai font TrueType Arial (4 TextStyle Arial chuan) tu kho cho nguoi dung hien tai (HKCU), thuong khong can
     python pkttc_setup.py fontstore [--set DIR]      xem hoac dat thu muc kho font (%LOCALAPPDATA%\\PKTTC\\fontstore.txt)
 
-Kho font (361 tep SHX/TTF) KHONG nam trong goi nay: dung chung voi goi texthub (goi/texthub/texthub-cad/payload/KhoFont),
-code chep kho/cai font nam o texthub_setup.py. Thieu texthub thi cac lenh font bao loi, phan con lai van chay.
+Goi gom 2 bundle cai cung luc: PKTTC.CAD.bundle (chuan PT-CAD, LISP, lenh PKCAD_*) va PKTTC.TextHub.bundle (Convert Font),
+phan TextHub + kho font 360 tep nam o ../texthub-cad (texthub_setup.py). Thieu thu muc do thi chi cai/gop duoc phan PKTTC.CAD.
 Tuy chon thu nghiem: --target THU_MUC (mac dinh %APPDATA%\\Autodesk\\ApplicationPlugins).
 """
 import argparse
@@ -27,7 +27,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PAYLOAD = HERE.parent / "payload"
 BUNDLE = "PKTTC.CAD.bundle"
-TEXTHUB_BUNDLE = "PKTTC.TextHub.bundle"
 OLD_BUNDLE = "PKTTC.CAD.old"
 DLL_RELS = [
     Path("Contents") / "Win_net48" / "Pkttc.Cad.dll",
@@ -209,25 +208,16 @@ def _rmtree(p):
 
 
 def _texthub():
-    """Nap texthub_setup.py (chu so huu kho font dung chung). Tra None neu goi texthub khong co tren may."""
-    root = os.environ.get("KURO_ROOT", "")
-    cands = [
-        HERE.parents[2] / "texthub" / "texthub-cad" / "scripts",     # ma nguon Kuro: goi/texthub/...
-        HERE.parent.parent / "texthub-cad" / "scripts",              # ban skill da chep vao brain
-    ]
-    if root:
-        cands.append(Path(root) / "goi" / "texthub" / "texthub-cad" / "scripts")
-    if len(HERE.parents) > 5:                                        # brains/<brain>/.claude/skills/pkttc-cad/scripts
-        cands.append(HERE.parents[5] / "goi" / "texthub" / "texthub-cad" / "scripts")
-    for c in cands:
-        if (c / "texthub_setup.py").is_file():
-            sys.path.insert(0, str(c))
-            try:
-                import texthub_setup
-            except ImportError:
-                return None
-            return texthub_setup
-    return None
+    """Nap texthub_setup.py (TextHub + kho font, cung goi). Ban skill trong brain cung ke ben: ../texthub-cad/scripts."""
+    c = HERE.parent.parent / "texthub-cad" / "scripts"
+    if not (c / "texthub_setup.py").is_file():
+        return None
+    sys.path.insert(0, str(c))
+    try:
+        import texthub_setup
+    except ImportError:
+        return None
+    return texthub_setup
 
 
 def fonts_status(th):
@@ -239,7 +229,7 @@ def fonts_status(th):
     return out
 
 
-NO_TEXTHUB = {"ok": False, "thong_bao": "Thieu goi texthub (goi/texthub) nen khong co kho font dung chung. Cai plugin TextHub truoc."}
+NO_TEXTHUB = {"ok": False, "thong_bao": "Thieu thu muc texthub-cad canh pkttc-cad (phan Convert Font va kho font cua goi). Cap nhat Kuro bang cap-nhat.bat."}
 
 
 def status(target):
@@ -268,13 +258,15 @@ def status(target):
         "thu_muc": str(inst_dir),
         "phien_ban": inst["phien_ban"] if inst else "",
         "co_ban_cu_de_hoan_tac": (target_p / OLD_BUNDLE).exists(),
-        "texthub_da_cai": (target_p / TEXTHUB_BUNDLE).is_dir(),
     }
     pids = acad_running()
     locked = dll_locked(inst_dir) if inst else False
     res["autocad_dang_chay"] = pids
     res["dll_dang_bi_dung"] = locked
     th = _texthub()
+    tst = th.status(target) if th else None
+    res["texthub"] = ({k: tst.get(k) for k in ("trang_thai", "phien_ban_goi", "cai_dat", "thong_bao")} if tst
+                      else {"trang_thai": "thieu_goi", "thong_bao": NO_TEXTHUB["thong_bao"]})
     if th:
         res["kho_font"] = th.fontstore_state()
         res["kho_font_da_cai"] = th.khofont_da_cai()
@@ -307,6 +299,11 @@ def status(target):
         else:
             res["trang_thai"], res["thong_bao"] = "da_cai_ban_moi_hon", "May dang co ban %s moi hon goi (%s)." % (inst["phien_ban"], pay["phien_ban"])
 
+    if tst and tst["trang_thai"] in ("chua_cai", "co_ban_moi") and res["trang_thai"] in ("da_cai", "co_ban_moi"):
+        res["trang_thai"] = "co_ban_moi"
+        res["thong_bao"] += " Phan Convert Font (TextHub): " + tst["thong_bao"]
+        res["goi_y"].append("install")
+    locked = locked or bool(tst and tst.get("dll_dang_bi_dung"))
     if res["goi_y"] and (pids and locked):
         res["can_dong_autocad_de_cai"] = True
         res["thong_bao"] += " AutoCAD dang mo va giu DLL: luu & dong AutoCAD roi cap nhat (hoac dung --hot-shared neu chi doi LISP/JSON)."
@@ -415,33 +412,35 @@ def install(target, with_fonts=True, hot_shared=False):
             src_marker.write_text(str(PAYLOAD) + "\n", encoding="utf-8")
         except OSError:
             pass
-    if with_fonts:
-        th = _texthub()
-        if not th:
-            out["kho_font"] = NO_TEXTHUB
-        else:
-            try:
-                out["kho_font"] = th.install_khofont()   # kho dung chung voi TextHub, da co thi bo qua
-            except OSError as e:
-                out["kho_font"] = {"ok": False, "thong_bao": "Khong chep duoc kho font: %s" % e}
-            fonts_thieu = [f["ten"] for f in fonts_status(th) if not f["da_cai"]]
-            if fonts_thieu:
-                out["font_chua_cai"] = fonts_thieu
-                out["thong_bao"] += " Font TrueType chua co tren may: %s (chay fonts-install)." % ", ".join(fonts_thieu)
+    th = _texthub()
+    if not th:
+        out["texthub"] = NO_TEXTHUB
+        out["thong_bao"] += " " + NO_TEXTHUB["thong_bao"]
+        return out
+    r = th.install(target, with_fonts=with_fonts)       # PKTTC.TextHub.bundle + kho font (da co thi bo qua)
+    out["texthub"] = {k: r.get(k) for k in ("ok", "phien_ban", "ban_cu", "thong_bao")}
+    for k in ("kho_font", "font_chua_cai"):
+        if k in r:
+            out[k] = r[k]
+    out["thong_bao"] += " " + (r.get("thong_bao") or "")
+    if not r.get("ok"):
+        out["ok"] = False
+        out["can_dong_autocad"] = bool(r.get("can_dong_autocad"))
     return out
 
 
 def uninstall(target):
     target_p = Path(target)
     dst, old = target_p / BUNDLE, target_p / OLD_BUNDLE
-    if not dst.exists() and not old.exists():
-        return {"ok": True, "thong_bao": "Chua cai PKTTC.CAD.bundle, khong co gi de go."}
     if dst.exists() and dll_locked(dst):
         return {"ok": False, "can_dong_autocad": True, "thong_bao": "AutoCAD dang giu Pkttc.Cad.dll. Dong AutoCAD roi go."}
     _rmtree(dst)
     _rmtree(old)
-    note = "Da go PKTTC.CAD.bundle. Giu lai: PKTTC.TextHub.bundle (neu co), kho font dung chung, fontstore.txt va _backup."
-    return {"ok": not dst.exists(), "thong_bao": note}
+    th = _texthub()
+    r = th.uninstall(target) if th else {"ok": True}
+    if not r.get("ok"):
+        return r
+    return {"ok": not dst.exists(), "thong_bao": "Da go PKTTC.CAD.bundle va PKTTC.TextHub.bundle (neu co). Giu lai: kho font, fontstore.txt va _backup."}
 
 
 def main(argv=None):

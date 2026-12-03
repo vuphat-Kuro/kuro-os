@@ -1,5 +1,5 @@
 ;(princ    "\n Neu bi loi Automation dung lenh xoatenmayinreg sua loi nhe"  )
-(defun c:inn (/ dsmayin chonmayin udindex dskhogiay dsplotstyle MyPrinter ddiag dcl_id
+(defun c:inn (/ sd dsmayin chonmayin udindex dskhogiay dsplotstyle MyPrinter ddiag dcl_id
 				tenmayin pIndex tenkhogiay  gIndex tenplotstyle psIndex tenblk fn fname
 			 )
   (pk:begin "INN" '("CMDECHO" "CTAB" "BACKGROUNDPLOT") T T)
@@ -32,7 +32,7 @@
       (if	(/= (vl-registry-read "HKEY_CURRENT_USER\\INN\\tenmayin") nil)
 		(progn
 			(setq tenmayin (vl-registry-read "HKEY_CURRENT_USER\\INN\\tenmayin"))
-			(set_tile "tenmayin" (itoa (vl-position tenmayin dsmayin)));Set lai nhu lan truoc
+			(set_tile "tenmayin" (itoa (cond ((vl-position tenmayin dsmayin)) (0))));Set lai nhu lan truoc (may in da luu khong con trong danh sach thi chon muc dau, khong bao loi)
 		)
       )
       ;-------------------; update lai ten kho giay cho phu hop voi may in
@@ -44,7 +44,7 @@
       (if	(/= (vl-registry-read "HKEY_CURRENT_USER\\INN\\tenplotstyle") nil)
 		(progn
            (setq tenplotstyle (vl-registry-read "HKEY_CURRENT_USER\\INN\\tenplotstyle"))
-		   (set_tile	"plotstyle" (itoa (vl-position tenplotstyle dsplotstyle))) ;set lai nhu lan truoc
+		   (set_tile	"plotstyle" (itoa (cond ((vl-position tenplotstyle dsplotstyle)) (0)))) ;set lai nhu lan truoc (bang net da luu khong con thi chon muc dau)
 		)
       )
       ;kiem tra gia tri truoc do dc luu chua
@@ -64,17 +64,19 @@
       );if
       ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
       ; goi cac ham con khi click chuot vao cac tile
-      (action_tile "printfd" "(setq ddiag 3)(done_dialog)")
+      ;; luu ca 3 gia tri dang hien tren hop thoai truoc khi dong: neu khong, in bang may/kho giay/net in cu trong registry khong khop hop thoai -> "invalid media configuration"
+      (action_tile "printfd" "(luutatca)(setq ddiag 3)(done_dialog)")
       (action_tile "editplotstyle" "(suaplotstyle)")
-      (action_tile "tenmayin" "(updatekhogiay)")
-	  (action_tile "khogiay" "(luukhogiay)(luumayin)")
-	  (action_tile "plotstyle" "(luuplotstyle)")
-      (action_tile  "print" "(setq ddiag 1)(done_dialog)")
-      (action_tile "preview" "(setq ddiag 4)(done_dialog)")
+      (action_tile "tenmayin" "(updatekhogiay)(luutatca)")
+	  (action_tile "khogiay" "(luutatca)")
+	  (action_tile "plotstyle" "(luutatca)")
+      (action_tile  "print" "(luutatca)(setq ddiag 1)(done_dialog)")
+      (action_tile "preview" "(luutatca)(setq ddiag 4)(done_dialog)")
       (action_tile "cancel" "(setq ddiag 2)(done_dialog)")
-      (action_tile "getblock" "(setq ddiag 5)(done_dialog)") ; lay kung ten
+      (action_tile "getblock" "(luutatca)(setq ddiag 5)(done_dialog)") ; lay kung ten
       ;;;--- Display the dialog box
-      (start_dialog)
+      (setq ddiag 2)   ; dong bang dau X/Esc: coi nhu Cancel; nut Pick/Print/... se ghi de ddiag. (done_dialog khong doi so cung tra 0 nen khong the dua vao gia tri start_dialog)
+      (setq sd (start_dialog))
       ;;;--- Unload the dialog box
       (unload_dialog dcl_id)
 	  ;;;delete the temp DCL file
@@ -99,10 +101,9 @@
             (getblocktitle)
       )
   );while 4
-  ;;;--- Suppress the last echo for a clean exit
-  (command "undo" "e")
   ;(done-progn)
   (setvar "cmdecho" OldEcho)
+  (pk:end)
   (princ)
 );;;;;;;;;;;;;;;Defun
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;----------kiem tra & tao regedit
@@ -117,6 +118,7 @@
 		(vl-registry-write "HKEY_CURRENT_USER\\INN\\blocktitlename"))
 )
 ;---------------------------------------------------------------------------------------------------------------------------
+(defun luutatca () (luumayin) (luukhogiay) (luuplotstyle))
 (defun luumayin()  ;;; luu gia tri de xu ly
   ;; lay ten may in
   (setq tenmayin (get_tile "tenmayin"))
@@ -166,6 +168,14 @@
 	(vl-registry-write "HKEY_CURRENT_USER\\INN\\blocktitlename"	""   tenblk )
 )
 ;===========================================================================================================================
+;; -plot tra loi san: tab Model KHONG hoi "plot paper space last" va "hide paper space objects" (2 cau it hon tab Layout).
+;; Tra thua cau thi dap an du bi AutoCAD hieu la lenh (vd "Unknown command Y") hoac Enter lap lai lenh -plot, gay loi "invalid media configuration".
+(defun inn-plot (pt1 pt2 cuoi / lay)
+  (setq lay (/= (getvar "CTAB") "Model"))
+  (apply 'command
+	 (append (list "-plot" "yes" "" tenmayin tenkhogiay "m" "l" "n" "w" pt1 pt2 "f" "c" "y" tenplotstyle "" "")
+		 (if lay '("" "") nil)
+		 cuoi)))
 ;; Ham in nhanh tren ban ve hien hanh
 ;===========================================================================================================================
 (defun inn1 (/ pt1 pt2 Rec ssblk lstkhung i lay blkname)
@@ -222,18 +232,14 @@
 	(while (< i (length lstkhung))
 	  (setq pt1 (car (nth i lstkhung)));;LL
 	  (setq pt2 (cadr (nth i lstkhung)));;UR
-	  (command "-plot" "yes"   ""	   tenmayin	   tenkhogiay
-		   "m"	   "l"	   "n"	   "w"	   pt1	   pt2
-		   "f"	   "c"	   "y"	   tenplotstyle	   ""
-		   ""	   ""	   ""	   ""	   ""	   ""
-	  )
+	  (inn-plot pt1 pt2 '("" ""))
 	  (command "DELAY" "100"); delay de in cham thoi, in nhanh qua se bi loi
 	  (setq i (1+ i))
 	)
       );progn
     );if
   ); foreach
-  (pk:end)
+  (setvar "CTAB" currentLayout)
   (princ)
 )
 ;defun
@@ -272,11 +278,7 @@
 	(while (< i (length lstkhung))
 	  (setq pt1 (car (nth i lstkhung)));;LL
 	  (setq pt2 (cadr (nth i lstkhung)));;UR
-	  (command "-plot" "yes"   ""	   tenmayin	   tenkhogiay
-		   "m"	   "l"	   "n"	   "w"	   pt1	   pt2
-		   "f"	   "c"	   "y"	   tenplotstyle	   ""
-		   ""	   ""	   ""	   ""	   "y"	   "y"
-	  )
+	  (inn-plot pt1 pt2 '("y" "y"))
 	  (command "DELAY" "100"); delay de in cham thoi, in nhanh qua se bi loi
 	  (setq i (1+ i))
 	)

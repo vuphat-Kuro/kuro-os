@@ -7,10 +7,8 @@ __pycache__/
 *.log
 # cong cu rieng cua may tac gia
 nhap-tu-javis.bat
-# Thu muc du an lam viec (giu lai du an mau khoi tao)
+# Thu muc du an lam viec (du an mac dinh nam trong brains/<brain>/DuAn_KhoiTao)
 projects/*
-!projects/DuAn_KhoiTao/
-!projects/DuAn_KhoiTao/**
 .archify/
 
 # Bo cai build ra (tao lai bang installer/build-installer.bat)

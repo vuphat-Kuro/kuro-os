@@ -1,12 +1,13 @@
 // App Bộ não (specs/009): HUD tối kiểu "Knowledge Engine" - mạng tri thức 3D/2D, 8 ô số liệu THẬT của não Kuro.
-// Dữ liệu: /api/bo-nao/{kho}/phan-tich (server/bo_nao.py) + /api/bo-nao/nhat-ky. Đọc/sửa ghi chú: so-tay.js (__soTayMo).
+// Dữ liệu: /api/bo-nao/{kho hoặc kho1,kho2}/phan-tich (server/bo_nao.py) + /api/bo-nao/nhat-ky. Đọc/sửa ghi chú: so-tay.js (__soTayMo).
 (() => {
   const el = (id) => document.getElementById(id);
   const FG3 = "https://cdn.jsdelivr.net/npm/3d-force-graph@1.80.2/dist/3d-force-graph.min.js";   // MIT, ghim bản
   const FG2 = "https://cdn.jsdelivr.net/npm/force-graph@1.52.0/dist/force-graph.min.js";
   const MAU = ["#ff4d6d", "#22d3ee", "#f5b942", "#a78bfa", "#34d399", "#f472b6", "#60a5fa", "#fb923c"];
   const NHAN = { ghi_nho: "GHI NHỚ", tu_hoc: "TỰ HỌC", sua: "SỬA", bo: "BỎ" };
-  const B = { kho: localStorage.getItem("kuroBoNaoKho") || "nao", a: null, nk: [], g: null, ba: null, loc: null,
+  // B.kho: một id ("nao") hoặc nhiều id cách dấu phẩy -> một mạng gộp; khi gộp, id nút là "<kho>:<path>"
+  const B = { kho: localStorage.getItem("kuroBoNaoKho") || "nao", ds: [], a: null, nk: [], g: null, ba: null, loc: null,
               chon: null, xoay: true, nghiXoay: 0, raf: 0, goc: 0 };
   try { B.ba = localStorage.getItem("kuroBoNao2D") === "1" ? false : null; } catch (_) {}
 
@@ -30,14 +31,20 @@
   }));
 
   function mauCum(c) { return c >= 0 ? MAU[c % MAU.length] : "#8b93a1"; }
+  const gop = () => B.kho.includes(",");
+  const tach = (id) => { const i = gop() ? String(id).indexOf(":") : -1; return i < 0 ? [B.kho, id] : [id.slice(0, i), id.slice(i + 1)]; };
+  const idNao = (path, kho) => (gop() ? `${kho || "nao"}:${path}` : path);   // đường dẫn của não -> id nút trong mạng đang xem
+  const mauKho = (k) => MAU[Math.max(0, B.ds.findIndex((x) => x.id === k)) % MAU.length];
+  const moGhiChu = (id) => { if (!window.__soTayMo) return; const [k, p] = id ? tach(id) : [B.kho.split(",")[0], null]; window.__soTayMo(k, p); };
 
   // ---------- đầu + ống quy trình ----------
   function veDau() {
     const a = B.a, homNay = new Date().setHours(0, 0, 0, 0) / 1000;
     const nho = B.nk.filter((x) => x.loai === "ghi_nho" && x.t >= homNay).length;
     el("bn-phu").textContent = `${a.goc} · ${a.ghi_chu.length} GHI CHÚ · ${a.canh.length + a.ngam.length} LIÊN KẾT`;
-    const o = [["GHI CHÚ", a.ghi_chu.length], ["LIÊN KẾT", a.canh.length], ["NGẦM", a.ngam.length], ["CỤM", a.cum.length],
-               ["NHỚ HÔM NAY", nho, "vang"], ["CẢ NÃO", "~" + so(a.token.ca_nao) + " tk"],
+    const o = [["GHI CHÚ", a.ghi_chu.length], ["LIÊN KẾT", a.canh.length], ["NGẦM", a.ngam.length],
+               ...(gop() ? [["CHÉO KHO", a.ngam.filter((x) => x.cheo).length, "vang"]] : []), ["CỤM", a.cum.length],
+               ["NHỚ HÔM NAY", nho, "vang"], [gop() ? "CẢ MẠNG" : "CẢ NÃO", "~" + so(a.token.ca_nao) + " tk"],
                ["NẠP / LƯỢT", a.token.nap_nguyen ? "~" + so(a.token.memory_md) + " tk" : "≤" + so(a.token.theo_cau_hoi) + " tk"]];
     el("bn-so").innerHTML = o.map(([t, v, c]) => `<div><small>${t}</small><b class="${c || ""}">${esc(v)}</b></div>`).join("");
     el("bn-buoc-nho").textContent = `${B.nk.filter((x) => x.loai === "ghi_nho").length} lần`;
@@ -45,7 +52,8 @@
     const cuoi = B.nk[B.nk.length - 1];
     document.querySelectorAll(".bn-buoc").forEach((s) => s.classList.toggle("on",
       cuoi ? (s.dataset.b === cuoi.loai || (s.dataset.b === "ghi_nho" && ["sua", "bo"].includes(cuoi.loai))) : s.dataset.b === "doc"));
-    el("bn-lenh").textContent = cuoi ? `> ${cuoi.loai} ${cuoi.path || (cuoi.loai === "tu_hoc" ? `${cuoi.ngay} · ${cuoi.ky_uc || 0} ký ức, ${cuoi.bai_hoc || 0} bài học` : "")}`
+    if (a.bo_qua && a.bo_qua.length) { el("bn-lenh").textContent = "> bỏ qua: " + a.bo_qua.map((x) => x.ly_do).join(" · "); }
+    else el("bn-lenh").textContent = cuoi ? `> ${cuoi.loai} ${cuoi.path || (cuoi.loai === "tu_hoc" ? `${cuoi.ngay} · ${cuoi.ky_uc || 0} ký ức, ${cuoi.bai_hoc || 0} bài học` : "")}`
                                      : "> sẵn sàng · chưa có hoạt động";
     el("bn-goc-trai").textContent = `${(B.ba ? "3D" : "2D")} · ${a.ghi_chu.length} NÚT · ${a.canh.length + a.ngam.length} CẠNH${B.loc != null ? " · LỌC CỤM " + (B.loc + 1) : ""}`;
   }
@@ -57,9 +65,9 @@
   function veO() {
     const a = B.a, ten = Object.fromEntries(a.ghi_chu.map((g) => [g.path, g]));
     el("bn-p1").innerHTML = B.nk.slice(-12).reverse().map((x) => dong(gio(x.t), x.loai,
-      x.chu_de || x.path || (x.loai === "tu_hoc" ? `${x.ky_uc || 0} ký ức · ${x.bai_hoc || 0} bài học` : ""), x.path && x.loai !== "bo" ? x.path : null)).join("")
+      x.chu_de || x.path || (x.loai === "tu_hoc" ? `${x.ky_uc || 0} ký ức · ${x.bai_hoc || 0} bài học` : ""), x.path && x.loai !== "bo" ? idNao(x.path, x.kho) : null)).join("")
       || `<small>Chưa có hoạt động. AI gọi ghi_nho hoặc tự học 17:00 sẽ hiện ở đây.</small>`;
-    const kyUc = a.ghi_chu.filter((g) => g.path.startsWith("memory/facts/")).sort((x, y) => y.sua - x.sua);
+    const kyUc = a.ghi_chu.filter((g) => tach(g.path)[0] === "nao" && tach(g.path)[1].startsWith("memory/facts/")).sort((x, y) => y.sua - x.sua);
     el("bn-p2-so").textContent = `${kyUc.length} KÝ ỨC`;
     el("bn-p2").innerHTML = kyUc.slice(0, 10).map((g) => dong(truoc(g.sua), null, g.ten, g.path)).join("") || "<small>Trống.</small>";
     veO3();
@@ -82,7 +90,7 @@
     el("bn-p8-trang").textContent = th.gio && th.gio !== "0" ? `HẰNG NGÀY ${th.gio}` : "ĐANG TẮT";
     el("bn-p8").innerHTML = th.ngay
       ? `${dong("LẦN CUỐI", null, `${th.ngay} ${th.luc || ""}`)}${dong("ĐÃ QUÉT", null, `${th.da_quet || 0} phiên chat`)}
-         ${dong("ĐÃ GHI", null, `${th.ky_uc || 0} ký ức · ${th.bai_hoc || 0} bài học`)}${th.ngay ? dong("BÀI HỌC", null, `wiki/hoc/${th.ngay}.md`, `wiki/hoc/${th.ngay}.md`) : ""}`
+         ${dong("ĐÃ GHI", null, `${th.ky_uc || 0} ký ức · ${th.bai_hoc || 0} bài học`)}${th.ngay ? dong("BÀI HỌC", null, `wiki/hoc/${th.ngay}.md`, idNao(`wiki/hoc/${th.ngay}.md`)) : ""}`
       : `<small>Chưa chạy lần nào. Kuro tự học lúc ${esc(th.gio || "17:00")} mỗi ngày có chat, hoặc bấm "Tự học ngay".</small>`;
   }
   function veO3() {
@@ -98,9 +106,9 @@
   // ---------- mạng ----------
   function duLieu() {
     const a = B.a, homNay = Date.now() / 1000 - 86400;
-    const moi = new Set(B.nk.filter((x) => x.loai === "ghi_nho" && x.t >= homNay).map((x) => x.path));
-    let nut = a.ghi_chu.map((g) => ({ id: g.path, ten: g.ten, cum: g.cum, bac: g.bac, moi: moi.has(g.path) }));
-    let canh = a.canh.map((c) => ({ source: c.tu, target: c.den })).concat(a.ngam.map((c) => ({ source: c.tu, target: c.den, ngam: 1 })));
+    const moi = new Set(B.nk.filter((x) => x.loai === "ghi_nho" && x.t >= homNay).map((x) => idNao(x.path, x.kho)));
+    let nut = a.ghi_chu.map((g) => ({ id: g.path, ten: g.ten, cum: g.cum, bac: g.bac, moi: moi.has(g.path), kho: g.kho }));
+    let canh = a.canh.map((c) => ({ source: c.tu, target: c.den })).concat(a.ngam.map((c) => ({ source: c.tu, target: c.den, ngam: 1, cheo: c.cheo ? 1 : 0 })));
     for (const m of a.mo) {
       const id = "?" + m.dich.toLowerCase();
       if (!nut.some((n) => n.id === id)) nut.push({ id, ten: m.dich, cum: -2, bac: 0, mo: 1 });
@@ -113,7 +121,8 @@
     }
     return { nodes: nut, links: canh };
   }
-  const mauNut = (n) => (n.id === B.chon ? "#ffffff" : n.moi ? "#f5b942" : n.mo ? "#3a3f4a" : n.bac >= 4 ? "#f3f4f6" : mauCum(n.cum));
+  // gộp nhiều kho: tô theo kho (chú thích màu ở danh sách kho); một kho: tô theo cụm
+  const mauNut = (n) => (n.id === B.chon ? "#ffffff" : n.moi ? "#f5b942" : n.mo ? "#3a3f4a" : n.kho ? mauKho(n.kho) : n.bac >= 4 ? "#f3f4f6" : mauCum(n.cum));
 
   async function veMang() {
     const hop = el("bn-mang");
@@ -126,9 +135,9 @@
       g.backgroundColor("#050608").nodeId("id").nodeLabel(() => "")
         .nodeVal((n) => (n.mo ? 0.5 : 1 + n.bac * 0.8)).nodeRelSize(3).cooldownTicks(160)
 
-        .linkColor((l) => (l.ngam ? "rgba(255,255,255,0.10)" : "rgba(255,77,109,0.45)"))
+        .linkColor((l) => (l.cheo ? "rgba(245,185,66,0.75)" : l.ngam ? "rgba(255,255,255,0.10)" : "rgba(255,77,109,0.45)"))
         .onNodeHover((n) => { the(n); if (n && !n.mo) { B.chon = n.id; veO3(); } hop.style.cursor = n ? "pointer" : ""; })
-        .onNodeClick((n) => { if (!n.mo) { B.chon = n.id; veO3(); window.__soTayMo && window.__soTayMo(B.kho, n.id); } });
+        .onNodeClick((n) => { if (!n.mo) { B.chon = n.id; veO3(); moGhiChu(n.id); } });
       if (B.ba) {
         g.nodeOpacity(0.95).nodeResolution(14).linkOpacity(0.5).showNavInfo(false)
           .linkDirectionalParticles((l) => (l.ngam ? 0 : 1)).linkDirectionalParticleWidth(1.2).linkDirectionalParticleSpeed(0.004)
@@ -198,12 +207,30 @@
   async function moBoNao() {
     el("bo-nao").showModal();
     try {
-      const ds = await api("/api/so-tay/kho");
-      if (!ds.some((k) => k.id === B.kho)) B.kho = "nao";
-      el("bn-kho").innerHTML = ds.map((k) => `<option value="${esc(k.id)}"${k.id === B.kho ? " selected" : ""}>${esc(k.ten)}</option>`).join("");
+      B.ds = await api("/api/so-tay/kho");
+      B.kho = B.kho.split(",").filter((k) => B.ds.some((x) => x.id === k)).join(",") || "nao";
+      veKho();
     } catch (_) {}
     await tai();
   }
+
+  function veKho() {
+    const chon = B.kho.split(",");
+    el("bn-kho-ds").innerHTML = B.ds.map((k) => `<label title="${esc(k.goc)}"><input type="checkbox" value="${esc(k.id)}"${chon.includes(k.id) ? " checked" : ""}>`
+      + `<i style="background:${chon.length > 1 && chon.includes(k.id) ? mauKho(k.id) : "transparent"}"></i>${esc(k.ten)}<small>${esc(k.goc)}</small></label>`).join("");
+    const ten = (k) => (B.ds.find((x) => x.id === k) || { ten: k }).ten;
+    el("bn-kho-ten").textContent = chon.length > 1 ? `${chon.length} kho: ${chon.map(ten).join(" + ")}` : ten(chon[0]);
+  }
+  let henKho = null;
+  el("bn-kho-ds").addEventListener("change", (e) => {
+    const chon = [...el("bn-kho-ds").querySelectorAll("input:checked")].map((x) => x.value);
+    if (!chon.length) { e.target.checked = true; return; }   // luôn giữ ít nhất một kho
+    B.kho = chon.join(","); B.loc = null; B.chon = null;
+    try { localStorage.setItem("kuroBoNaoKho", B.kho); } catch (_) {}
+    veKho();
+    clearTimeout(henKho); henKho = setTimeout(tai, 500);   // tích liền nhiều ô chỉ đọc lại một lần
+  });
+  document.addEventListener("click", (e) => { const d = el("bn-kho"); if (d.open && !d.contains(e.target)) d.open = false; });
 
   let henCapNhat = null;
   window.__boNaoCapNhat = () => {   // app.js gọi khi có ghi_nho / tu_hoc / Bỏ
@@ -215,8 +242,7 @@
   el("btn-bo-nao")?.addEventListener("click", moBoNao);
   el("bn-dong").addEventListener("click", () => el("bo-nao").close());
   el("bo-nao").addEventListener("close", () => cancelAnimationFrame(B.raf));
-  el("bn-kho").addEventListener("change", () => { B.kho = el("bn-kho").value; B.loc = null; B.chon = null; try { localStorage.setItem("kuroBoNaoKho", B.kho); } catch (_) {} tai(); });
-  el("bn-ghi-chu").addEventListener("click", () => window.__soTayMo && window.__soTayMo(B.kho, B.chon));
+  el("bn-ghi-chu").addEventListener("click", () => moGhiChu(B.chon));
   el("bn-che-do").addEventListener("click", () => {
     B.ba = !B.ba;
     if (B.ba && !coWebGL()) { B.ba = false; el("bn-lenh").textContent = "> máy không có WebGL: dùng 2D"; }
@@ -239,7 +265,7 @@
     const c = e.target.closest("[data-cum]");
     if (c) { const id = Number(c.dataset.cum); B.loc = B.loc === id ? null : id; veO(); veMang(); veDau(); return; }
     const d = e.target.closest(".bn-o [data-p]");
-    if (d) window.__soTayMo && window.__soTayMo(B.kho, d.dataset.p);
+    if (d) moGhiChu(d.dataset.p);
   });
   setInterval(() => { const g = el("bn-gio"); if (g && el("bo-nao").open) g.textContent = new Date().toLocaleTimeString("vi-VN"); }, 1000);
   window.addEventListener("resize", () => { if (B.g && el("bo-nao").open) B.g.width(el("bn-mang").clientWidth).height(el("bn-mang").clientHeight); });

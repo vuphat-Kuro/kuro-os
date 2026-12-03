@@ -566,13 +566,26 @@
   name
 )
 
+;; Chuan cu dat ten style "Arial Unicode MS*" (font ARIALUNI.ttf, khong co chu dam): doi TEN sang "Arial*" (doi tuong dung style tu theo
+;; vi tham chieu theo ma noi bo), roi dat font Arial that. Co san style ten moi thi khong doi ten, chi dat font cho ten moi.
+(defun pk:rename-legacy-textstyle ( old new / oldU )
+  (if (and (tblobjname "STYLE" old) (not (tblobjname "STYLE" new)))
+    (vl-catch-all-apply 'vl-cmdf (list "_.-RENAME" "_S" old new))
+  )
+)
+
 (defun pk:ensure-textstyles ( / )
-  ;; 5 TextStyle chot theo quy chuan PT-CAD STANDARD (30/11/2026)
-  (pk:upsert-textstyle "uv-abc"              "uv-abc.shx"   0.75 nil nil)
-  (pk:upsert-textstyle "Arial Unicode MS-20" "ARIALUNI.ttf" 0.90 "Arial Unicode MS" nil)
-  (pk:upsert-textstyle "Arial Unicode MS"    "ARIALUNI.ttf" 0.90 "Arial Unicode MS" nil)
-  (pk:upsert-textstyle "Arial Unicode MS-35" "ARIALUNI.ttf" 0.90 "Arial Unicode MS" T)
-  (pk:upsert-textstyle "Arial Unicode MS-50" "ARIALUNI.ttf" 0.90 "Arial Unicode MS" T)
+  ;; 4 TextStyle Arial chot theo quy chuan PT-CAD STANDARD (doi sang Arial 01/12/2026: co chu dam that, khong can cai font)
+  (pk:rename-legacy-textstyle "Arial Unicode MS-20" "Arial-20")
+  (pk:rename-legacy-textstyle "Arial Unicode MS"    "Arial")
+  (pk:rename-legacy-textstyle "Arial Unicode MS-35" "Arial-35")
+  (pk:rename-legacy-textstyle "Arial Unicode MS-50" "Arial-50")
+  ;; uv-abc (SHX) chi de san khi can; quy tac ve KHONG dung (Dim, chu, khung ten deu dung Arial)
+  (pk:upsert-textstyle "uv-abc"   "uv-abc.shx"  0.75 nil nil)
+  (pk:upsert-textstyle "Arial-20" "arial.ttf"   0.90 "Arial" nil)
+  (pk:upsert-textstyle "Arial"    "arial.ttf"   0.90 "Arial" nil)
+  (pk:upsert-textstyle "Arial-35" "arialbd.ttf" 0.90 "Arial" T)
+  (pk:upsert-textstyle "Arial-50" "arialbd.ttf" 0.90 "Arial" T)
   T
 )
 
@@ -585,8 +598,8 @@
         exe (if isSmall 0.60 0.80)
         gap (if isSmall 0.50 0.60)
   )
-  ;; Thiet lap thong so Dim chuan PT-CAD (Non-Annotative, DIMTXSTY=uv-abc, BYLAYER)
-  (pk:safe-setvar "DIMTXSTY" "uv-abc")
+  ;; Thiet lap thong so Dim chuan PT-CAD (Non-Annotative, DIMTXSTY=Arial (Arial-20 neu chu 2.0 mm), BYLAYER)
+  (pk:safe-setvar "DIMTXSTY" (if isSmall "Arial-20" "Arial"))
   (pk:safe-setvar "DIMTXT"   txtMm)
   (pk:safe-setvar "DIMASZ"   asz)
   (pk:safe-setvar "DIMEXE"   exe)
@@ -649,7 +662,7 @@
   (pk:safe-setvar "CECOLOR"    "BYLAYER")
   (pk:safe-setvar "CELTYPE"    "BYLAYER")
   (pk:safe-setvar "CELWEIGHT"  -1)
-  (pk:safe-setvar "TEXTSTYLE"  "uv-abc")
+  (pk:safe-setvar "TEXTSTYLE"  "Arial")
   (pk:safe-setvar "INSUNITS"   (if (= u "M") 6 4))
   (pk:safe-setvar "CLAYER"     "AN-DIM")
   ;; Dat DimStyle hien hanh tuong ung don vi
@@ -662,15 +675,57 @@
 )
 
 ;; ======================================================================================================================
+;; pk:native - Chay lenh goc cua AutoCAD roi TRA quyen cho nguoi dung (khong dung vong lap `command pause`).
+;; Lenh con dang cho nhap nen quet chon cua so/cat chon, giu osnap, kep truc... hoat dong dung nhu ban dau.
+;; varPairs = ((BIEN . GIATRI) ...): doi tam truoc khi chay, tu khoi phuc khi lenh goc ket thuc hoac bi Esc.
+;; ======================================================================================================================
+(defun pk:nat-clean ( / r )
+  (foreach r (cdar (vlr-reactors :vlr-command-reactor))
+    (if (equal (vlr-data r) "PKTTC-NAT") (vl-catch-all-apply 'vlr-remove (list r)))
+  )
+)
+
+(defun pk:nat-done ( rx info / nm p )
+  (setq nm (if (listp info) (strcase (car info)) ""))
+  (if (and *PKTTC_NAT* (= nm (car *PKTTC_NAT*)))
+    (progn
+      (foreach p (cdr *PKTTC_NAT*) (pk:safe-setvar (car p) (cdr p)))
+      (setq *PKTTC_NAT* nil)
+      (vl-catch-all-apply 'vlr-remove (list rx))
+    )
+  )
+  (princ)
+)
+
+(defun pk:native ( natName cmdList varPairs / saved v p )
+  (setq saved nil)
+  (pk:nat-clean)
+  (foreach p varPairs
+    (setq v (pk:safe-getvar (car p)))
+    (if (not (null v)) (setq saved (cons (cons (car p) v) saved)))
+    (pk:safe-setvar (car p) (cdr p))
+  )
+  (if saved
+    (progn
+      (setq *PKTTC_NAT* (cons (strcase natName) saved))
+      (vlr-command-reactor "PKTTC-NAT"
+        '((:vlr-commandEnded . pk:nat-done) (:vlr-commandCancelled . pk:nat-done) (:vlr-commandFailed . pk:nat-done)))
+    )
+  )
+  (apply 'vl-cmdf cmdList)
+  (princ)
+)
+
+;; ======================================================================================================================
 ;; PHAN 4: LENH TRA CUU NHANH THONG NHAT C:?? (THAY THE C:?? TRUNG LAP)
 ;; ======================================================================================================================
 
 (defun c:?? ( / )
   (princ "\n================ PKTTC PT-CAD COMMAND INDEX ================")
-  (princ "\n  111      : Khoi tao chuan PT-CAD (Layer, 5 TextStyle, Dim D/DA3/DM, LTSCALE=1)")
+  (princ "\n  111      : Khoi tao chuan PT-CAD (Layer, 4 TextStyle Arial, Dim D/DA3/DM, LTSCALE=1)")
   (princ "\n  RR       : Mo bang tra cuu lenh day du (DCL)")
   (princ "\n  SDS / DF : Chuan hoa Dimstyle / Chuyen nhanh Dimstyle theo ty le (D/DM/DA3)")
-  (princ "\n  UP / SUP : Cap nhat Text (5 style PT-CAD) + Dim + Block theo ty le / Viewport")
+  (princ "\n  UP / SUP : Cap nhat Text (4 style Arial PT-CAD) + Dim + Block theo ty le / Viewport")
   (princ "\n  SL       : Gom Hatch/Text/Leader/Dim ve Layer chuan (AN-HATCH/AN-TEXT/AN-DIM)")
   (princ "\n  CLL/CLEL : Loc chon LINE theo chieu dai / Chuyen Leader ve AN-DIM")
   (princ "\n  STT/STT2 : Danh STT (Lee Mac) / Danh STT+Cong tru Text-Att-Dim")

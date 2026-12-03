@@ -7,7 +7,7 @@
 ;; QUY CHUAN AP DUNG:
 ;;   - Bat loi & Hoan tac toan ven: (pk:begin ...) / (pk:end) tai 00-Core/000_PKTTC_Runtime.lsp
 ;;   - Layer chuan PT-CAD: AN-TEXT, AN-TITLE-TXT, AN-DIM, AN-HATCH, AN-SYMB, GN-BREAK, GN-AXIS-CL, GN-VPORT-NP
-;;   - 5 TextStyle chuan PT-CAD: uv-abc, Arial Unicode MS-20, Arial Unicode MS, Arial Unicode MS-35, Arial Unicode MS-50
+;;   - 4 TextStyle chuan PT-CAD: Arial-20, Arial, Arial-35, Arial-50 (uv-abc SHX chi de san khi can)
 ;; ======================================================================================================================
 
 (vl-load-com)

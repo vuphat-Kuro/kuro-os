@@ -24,19 +24,23 @@ python scripts/pkttc_setup.py status
 | `loi` | Báo `thong_bao`, dừng. |
 
 - `can_dong_autocad_de_cai: true` hoặc `install` trả `can_dong_autocad`: nhờ người dùng LƯU rồi ĐÓNG AutoCAD, rồi chạy lại. Không đóng AutoCAD thay họ. Chỉ đổi LISP/JSON/Template thì `install --hot-shared` rồi gõ `PKCAD_RELOAD` trong AutoCAD.
-- Cài xong: mở lại AutoCAD, gõ `PKCAD_ABOUT` kiểm tra. Máy có `SECURELOAD` chặn thì thêm thư mục bundle vào Trusted Locations.
-- Gỡ: `uninstall` (chỉ khi người dùng yêu cầu). Giữ kho font và `PKTTC.TextHub.bundle`.
+- Cài xong: mở lại AutoCAD, gõ `PKCAD_ABOUT` kiểm tra. Plugin nạp qua `ApplicationPlugins` (không dùng Startup Suite/APPLOAD). Tiện ích hiện ở thanh menu **KTTC** (tên lệnh tiếng Việt, lệnh gốc ở cột phải): nhóm **Chung** (chuẩn PT-CAD, Dim, Hatch, Layer, Viewport, Block, tiện ích) và nhóm **Đổi font sang Unicode** (TextHub, chỉ AutoCAD 2020). Menu không hiện: xem `%LOCALAPPDATA%\PKTTC\menu.log`. Máy có `SECURELOAD` chặn thì thêm thư mục bundle vào Trusted Locations.
+- Gỡ: `uninstall` (chỉ khi người dùng yêu cầu) gỡ cả 2 bundle, giữ kho font và `_backup`.
 
-## Kho font: dùng chung với TextHub, gói này không mang font
+## Gộp TextHub và kho font
 
-Kho 361 tệp SHX/TTF nằm ở gói `texthub` (`goi/texthub/texthub-cad/payload/KhoFont`). `install` gọi `texthub_setup.py` để chép kho vào `%LOCALAPPDATA%\PKTTC\KhoFont` và `fontstore.txt` (đã có thì bỏ qua; `--no-fonts` để bỏ qua).
-- `status.font_can_thiet`: `Arial Unicode MS` (font TrueType của 5 TextStyle chuẩn). `da_cai: false` và `co_trong_kho: true` thì hỏi người dùng, đồng ý thì `python scripts/pkttc_setup.py fonts-install` (ghi HKCU, mở lại AutoCAD). Arial Unicode MS thuộc Microsoft Office: chỉ cài trên máy có giấy phép.
+`install` cài CẢ HAI bundle: `PKTTC.CAD.bundle` (gói này) và `PKTTC.TextHub.bundle` (đổi chữ TCVN3/VNI sang Unicode, skill `texthub-cad` đi cùng gói). Đổi chữ trong bản vẽ: dùng skill `texthub-cad`. `status.texthub` là trạng thái phần TextHub.
+
+Kho 360 tệp SHX/TTF nằm ở `texthub-cad/payload/KhoFont`. `install` gọi `texthub_setup.py` để chép kho vào `%LOCALAPPDATA%\PKTTC\KhoFont` và `fontstore.txt` (đã có thì bỏ qua; `--no-fonts` để bỏ qua).
+- `status.font_can_thiet`: `Arial` (font TrueType của 4 TextStyle chuẩn, có sẵn trong Windows). `da_cai: false` (hiếm) và `co_trong_kho: true` thì hỏi người dùng, đồng ý thì `python scripts/pkttc_setup.py fonts-install` (ghi HKCU, mở lại AutoCAD). Tên style chuẩn: `Arial-20`, `Arial` (2,5), `Arial-35` và `Arial-50` (đậm thật). Bản vẽ cũ có style `Arial Unicode MS*`: `PKCAD_INIT`/`111` tự đổi tên và đổi font sang Arial.
+- In PDF: dùng thiết bị `AutoCAD PDF (General Documentation)` hoặc `High Quality Print`. `DWG To PDF` và `Smallest File` không nhúng Arial thường, máy xem PDF không có Arial mất chữ Việt. Ký tự ngoài Arial và cách xử lý: `references/KY_TU_DAC_BIET.md`.
 - Kho riêng của người dùng: `python scripts/pkttc_setup.py fontstore --set "<thư mục>"`.
-- `goi_y` có `cai_texthub`: máy thiếu gói texthub, báo người dùng cài plugin TextHub trước khi cài font.
+- Thiếu thư mục `texthub-cad` cạnh `pkttc-cad` (cập nhật Kuro chưa đủ): `install` chỉ cài phần PKTTC.CAD, báo người dùng chạy `cap-nhat.bat`.
 
 ## 2. Lệnh .NET trong AutoCAD
 - `PKCAD_ABOUT` (`PTCAD_ABOUT`): phiên bản, nhánh `.NET` đang nạp, `PKTTC.TextHub.bundle`.
-- `PKCAD_INIT`: tạo `76` Master Layer, `5` TextStyle Unicode, DimStyle `D50`/`DA3-50`/`DM500`, `LTSCALE = 1.0`, `PSLTSCALE = 1`, `MSLTSCALE = 1`.
+- Quy tắc vẽ chỉ dùng bộ Arial (chữ, Dim, khung tên). `uv-abc` (SHX) vẫn được tạo sẵn để dùng khi cần, không nằm trong quy tắc; PDF cho AI đọc nên dùng TTF vì SHX không có lớp chữ.
+- `PKCAD_INIT`: tạo `76` Master Layer, `4` TextStyle Arial, DimStyle `D50`/`DA3-50`/`DM500`, `LTSCALE = 1.0`, `PSLTSCALE = 1`, `MSLTSCALE = 1`.
 - `PKCAD_AUDIT`: kiểm toán ModelSpace + mọi Layout (tỷ lệ `BYLAYER`, `Dim Override`, `Viewport` khóa/NoPlot, `XREF` đường dẫn tuyệt đối).
 - `PKCAD_FIX_VPORT`: khóa 100% Viewport trên mọi Layout (kể cả Layer khóa), chuyển sang `GN-VPORT-NP`.
 - `PKCAD_DIM_OVERRIDES`: liệt kê Dimension sửa tay số đo để kỹ sư soát; không tự xóa.

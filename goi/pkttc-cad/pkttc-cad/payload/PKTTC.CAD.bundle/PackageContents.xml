@@ -2,10 +2,10 @@
 <ApplicationPackage SchemaVersion="1.0"
   ProductType="Application"
   Name="PKTTC CAD Standard"
-  AppVersion="1.0.0"
+  AppVersion="1.0.7"
   Description="Bo chuan PT-CAD STANDARD v1.0, 83 AutoLISP da chuan hoa va Plugin .NET da phien ban AutoCAD 2020-2027+"
   Author="Phong Ky thuat - Thi cong (Phuong Thanh Tranconsin)"
-  FriendlyVersion="1.0.0"
+  FriendlyVersion="1.0.7"
   ProductCode="{A4B7C2D1-6E8F-4910-9F42-81A2C3D4E501}"
   UpgradeCode="{F9E8D7C6-5B4A-4321-8765-91A2B3C4D502}"
   AutodeskProduct="AutoCAD"
@@ -20,7 +20,7 @@
       SeriesMax="R29.0"
       SupportPath="./Contents/Shared;./Contents/Shared/Fonts;./Contents/Shared/Templates;./Contents/Shared/Lisp;./Contents/Shared/Lisp/00-Core;./Contents/Shared/Lisp/01-ChuyenNganh;./Contents/Shared/Lisp/02-TienIch" />
     <ComponentEntry AppName="PKTTC.CAD.LispLoader"
-      Version="1.0.0"
+      Version="1.0.7"
       ModuleName="./Contents/Shared/Lisp/PKTTC_Loader.lsp"
       AppDescription="Nap tu dong 000_PKTTC_Runtime va 83 AutoLISP PKTTC"
       LoadOnAutoCADStartup="True"
@@ -35,7 +35,7 @@
       SeriesMax="R24.3"
       SupportPath="./Contents/Shared;./Contents/Shared/Fonts;./Contents/Shared/Templates;./Contents/Shared/Lisp;./Contents/Shared/Lisp/00-Core;./Contents/Shared/Lisp/01-ChuyenNganh;./Contents/Shared/Lisp/02-TienIch" />
     <ComponentEntry AppName="PKTTC.Cad.Net48"
-      Version="1.0.0"
+      Version="1.0.7"
       ModuleName="./Contents/Win_net48/Pkttc.Cad.dll"
       AppDescription="PKTTC CAD Standard .NET Plugin (.NET 4.8)"
       LoadOnAutoCADStartup="true">
@@ -66,7 +66,7 @@
       SeriesMax="R29.0"
       SupportPath="./Contents/Shared;./Contents/Shared/Fonts;./Contents/Shared/Templates;./Contents/Shared/Lisp;./Contents/Shared/Lisp/00-Core;./Contents/Shared/Lisp/01-ChuyenNganh;./Contents/Shared/Lisp/02-TienIch" />
     <ComponentEntry AppName="PKTTC.Cad.Net8"
-      Version="1.0.0"
+      Version="1.0.7"
       ModuleName="./Contents/Win_net8/Pkttc.Cad.dll"
       AppDescription="PKTTC CAD Standard .NET Plugin (.NET 8.0)"
       LoadOnAutoCADStartup="true">
