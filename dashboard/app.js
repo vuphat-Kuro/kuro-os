@@ -2864,6 +2864,8 @@ const SYSTEM_SLASH_COMMANDS = [
   { cmd: "/compact", name: "/compact", desc: "Thu gọn và tóm tắt ngữ cảnh hội thoại hiện tại", needArg: false },
   { cmd: "/context", name: "/context", desc: "Xem thống kê ngữ cảnh, số tin nhắn, token và ký ức đang dùng", needArg: false },
   { cmd: "/skill", name: "/skill <tên_skill>", desc: "Chỉ định áp dụng một skill kỹ thuật chuyên môn", needArg: true },
+  { cmd: "/chuyen", name: "/chuyen <người nhận> [ghi chú]", desc: "Chuyển kết quả phiên này cho đồng nghiệp kiểm (Kuro tự gom tệp, pet bên kia báo)", needArg: true },
+  { cmd: "/hopviec", name: "/hopviec", desc: "Xem hộp việc: phiếu gửi đến mình và phiếu mình đã gửi", needArg: false },
   { cmd: "/plan", name: "/plan <nội dung>", desc: "Chế độ lập kế hoạch chi tiết từng bước trước khi thực thi", needArg: true },
   { cmd: "/goal", name: "/goal <mục tiêu>", desc: "Chế độ tập trung theo đuổi mục tiêu kỹ thuật đến cùng", needArg: true },
   { cmd: "/version", name: "/version", desc: "Xem phiên bản và cập nhật Kuro OS từ GitHub", needArg: false },
@@ -3284,6 +3286,8 @@ $("f").onsubmit = async (e) => {
 | **\`/compact\`** | Thu gọn và tóm tắt hội thoại hiện tại để giải phóng cửa sổ ngữ cảnh |
 | **\`/context\`** | Kiểm tra thống kê phiên: tin nhắn, số token, agent, ký ức đang dùng |
 | **\`/skill <tên_skill>\`** | Chỉ định nạp quy trình của một skill cụ thể để xử lý bài toán |
+| **\`/chuyen <người nhận> [ghi chú]\`** | Chuyển kết quả phiên này cho đồng nghiệp kiểm: Kuro tự gom tệp + tóm tắt thành phiếu trên ổ X, pet bên kia báo |
+| **\`/hopviec\`** | Xem hộp việc: phiếu gửi đến mình, phiếu mình đã gửi và trạng thái |
 | **\`/plan <công việc>\`** | Yêu cầu AI lập kế hoạch chi tiết từng bước, phân tích rủi ro trước khi làm |
 | **\`/goal <mục tiêu>\`** | Chế độ bám đuổi mục tiêu: AI tập trung làm triệt để không dừng giữa chừng |
 | **\`/model\`** | Xem model hiện tại hoặc đổi model trên thanh điều khiển |
@@ -3363,6 +3367,30 @@ $("f").onsubmit = async (e) => {
     }
 
     // Nếu là lệnh /plan
+    // Chuyển việc (specs/010, ý anh Nghĩa): không phải gõ đường dẫn - AI tự gom tệp kết quả của chính phiên này
+    if (cmd === "chuyen" || cmd === "chuyển") {
+      const tu = arg.split(/\s+/).filter(Boolean);
+      const coDanhXung = tu.length > 1 && /^(anh|chị|chi|em|cô|chú|bác|a|c|e)$/i.test(tu[0]);   // "/chuyen anh Nghĩa ..."
+      const nhan = coDanhXung ? `${tu[0]} ${tu[1]}` : tu[0];
+      const ghi = tu.slice(coDanhXung ? 2 : 1);
+      if (!nhan) {
+        $("q").value = "";
+        addMessage("bot", md("Gõ **`/chuyen <người nhận> [ghi chú]`**, ví dụ `/chuyen Nghĩa soát kỹ đơn giá mục 5`. Kuro tự gom tệp kết quả của phiên này thành phiếu, pet máy người nhận sẽ báo."));
+        return;
+      }
+      const prompt = `[CHUYỂN VIỆC] Chuyển KẾT QUẢ của phiên làm việc này cho ${nhan} kiểm. Tự gom, KHÔNG hỏi lại người dùng:\n`
+        + `1. Đường dẫn ĐẦY ĐỦ mọi tệp kết quả đã tạo/sửa/đính kèm trong phiên này (bỏ tệp nháp, script tạm).\n`
+        + `2. Tiêu đề ngắn + tóm tắt 2-4 câu việc đã làm.\n3. Các điểm người nhận cần kiểm (số liệu, căn cứ, chỗ còn nghi ngờ).\n`
+        + (ghi.length ? `Ghi chú của người gửi: ${ghi.join(" ")}\n` : "")
+        + `Rồi gọi NGAY công cụ giao_viec với hanh_dong="gui", nguoi_nhan="${nhan}". Phiên chưa có tệp kết quả nào thì nói rõ, không gửi phiếu rỗng.`;
+      sendChatMessage(text, prompt);
+      return;
+    }
+    if (cmd === "hopviec" || cmd === "hộpviệc") {
+      sendChatMessage(text, "Gọi công cụ giao_viec với hanh_dong=\"xem\" rồi liệt kê gọn hộp việc của mình: phiếu gửi đến mình (ai gửi, việc gì, trạng thái) và phiếu mình đã gửi.");
+      return;
+    }
+
     if (cmd === "plan") {
       const prompt = `[CHẾ ĐỘ LẬP KẾ HOẠCH - PLAN MODE]\nTrước khi bắt tay vào thực hiện, hãy lập kế hoạch chi tiết từng bước cho yêu cầu sau. Phân tích: căn cứ tiêu chuẩn, dữ liệu đầu vào cần có, các bước thực hiện, điểm kiểm soát (Hold Points) và rủi ro tiềm ẩn:\n\n${arg}`;
       sendChatMessage(text, prompt);
