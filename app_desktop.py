@@ -871,7 +871,7 @@ class PetController:
 
     WS_POPUP = 0x80000000
     WS_EX = 0x80000 | 0x80 | 0x8 | 0x08000000   # LAYERED | TOOLWINDOW (không nút taskbar) | TOPMOST | NOACTIVATE
-    WM_DESTROY, WM_TIMER, WM_LBUTTONDOWN, WM_RBUTTONUP, WM_MOUSEACTIVATE = 0x2, 0x113, 0x201, 0x205, 0x21
+    WM_DESTROY, WM_TIMER, WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_MOUSEACTIVATE = 0x2, 0x113, 0x201, 0x204, 0x205, 0x21
     WM_DROPFILES = 0x233
     WM_KHUNG, WM_VE, WM_BONG = 0x8001, 0x8002, 0x8003   # WM_APP + n: luồng khác báo khung mới / vẽ lại / bong bóng
     SW_HIDE, SW_SHOWNOACTIVATE = 0, 4
@@ -894,6 +894,12 @@ class PetController:
         self._keo = self._cho_chup = False
         self._luong = None
         self._mdc = None
+        self._menu = None             # ContextMenuStrip dùng lại (luồng UI WinForms; không Dispose trong Closed)
+        self._menu_timer = None       # Timer canh bấm ra ngoài / Esc khi menu đang mở
+        self._menu_prev = [False, False]
+        self._menu_mo = False         # cờ menu đang mở (đọc từ luồng kuro-pet)
+        self._menu_dong_luc = 0.0     # time.monotonic() lúc menu vừa đóng (tránh bấm tắt thành mở lại)
+        self._rdown_da_mo = False     # trạng thái menu lúc nhấn chuột phải xuống pet
 
     @property
     def cai(self) -> dict:
@@ -1056,19 +1062,32 @@ class PetController:
                 return 3   # MA_NOACTIVATE: bấm vào pet không lấy tiêu điểm của AutoCAD/Kuro
             if msg == self.WM_LBUTTONDOWN:
                 if hwnd == self.hwnd_bb:
+                    self._dong_menu()
                     self._an_bong_bong()
                     self.mo_kuro("mini")
                     self._js("window.__petBamBongBong && window.__petBamBongBong()", cho=0.5)
                     return 0
+                da_mo = self._menu_dang_hoac_vua_dong()
                 pt = self._w.POINT()
                 self._u.GetCursorPos(self._c.byref(pt))
                 if self._u.DragDetect(hwnd, pt):
+                    self._dong_menu()
                     self._keo_di()
+                elif da_mo:
+                    self._dong_menu()
                 else:
                     self.menu()
                 return 0
+            if msg == self.WM_RBUTTONDOWN and hwnd == self.hwnd:
+                self._rdown_da_mo = self._menu_dang_hoac_vua_dong()
+                return 0
             if msg == self.WM_RBUTTONUP and hwnd == self.hwnd:
-                self.menu()
+                da_mo = self._rdown_da_mo or self._menu_dang_hoac_vua_dong()
+                self._rdown_da_mo = False
+                if da_mo:
+                    self._dong_menu()
+                else:
+                    self.menu()
                 return 0
             if msg == self.WM_DROPFILES:
                 self._nhan_tep(wp)
@@ -1308,6 +1327,7 @@ class PetController:
         if self.san_sang():
             self._u.ShowWindow(self.hwnd, self.SW_SHOWNOACTIVATE if bat else self.SW_HIDE)
             if not bat:
+                self._dong_menu()
                 self._u.ShowWindow(self.hwnd_bb, self.SW_HIDE)
         return self.cai["hien"]
 
@@ -1332,16 +1352,89 @@ class PetController:
         self.f._invoke_ui(_len_truoc)
         self._js("window.__petMoKuro && window.__petMoKuro()", cho=0.15)
 
+    def _menu_dang_hoac_vua_dong(self, nguong_s: float = 0.15) -> bool:
+        return bool(self._menu_mo or (time.monotonic() - self._menu_dong_luc < nguong_s))
+
+    def _dong_menu(self):
+        if not self._menu_mo:
+            return
+        self._menu_mo = False
+        self._menu_dong_luc = time.monotonic()
+
+        def _close():
+            m = self._menu
+            if m is not None and not m.IsDisposed and m.Visible:
+                m.Close()
+        self.f._invoke_ui(_close)
+
     def menu(self):
         """Bảng tuỳ chọn khi bấm vào pet: menu Windows ở con trỏ chuột."""
         self._ranh_tu = time.time()
 
         def _show():
             try:
-                from System.Windows.Forms import ContextMenuStrip, Cursor, ToolStripMenuItem, ToolStripSeparator
+                import ctypes
+                from ctypes import wintypes
+                from System.Windows.Forms import ContextMenuStrip, Cursor, Timer, ToolStripMenuItem, ToolStripSeparator
                 from System.Drawing import Font, FontStyle
-                m = ContextMenuStrip()
-                m.ShowImageMargin = False
+
+                u32 = ctypes.WinDLL("user32")
+                u32.SetForegroundWindow.argtypes = [wintypes.HWND]
+                u32.SetForegroundWindow.restype = wintypes.BOOL
+                u32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+                u32.GetAsyncKeyState.restype = ctypes.c_short
+
+                def _btn_down():
+                    return any((u32.GetAsyncKeyState(vk) & 0x8000) != 0 for vk in (1, 2, 4))
+
+                def _esc_down():
+                    return (u32.GetAsyncKeyState(0x1B) & 0x8000) != 0
+
+                def _on_tick(s, e):
+                    try:
+                        m_cur = self._menu
+                        if m_cur is None or m_cur.IsDisposed or not m_cur.Visible:
+                            self._menu_mo = False
+                            if self._menu_timer is not None:
+                                self._menu_timer.Stop()
+                            return
+                        esc = _esc_down()
+                        if esc and not self._menu_prev[1]:
+                            m_cur.Close()
+                            return
+                        btn = _btn_down()
+                        if btn and not self._menu_prev[0] and not _diem_trong_menu(m_cur, Cursor.Position):
+                            m_cur.Close()
+                            return
+                        self._menu_prev[0], self._menu_prev[1] = btn, esc
+                    except Exception:
+                        pass
+
+                def _on_closed(s, e):
+                    if self._menu_timer is not None:
+                        try:
+                            self._menu_timer.Stop()
+                        except Exception:
+                            pass
+                    self._menu_mo = False
+                    self._menu_dong_luc = time.monotonic()
+
+                if self._menu is None or self._menu.IsDisposed:
+                    m = ContextMenuStrip()
+                    m.ShowImageMargin = False
+                    m.AutoClose = True
+                    if self._menu_timer is None:
+                        t = Timer()
+                        t.Interval = 25
+                        t.Tick += _on_tick
+                        self._menu_timer = t
+                    m.Closed += _on_closed
+                    self._menu = m
+                m = self._menu
+
+                if m.Visible:
+                    m.Close()
+                m.Items.Clear()
 
                 def them(chu, fn, bat=True, dam=False):
                     it = m.Items.Add(chu)
@@ -1371,10 +1464,30 @@ class PetController:
                 them("➕  Phóng to", lambda: self.doi_co(1), co < len(PET_CO))
                 them("➖  Thu nhỏ", lambda: self.doi_co(-1), co > 1)
                 them("🙈  Ẩn Kuro pet (bật lại bằng nút Pet trên thanh trên cùng)", lambda: self.hien(False))
+
+                self._menu_mo = True
                 m.Show(Cursor.Position)
+                try:
+                    u32.SetForegroundWindow(int(m.Handle.ToInt64()))
+                except Exception:
+                    pass
+                self._menu_prev = [_btn_down(), _esc_down()]
+                self._menu_timer.Start()
             except Exception as e:
                 print(f"[Pet] Lỗi menu: {e}")
         self.f._invoke_ui(_show)
+
+
+def _diem_trong_menu(menu, pt) -> bool:
+    """Kiểm tra điểm chuột (Cursor.Position) có nằm trong menu chính hoặc menu con đang mở không."""
+    if menu is None or menu.IsDisposed or not menu.Visible:
+        return False
+    if menu.Bounds.Contains(pt):
+        return True
+    for it in menu.Items:
+        if getattr(it, "HasDropDownItems", False) and _diem_trong_menu(getattr(it, "DropDown", None), pt):
+            return True
+    return False
 
 
 def _png_b64(anh) -> str:

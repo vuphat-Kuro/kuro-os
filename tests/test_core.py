@@ -1275,6 +1275,73 @@ class KuroPet(unittest.TestCase):
         p._keo = True
         self.assertEqual(p._dang_hien(), "keo")
 
+    def test_diem_trong_menu(self):
+        class _Bounds:
+            def __init__(self, x1, y1, x2, y2):
+                self.r = (x1, y1, x2, y2)
+
+            def Contains(self, pt):
+                return self.r[0] <= pt[0] < self.r[2] and self.r[1] <= pt[1] < self.r[3]
+
+        class _Item:
+            def __init__(self, dd=None):
+                self.HasDropDownItems = dd is not None
+                self.DropDown = dd
+
+        class _Menu:
+            def __init__(self, bounds, items=(), visible=True, disposed=False):
+                self.Bounds = bounds
+                self.Items = items
+                self.Visible = visible
+                self.IsDisposed = disposed
+
+        sub_open = _Menu(_Bounds(200, 50, 350, 180), visible=True)
+        sub_closed = _Menu(_Bounds(200, 200, 350, 300), visible=False)
+        sub_disposed = _Menu(_Bounds(200, 310, 350, 400), visible=True, disposed=True)
+        main = _Menu(_Bounds(50, 50, 200, 260), items=[_Item(), _Item(sub_open), _Item(sub_closed), _Item(sub_disposed)])
+
+        self.assertTrue(self.ad._diem_trong_menu(main, (100, 100)))
+        self.assertTrue(self.ad._diem_trong_menu(main, (250, 100)))
+        self.assertFalse(self.ad._diem_trong_menu(main, (250, 250)))
+        self.assertFalse(self.ad._diem_trong_menu(main, (250, 350)))
+        self.assertFalse(self.ad._diem_trong_menu(main, (10, 10)))
+        self.assertFalse(self.ad._diem_trong_menu(None, (100, 100)))
+
+    def test_menu_toggle_va_dong(self):
+        import time as _t
+
+        class _StubMenu:
+            def __init__(self):
+                self.IsDisposed = False
+                self.Visible = True
+                self.closed = 0
+
+            def Close(self):
+                self.closed += 1
+                self.Visible = False
+
+        class _StubFloating:
+            def __init__(self, pet):
+                self.pet = pet
+
+            def _invoke_ui(self, fn, wait=False):
+                fn()
+
+        p = self.ad.PetController(_StubFloating(self.ad._cai_dat_pet(None)))
+        self.assertFalse(p._menu_dang_hoac_vua_dong())
+        m = _StubMenu()
+        p._menu = m
+        p._menu_mo = True
+        self.assertTrue(p._menu_dang_hoac_vua_dong())
+
+        p._dong_menu()
+        self.assertEqual(m.closed, 1)
+        self.assertFalse(p._menu_mo)
+        self.assertTrue(p._menu_dang_hoac_vua_dong(nguong_s=0.15))
+
+        p._menu_dong_luc = _t.monotonic() - 1.0
+        self.assertFalse(p._menu_dang_hoac_vua_dong(nguong_s=0.15))
+
 
 class Bundled(unittest.TestCase):
     def test_update_but_keep_user_edits(self):
