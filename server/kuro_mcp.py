@@ -19,6 +19,7 @@ with contextlib.redirect_stdout(sys.stderr):   # stdout là kênh MCP: chữ in 
     import khoi_luong
     import tien_do as tien_do_mod
     import bo_nao
+    import giao_viec as giao_viec_mod
     try:   # mcp 2.x đổi tên FastMCP thành MCPServer; claude-agent-sdk cho phép mcp>=1.23,<3 nên máy khác có thể còn 1.x
         from mcp.server.mcpserver import MCPServer
     except ImportError:
@@ -128,8 +129,15 @@ def ghi_nho(chu_de: str, noi_dung: str, loai: str = "user") -> str:   # Codex: g
         return f"[LỖI] {e}"
 
 
+@srv.tool(description=giao_viec_mod.DESC)
+def giao_viec(hanh_dong: str, tieu_de: str = "", nguoi_nhan: str = "", tep: list[str] | None = None, tom_tat: str = "",
+              can_kiem: str = "", id: str = "", trang_thai: str = "", ghi_chu: str = "") -> str:
+    return giao_viec_mod.tra_loi(hanh_dong, tieu_de=tieu_de, nguoi_nhan=nguoi_nhan, tep=tep or [], tom_tat=tom_tat,
+                                 can_kiem=can_kiem, id=id, trang_thai=trang_thai, ghi_chu=ghi_chu)
+
+
 TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "chay_ma_kho", "phong_to_pdf", "luu_khoi_luong",
-         "hen_nhac", "tien_do", "tra_nao", "ghi_nho"]
+         "hen_nhac", "tien_do", "tra_nao", "ghi_nho", "giao_viec"]
 
 if __name__ == "__main__":
     srv.run("stdio")

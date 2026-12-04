@@ -536,6 +536,12 @@ function veGhiNho(botEl, ds) {
   botEl.insertAdjacentHTML("afterend", `<div class="kuro-nho">${ds.map(x =>
     `<span>🧠 Kuro vừa nhớ: <b>${escapeHtml(x.chu_de)}</b> <button type="button" data-bo-ky-uc="${escapeHtml(x.path)}" title="Bỏ ký ức này (cất vào memory/.bo, lấy lại được)">Bỏ</button></span>`).join("")}</div>`);
 }
+document.addEventListener("click", (e) => {   // gợi ý model rẻ (specs/011): bấm mới đổi, dùng chọn model sẵn có
+  const g = e.target.closest("[data-goi-y-model]");
+  if (!g) return;
+  selectModelForSession(g.dataset.goiYModel);
+  g.closest(".kuro-goi-y").innerHTML = "<span>💡 Phiên này đã chuyển sang Haiku. Việc nặng thì chọn lại model ở thanh dưới.</span>";
+});
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-bo-ky-uc]");
   if (!b) return;
@@ -2623,6 +2629,10 @@ function connect() {
         if (window.__petTepMoi) window.__petTepMoi(m.tep || []);
         return;
       }
+      if (m.type === "giao_viec") { // phiếu chuyển việc trên ổ X (server/giao_viec.py, specs/010)
+        if (window.__petGiaoViec) window.__petGiaoViec(m.ds || []);
+        return;
+      }
       if (m.type === "tu_hoc") {    // Kuro tự học cuối ngày xong (server/bo_nao.py, specs/009)
         if (window.__petBongBong) window.__petBongBong(`🧠 Kuro vừa học ${m.ky_uc || 0} ký ức, ${m.bai_hoc || 0} bài học. Xem ở Bộ não.`, "xong", 12000);
         if (window.__boNaoCapNhat) window.__boNaoCapNhat();
@@ -2721,6 +2731,8 @@ function connect() {
           }
           scheduleContextRefresh(targetSid, 3500);
         }
+      } else if (m.type === "goi_y_model") {   // bộ não định tuyến (specs/011): câu dễ mà đang dùng model đắt
+        if (sessData) sessData.goiY = m.model;
       } else if (m.type === "ghi_nho") {   // AI vừa gọi ghi_nho (specs/009): hiện dòng 🧠 khi xong lượt
         if (sessData) sessData.ghiNho = m.ds || [];
         if (window.__boNaoCapNhat) window.__boNaoCapNhat();
@@ -2800,6 +2812,11 @@ function connect() {
           }
           capNhatTienDo(sessData, "xong", targetEl);   // khung thu gọn "Đã làm X phút · n/n giai đoạn"
           veGhiNho(targetEl, sessData && sessData.ghiNho);
+          if (sessData && sessData.goiY && !targetEl.parentNode.querySelector(".kuro-goi-y")) {
+            const sau = (targetEl.nextElementSibling && targetEl.nextElementSibling.classList.contains("kuro-nho")) ? targetEl.nextElementSibling : targetEl;
+            sau.insertAdjacentHTML("afterend", `<div class="kuro-nho kuro-goi-y"><span>💡 Câu kiểu này model rẻ trả lời đủ (Haiku rẻ hơn ~5 lần).
+              <button type="button" data-goi-y-model="${escapeHtml(sessData.goiY)}">Đổi phiên này sang Haiku</button></span></div>`);
+          }
           bot = null;
           botText = "";
           if (typeof kiemTraTokenLuot === "function") kiemTraTokenLuot(targetSid, targetEl);
@@ -8080,6 +8097,22 @@ window.__petTepMoi = function(tep) {
   _petDongTac("an");
   window.__petBongBong(`📄 Có tệp mới: ${ten.slice(0, 2).join(", ")}${ten.length > 2 ? ` (+${ten.length - 2})` : ""}. Bấm để hỏi Kuro.`,
     "moi", 12000, () => window.__petGanTep(tep));
+};
+// Chuyển việc (specs/010): phiếu mới gửi đến -> bấm để kiểm; phiếu mình gửi được duyệt/trả lại -> bấm để xem/sửa
+window.__petGiaoViec = function(ds) {
+  if (!ds.length || !window.__petBongBong) return;
+  const x = ds[0], them = ds.length > 1 ? ` (+${ds.length - 1} việc khác)` : "";
+  const mau = {
+    moi: [`📨 ${x.ai} gửi: ${x.tieu_de} - cần kiểm${them}. Bấm để kiểm.`, "moi",
+          `Kiểm phiếu giao việc ${x.id} (${x.path}): đọc phiếu, mở từng tệp trong mục Tệp, kiểm theo skill ngành, rồi cập nhật Duyệt hoặc Trả lại kèm ghi chú cụ thể.`],
+    dang_kiem: [`👀 ${x.ai} đang kiểm: ${x.tieu_de}${them}`, "moi", null],
+    duyet: [`✅ ${x.ai} đã duyệt: ${x.tieu_de}${them}`, "xong", `Xem phiếu giao việc ${x.id} (${x.path}) đã được duyệt, tóm tắt ghi chú kiểm.`],
+    tra_lai: [`↩️ ${x.ai} trả lại: ${x.tieu_de}${them}. Bấm để xem ghi chú.`, "canh",
+              `Đọc phiếu giao việc ${x.id} (${x.path}), xem ghi chú trả lại, sửa các tệp theo ghi chú rồi gửi lại phiếu.`],
+  }[x.loai];
+  if (!mau) return;
+  _petDongTac(x.loai === "tra_lai" ? "ngo" : "nhac");
+  window.__petBongBong(mau[0], mau[1], 15000, mau[2] ? () => window.__petDien(mau[2]) : undefined);
 };
 // Nhắc việc / việc hẹn xong: bấm bong bóng -> mở phiên kết quả
 window.__petNhac = function(m) {

@@ -41,6 +41,7 @@ import pet_theo_doi
 import scheduler
 import so_tay
 import bo_nao
+import giao_viec
 import store
 import telegram
 import token_stats
@@ -155,6 +156,23 @@ async def pet_tep_moi_loop() -> None:
             print(f"[pet] quét tệp mới: {type(e).__name__}: {e}")
 
 
+async def giao_viec_loop() -> None:
+    """Hộp việc trên ổ X (specs/010): 30 s quét 1 lần khi có cửa sổ Kuro mở; phiếu mới / đổi trạng thái -> pet báo.
+    Ổ X không vào được (ở nhà): giao_viec.quet trả rỗng sau tối đa 3 s, không treo."""
+    while True:
+        try:
+            await asyncio.sleep(30)
+            if not manager.active_connections or not os.getenv("KURO_TEN", "").strip():
+                continue
+            su = await asyncio.to_thread(giao_viec.quet)
+            if su:
+                await manager.broadcast({"type": "giao_viec", "ds": su})
+        except asyncio.CancelledError:
+            break
+        except Exception as e:  # noqa: BLE001 - vòng nền không được chết
+            print(f"[giao-viec] quét: {type(e).__name__}: {e}")
+
+
 async def _bao_lich_xong(phien: str, ten: str, ket_qua: str) -> None:
     """Việc hẹn chạy xong (nhắc việc hoặc việc có AI): Kuro pet hiện bong bóng, bấm mở phiên kết quả."""
     await manager.broadcast({"type": "nhac", "phien": phien, "ten": ten, "text": ket_qua[:400]})
@@ -171,6 +189,7 @@ async def lifespan(app):
         asyncio.create_task(fs_watcher_loop()),
         asyncio.create_task(pet_tep_moi_loop()),
         asyncio.create_task(tu_hoc_loop()),
+        asyncio.create_task(giao_viec_loop()),
     ]
     if config.TG_TOKEN:
         tasks.append(asyncio.create_task(telegram.loop()))

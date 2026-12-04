@@ -28,6 +28,7 @@ from pathlib import Path
 import config
 import tiet_kiem
 import tien_do
+import dinh_tuyen
 
 HOOK_AGY = Path.home() / ".gemini" / "config" / "hooks.json"   # agy nạp hooks.json toàn máy ở đây
 
@@ -143,7 +144,7 @@ async def resolve_agy_model(model: str | None = None, thinking: str | None = Non
 
 
 KURO_MCP_TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "chay_ma_kho", "phong_to_pdf",
-                  "luu_khoi_luong", "hen_nhac", "tien_do", "tra_nao", "ghi_nho"]   # = kuro_mcp.TOOLS
+                  "luu_khoi_luong", "hen_nhac", "tien_do", "tra_nao", "ghi_nho", "giao_viec"]   # = kuro_mcp.TOOLS
 
 
 def kuro_mcp_args() -> list[str]:
@@ -152,13 +153,17 @@ def kuro_mcp_args() -> list[str]:
     if py.with_name("python.exe").is_file():   # Kuro Desktop chạy pythonw; MCP stdio dùng python.exe cùng venv
         py = py.with_name("python.exe")
     q = lambda p: str(p).replace("\\", "/")
-    ds = ", ".join(f'"{t}"' for t in KURO_MCP_TOOLS)
+    giu = dinh_tuyen.cong_cu(dinh_tuyen.NHOM_LUOT.get())[1]   # định tuyến (specs/011): chỉ công cụ nhóm cần
+    ds = ", ".join(f'"{t}"' for t in KURO_MCP_TOOLS if giu is None or t in giu)
     return ["-c", f'mcp_servers.kuro.command="{q(py)}"',
             "-c", f'mcp_servers.kuro.args=["{q(Path(__file__).with_name("kuro_mcp.py"))}"]',
             "-c", f"mcp_servers.kuro.enabled_tools=[{ds}]",
             # approval_policy=never từ chối MCP tool cần duyệt (Codex gọi được nhưng bị chặn, thử 26/11/2026):
             # công cụ của chính Kuro thì cho chạy luôn
-            "-c", 'mcp_servers.kuro.default_tools_approval_mode="approve"']
+            "-c", 'mcp_servers.kuro.default_tools_approval_mode="approve"'] + [
+        # Codex chạy MCP trong môi trường riêng (không thừa hưởng biến của Kuro): truyền thẳng cài đặt chuyển việc
+        x for k in ("KURO_TEN", "KURO_GIAO_VIEC_DIR") if os.getenv(k, "").strip()
+        for x in ("-c", f"mcp_servers.kuro.env.{k}={json.dumps(os.getenv(k).strip())}")]
 
 
 def _codex_mcp_args(mcp_servers: dict | None) -> list[str]:
@@ -212,7 +217,8 @@ def _cmd(kind: str, prompt: str, resume: str | None, shell: bool, model: str | N
             "-c", f"sandbox_mode=\"{'workspace-write' if (shell or write) else 'read-only'}\""]
         if shell or write:   # elevated lỗi quyền trên máy thường; unelevated chạy được (xem ghi chú đầu file)
             cmd += ["-c", "windows.sandbox=\"unelevated\""]
-        cmd += tiet_kiem.codex_args(shell)   # context-mode: cất kết quả dài vào kho tìm kiếm, bớt token
+        if dinh_tuyen.cong_cu(dinh_tuyen.NHOM_LUOT.get())[2]:
+            cmd += tiet_kiem.codex_args(shell)   # context-mode: cất kết quả dài vào kho tìm kiếm, bớt token
         cmd += tiet_kiem.headroom_codex_args()   # Headroom: nén ngữ cảnh qua proxy (đăng nhập ChatGPT vẫn đi được)
         cmd += kuro_mcp_args()               # skill ngành + tinh_python của Kuro: AI nào cũng dùng được như Claude
         cmd += _codex_mcp_args(mcp_servers) if mcp_servers is not None else mcp_ngoai_args(prompt, resume)   # MCP plugin & MCP ngoài (Revit, AutoCAD...) đã cài

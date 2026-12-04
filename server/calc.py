@@ -17,6 +17,7 @@ import config
 import kho
 import tien_do as tien_do_mod
 import bo_nao
+import giao_viec
 
 TIMEOUT_S = 120
 OUT_MAX = 20_000
@@ -189,9 +190,28 @@ async def ghi_nho(args):
         return _text(f"[LỖI] {e}")
 
 
+@tool("giao_viec", giao_viec.DESC, {"hanh_dong": str, "tieu_de": str, "nguoi_nhan": str, "tep": list, "tom_tat": str,
+                                    "can_kiem": str, "id": str, "trang_thai": str, "ghi_chu": str})
+async def giao_viec_tool(args):   # chuyển việc qua ổ X (specs/010); ổ mạng có thể chậm nên chạy luồng phụ
+    a = dict(args)
+    return _text(await asyncio.to_thread(lambda: giao_viec.tra_loi(a.pop("hanh_dong", ""), **a)))
+
+
 KHO_TOOLS = ["mcp__kuro__tim_skill", "mcp__kuro__doc_skill", "mcp__kuro__chay_ma_kho", "mcp__kuro__dien_hoa",
              "mcp__kuro__goi_tien_ich", "mcp__kuro__phong_to_pdf", "mcp__kuro__luu_khoi_luong", "mcp__kuro__hen_nhac",
-             "mcp__kuro__tien_do", "mcp__kuro__tra_nao", "mcp__kuro__ghi_nho"]
-SERVER = create_sdk_mcp_server("kuro", tools=[tinh_python, tim_skill, doc_skill, chay_ma_kho, dien_hoa_tool, goi_tien_ich,
-                                              phong_to_pdf, luu_khoi_luong, hen_nhac, tien_do, tra_nao,
-                                              ghi_nho])
+             "mcp__kuro__tien_do", "mcp__kuro__tra_nao", "mcp__kuro__ghi_nho",
+             "mcp__kuro__giao_viec"]
+TAT_CA = [tinh_python, tim_skill, doc_skill, chay_ma_kho, dien_hoa_tool, goi_tien_ich, phong_to_pdf, luu_khoi_luong,
+          hen_nhac, tien_do, tra_nao, ghi_nho, giao_viec_tool]
+SERVER = create_sdk_mcp_server("kuro", tools=TAT_CA)
+_SERVER_NHOM: dict = {}
+
+
+def server_cho(giu: set | None):
+    """MCP kuro chỉ gồm công cụ nhóm định tuyến giữ lại (specs/011); None = đủ. Đệm theo bộ tên."""
+    if giu is None:
+        return SERVER
+    k = frozenset(giu)
+    if k not in _SERVER_NHOM:
+        _SERVER_NHOM[k] = create_sdk_mcp_server("kuro", tools=[t for t in TAT_CA if t.name in k])
+    return _SERVER_NHOM[k]

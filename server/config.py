@@ -458,6 +458,8 @@ SETTINGS = {
     "KURO_MODEL": (False, r"[\w.:/\[\]-]*"),
     "KURO_ALLOWED_TOOLS": (False, r"[\w-]+(,[\w-]+)*"),
     "KURO_PONYTAIL": (False, r"(lite|full|ultra|off)?"),
+    "KURO_TEN": (False, r"[^\r\n]{0,60}"),            # tên của bạn khi chuyển việc (specs/010)
+    "KURO_GIAO_VIEC_DIR": (False, r"[^\r\n]*"),       # thư mục chung trên ổ X để chuyển việc
     "KURO_OBSIDIAN_VAULT": (False, r"[^\r\n]*"),   # thư mục kho Obsidian riêng cho Sổ tay (specs/008)
     "TELEGRAM_BOT_TOKEN": (True, r"(\d+:[\w-]+)?"),
     "TELEGRAM_OWNER_IDS": (False, r"(\d+(,\d+)*)?"),

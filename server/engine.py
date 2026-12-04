@@ -29,6 +29,7 @@ import dien_hoa
 import doc_pdf
 import tien_do
 import bo_nao
+import dinh_tuyen
 import config
 import goi
 import store
@@ -587,9 +588,17 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
     # lập trình có sẵn của Claude Code (~2k token mỗi lượt) nên chỉ bật khi dự án có .claude/skills riêng.
     du_an_co_skill = (Path(ws_path) / ".claude" / "skills").is_dir()
     shell = "Bash" in config.ALLOWED_TOOLS
-    ctx_mcp, ctx_allowed = tiet_kiem.mcp_claude(shell)
+    # Bộ não định tuyến (specs/011): chỉ gửi nhóm công cụ phiên này cần; None (tóm tắt, tự học, tắt định tuyến) = đủ
+    giu_tich, giu_kuro, can_ctx = dinh_tuyen.cong_cu(dinh_tuyen.NHOM_LUOT.get())
+    ctx_mcp, ctx_allowed = tiet_kiem.mcp_claude(shell) if can_ctx else ({}, [])
     plugin_mcp_allowed = goi.mcp_duoc_phep(mcp_nap)
     allowed = list(dict.fromkeys(config.ALLOWED_TOOLS + ["Agent"] + calc.KHO_TOOLS + ctx_allowed + plugin_mcp_allowed + [f"mcp__{t}" for t in mcp_nap]))
+    if giu_tich is not None:
+        allowed = [t for t in allowed if (t.startswith("mcp__kuro__") and t[11:] in giu_kuro)
+                   or (t.startswith("mcp__") and not t.startswith("mcp__kuro__")) or t in giu_tich]
+    tich = [t for t in config.ALLOWED_TOOLS if not t.startswith("mcp__")] + (["Skill"] if du_an_co_skill else []) + ["Agent"]
+    if giu_tich is not None:
+        tich = [t for t in tich if t in giu_tich]
     append_text = system_append(gio=False) + extra + ws_note + DOC_TEP_LON + pm_mac_dinh + SKILL_NGANH.format(skills=skill_index()) + tiet_kiem.huong_dan(shell) + mcp_goi_y
     extra_args: dict[str, str | None] = {"strict-mcp-config": None}
     if os.name == "nt" and len(append_text) > 26000:
@@ -609,12 +618,12 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
         setting_sources=["project"],      # chỉ đọc cấu hình trong brain, KHÔNG nạp ~/.claude của máy
         # Hai lớp chặn: `tools` gỡ hẳn tool built-in ngoài danh sách (dontAsk một mình vẫn cho chạy
         # lệnh Bash "chỉ đọc" như echo - đã thử thật); dontAsk từ chối MCP tool chưa được liệt kê.
-        tools=[t for t in config.ALLOWED_TOOLS if not t.startswith("mcp__")] + (["Skill"] if du_an_co_skill else []) + ["Agent"],
+        tools=tich,
         allowed_tools=allowed,   # kho + MCP plugin/ngoài (Revit, AutoCAD...) đã bật trong Kuro luôn được phép; mã kho vẫn phải duyệt
         agents=load_agents(),
         permission_mode="dontAsk",
         hooks={"PreToolUse": [HookMatcher(hooks=[chan_xoa_kho_mang])]},
-        mcp_servers={**mcp_nap, **ctx_mcp, "kuro": calc.SERVER},
+        mcp_servers={**mcp_nap, **ctx_mcp, "kuro": calc.server_cho(giu_kuro)},
         # Chỉ MCP khai ở trên. Không có cờ này Claude CLI tự kéo kết nối claude.ai của tài khoản (Canva, Slack, Drive...:
         # 116 tool, ~72k token mỗi lần gọi, đo 26/11/2026) và MCP toàn máy trong ~/.claude.json vào mọi phiên Kuro
         extra_args=extra_args,
@@ -1173,6 +1182,9 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
 
     shown, final, buoc, bat_dau, cost, token = [], "", None, time.monotonic(), None, 0
     bat_dau_ts = time.time()
+    # Bộ não định tuyến (specs/011): nhóm công cụ của phiên (chỉ thêm); options()/cli_engines đọc qua contextvar
+    nhom = await asyncio.to_thread(dinh_tuyen.nhom_phien, sid, text)
+    tok_nhom = dinh_tuyen.NHOM_LUOT.set(nhom)
     async for ev in run_turn(
         prompt,
         sess.get("claude_id"),
@@ -1224,10 +1236,21 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
     # khung tiến trình (specs/007) + bảng thống kê phiên: thời gian, chi phí (USD, Claude báo), token của lượt
     # ký ức AI ghi trong lượt (Claude ghi trong tiến trình này, Codex ghi qua kuro_mcp: cùng nhật ký não)
     # shortcut: lấy theo thời gian, 2 phiên chạy song song cùng ghi nhớ thì dòng 🧠 có thể hiện ở cả hai
+    dinh_tuyen.NHOM_LUOT.reset(tok_nhom)
+    dinh_tuyen.ghi_nhat_ky(sid, nhom if nhom is not None else "du", 0, token)
+    # Câu hỏi đáp ngắn mà phiên đang dùng model đắt: GỢI Ý Haiku (người dùng bấm mới đổi, specs/011 FR-004)
+    goi_y = None
+    model_dang = (chosen_model or config.get_provider_model(chosen_provider) or "sonnet").lower()
+    if (os.getenv("KURO_GOI_Y_MODEL", "1").strip() != "0" and chosen_provider in ("claude", "anthropic")
+            and "haiku" not in model_dang and dinh_tuyen.cau_de(text, nhom)):
+        goi_y = "haiku"
+        if emit:
+            await emit({"type": "goi_y_model", "model": goi_y})
     nho = [{"path": x["path"], "chu_de": x["chu_de"]} for x in bo_nao.nhat_ky(tu=bat_dau_ts) if x.get("loai") == "ghi_nho"]
     if nho and emit:
         await emit({"type": "ghi_nho", "ds": nho})
     meta = {k: v for k, v in (("tien_do", buoc), ("giay", giay), ("cost", round(cost, 4) if cost else 0),
-                              ("token", token), ("ghi_nho", nho)) if v}
+                              ("token", token), ("ghi_nho", nho), ("nhom", nhom if nhom is not None else "du"),
+                              ("goi_y", goi_y)) if v}
     store.add(sid, "assistant", answer, provider=chosen_provider, meta=meta or None)
     return answer

@@ -145,6 +145,147 @@ class FreeLLMAPI(unittest.TestCase):
                     os.environ[k] = v
 
 
+class DinhTuyen(unittest.TestCase):
+    """specs/011: phân loại câu hỏi -> nhóm công cụ; phiên chỉ thêm; không chắc thì đủ."""
+
+    MAU = {
+        "Lớp bảo vệ cốt thép dầm cầu là bao nhiêu?": set(),
+        "Xin chào Kuro": set(),
+        "Giải thích hệ số vượt tải cho mình": set(),
+        "Bóc khối lượng bê tông từ bản vẽ PDF này": {"ghi_tep"},
+        "Xuất bảng XNKL ra Excel giúp mình": {"ghi_tep"},
+        r"Đọc tệp D:\1\hop dong.docx": {"ghi_tep"},
+        "Lưu báo cáo tuần vào thư mục dự án": {"ghi_tep"},
+        "Tra mạng giá thép tuần này": {"web"},
+        "Mở link https://tcvn.gov.vn xem giúp": {"web"},
+        "Nhắc mình 8h sáng mai nộp BCSL": {"lich"},
+        "Đặt lịch hằng tuần thứ Sáu soát hồ sơ": {"lich", "ghi_tep"},   # "hồ sơ" thường cần mở/ghi tệp: thừa còn hơn thiếu
+        "Tìm skill vẽ sơ đồ tổ chức công trường": {"kho_skill"},
+        "Diễn hoạ phối cảnh trụ cầu": {"kho_skill"},
+        "Chuyển XNKL G4.8 cho anh Nghĩa kiểm": {"giao_viec"},
+        "Hộp việc của tôi có gì": {"giao_viec"},
+        "Kiểm phiếu giao việc ab12cd": {"giao_viec"},
+        "Tính mô men dầm nhịp 6 m tải 20 kN/m": set(),
+        "Lập biện pháp thi công cọc khoan nhồi": set(),
+        "[Tệp đính kèm: C:\\a\\b.pdf] tóm tắt giúp": {"ghi_tep"},
+        "Vẽ tấm ván khuôn 2000x4000 vào Revit": set(),   # Revit đi qua MCP nạp-khi-cần sẵn có, không qua nhóm
+    }
+
+    def test_phan_loai_20_cau(self):
+        import dinh_tuyen
+        for cau, mong in self.MAU.items():
+            self.assertEqual(dinh_tuyen.phan_loai(cau), mong, cau)
+        self.assertIsNone(dinh_tuyen.phan_loai("x" * 700))                          # dài -> đủ
+        self.assertTrue(dinh_tuyen.cau_de("Lớp bảo vệ cốt thép dầm là bao nhiêu?", []))
+        self.assertFalse(dinh_tuyen.cau_de("Tính mô men dầm 6 m", []))
+        self.assertFalse(dinh_tuyen.cau_de("Xin chào", ["web"]))
+
+    def test_phien_chi_them_va_tat(self):
+        import dinh_tuyen
+        cu_phien, cu_env = dinh_tuyen.PHIEN, os.environ.get("KURO_DINH_TUYEN")
+        with tempfile.TemporaryDirectory() as d:
+            dinh_tuyen.PHIEN = Path(d) / "p.json"
+            try:
+                self.assertEqual(dinh_tuyen.nhom_phien("s1", "Xin chào"), [])
+                self.assertEqual(dinh_tuyen.nhom_phien("s1", "Tra mạng giá thép"), ["web"])
+                self.assertEqual(dinh_tuyen.nhom_phien("s1", "cảm ơn"), ["web"])                 # không bớt
+                self.assertIsNone(dinh_tuyen.nhom_phien("s1", "y" * 700))                         # không chắc -> đủ
+                self.assertIsNone(dinh_tuyen.nhom_phien("s1", "Xin chào"))                        # đã đủ thì giữ đủ
+                os.environ["KURO_DINH_TUYEN"] = "0"
+                self.assertIsNone(dinh_tuyen.nhom_phien("s2", "Xin chào"))
+            finally:
+                dinh_tuyen.PHIEN = cu_phien
+                os.environ.pop("KURO_DINH_TUYEN", None) if cu_env is None else os.environ.__setitem__("KURO_DINH_TUYEN", cu_env)
+
+    def test_cong_cu_theo_nhom_claude_codex(self):
+        import calc
+        import cli_engines
+        import dinh_tuyen
+        tich, kuro, ctx = dinh_tuyen.cong_cu([])
+        self.assertNotIn("Write", tich)
+        self.assertNotIn("WebSearch", tich)
+        self.assertFalse(ctx)
+        self.assertEqual(kuro, set(dinh_tuyen.NEN_KURO))
+        self.assertEqual(dinh_tuyen.cong_cu(None), (None, None, True))
+        self.assertIn("Write", dinh_tuyen.cong_cu(["ghi_tep"])[0])
+        self.assertEqual({t.name for t in calc.TAT_CA}, {t[11:] for t in calc.KHO_TOOLS} | {"tinh_python"})
+        tok = dinh_tuyen.NHOM_LUOT.set([])
+        try:
+            a = " ".join(cli_engines.kuro_mcp_args())
+            self.assertIn('"tra_nao"', a)
+            self.assertNotIn('"giao_viec"', a)
+            self.assertNotIn('"hen_nhac"', a)
+        finally:
+            dinh_tuyen.NHOM_LUOT.reset(tok)
+        self.assertIn('"giao_viec"', " ".join(cli_engines.kuro_mcp_args()))                 # ngoài lượt chat: đủ
+
+
+class GiaoViec(unittest.TestCase):
+    """specs/010: chuyển việc qua thư mục chung (thư mục tạm thay ổ X)."""
+
+    def setUp(self):
+        import giao_viec
+        self.gv = giao_viec
+        self.tmp = tempfile.TemporaryDirectory()
+        g = Path(self.tmp.name)
+        (g / "x").mkdir()
+        self.cu = ({k: os.environ.get(k) for k in ("KURO_TEN", "KURO_GIAO_VIEC_DIR")}, giao_viec.DA_BAO)
+        os.environ["KURO_GIAO_VIEC_DIR"] = str(g / "x" / "GIAO_VIEC")
+        giao_viec.DA_BAO = g / "da-bao.json"
+        self.tep = g / "XNKL G4.8.xlsx"
+        self.tep.write_bytes(b"du lieu")
+
+    def tearDown(self):
+        for k, v in self.cu[0].items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        self.gv.DA_BAO = self.cu[1]
+        self.tmp.cleanup()
+
+    def la(self, ten):
+        os.environ["KURO_TEN"] = ten
+
+    def test_quy_trinh_gui_kiem_tra_lai_gui_lai_duyet(self):
+        gv = self.gv
+        self.assertEqual(gv.chuan_ten("anh Nghĩa"), gv.chuan_ten("NGHIA"))
+        os.environ.pop("KURO_TEN", None)
+        self.assertIn("Chưa khai tên", gv.tra_loi("gui", tieu_de="x", nguoi_nhan="Nghĩa", tep=[str(self.tep)]))
+        self.la("Phát")
+        self.assertIn("Không thấy tệp", gv.tra_loi("gui", tieu_de="x", nguoi_nhan="Nghĩa", tep=["C:/khong/co.xlsx"]))
+        kq = gv.gui("XNKL gói G4.8 T11", "anh Nghĩa", [str(self.tep)], "Đã bóc 12 hạng mục", "Đơn giá mục 5")
+        self.assertEqual(len(kq["da_chep"]), 1)                           # tệp trên máy -> chép lên thư mục chung
+        self.assertTrue(Path(kq["tep"][0]).is_file())
+        self.assertIn(kq["id"], Path(kq["tep"][0]).parent.name)
+        self.la("Nghĩa")
+        su = gv.quet()
+        self.assertEqual([(x["loai"], x["ai"]) for x in su], [("moi", "Phát")])
+        self.assertEqual(gv.quet(), [])                                    # báo 1 lần
+        self.la("Phát")
+        self.assertRaises(gv.LoiGiaoViec, gv.cap_nhat, kq["id"], "duyet")  # người gửi không tự duyệt
+        gv.quet()                                                          # lần đầu máy Phát: ghi nhận, không báo cũ
+        self.la("Nghĩa")
+        self.assertRaises(gv.LoiGiaoViec, gv.cap_nhat, kq["id"], "tra_lai", "")   # trả lại phải có ghi chú
+        gv.cap_nhat(kq["id"], "tra_lai", "Mục 5 sai đơn giá")
+        self.la("Phát")
+        self.assertEqual([x["loai"] for x in gv.quet()], ["tra_lai"])
+        self.assertRaises(gv.LoiGiaoViec, gv.gui_lai, "zzzzzz")
+        gv.gui_lai(kq["id"], "đã sửa mục 5")
+        self.la("Nghĩa")
+        self.assertEqual([x["loai"] for x in gv.quet()], ["moi"])           # gửi lại -> báo lại người nhận
+        gv.cap_nhat(kq["id"], "duyet", "OK")
+        fm, than = gv.doc_phieu(Path(kq["path"]))
+        self.assertEqual(fm["trang_thai"], "duyet")
+        self.assertIn("Mục 5 sai đơn giá", than)
+        self.assertEqual(than.count("\n- "), 1 + 2 + 4)                    # 1 tệp, 2 ghi chú kiểm, 4 dòng lịch sử
+        self.la("Phát")
+        self.assertEqual(gv.xem()["toi_da_gui"][0]["trang_thai"], "Duyệt")
+
+    def test_khong_vao_duoc_o_mang(self):
+        os.environ["KURO_GIAO_VIEC_DIR"] = str(Path(self.tmp.name) / "khong" / "co" / "GIAO_VIEC")
+        self.la("Phát")
+        self.assertEqual(self.gv.quet(), [])
+        self.assertIn("Không vào được", self.gv.tra_loi("gui", tieu_de="x", nguoi_nhan="Nghĩa", tep=[str(self.tep)]))
+
+
 class BoNao(unittest.TestCase):
     """specs/009: phân tích, tra cứu, ghi nhớ, tự học - trên não tạm."""
 
