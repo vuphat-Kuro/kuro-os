@@ -2983,9 +2983,10 @@ $("q").addEventListener("input", function() {
   this.style.height = Math.min(this.scrollHeight, 200) + "px";
 
   const val = this.value;
-  if (val.startsWith("/")) {
-    const query = val.slice(1).split(/\s+/)[0];
-    showSlashMenu(query);
+  // Chỉ gợi ý khi còn đang gõ TÊN lệnh. Đã có dấu cách (đang gõ nội dung "/plan ...") mà còn mở menu thì Enter
+  // chọn lại lệnh, xoá ô về "/plan " và mất nội dung (lỗi anh Nghĩa gặp 05/12/2026)
+  if (val.startsWith("/") && !/\s/.test(val)) {
+    showSlashMenu(val.slice(1));
   } else {
     hideSlashMenu();
   }
