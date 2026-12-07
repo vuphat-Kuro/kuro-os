@@ -369,6 +369,8 @@ def system_append(gio: bool = True) -> str:
                 # Ký ức lớn: không nạp cả mục lục mỗi lượt; chat() nạp đoạn liên quan vào câu hỏi (specs/009)
                 t = "## Ký ức\nKuro tự nạp ký ức liên quan vào câu hỏi (<ky_uc_lien_quan>); cần thêm thì gọi tra_nao."
             parts.append(t)
+    if ten := os.getenv("KURO_TEN", "").strip():   # tên khai trong Cài đặt: Kuro biết ai đang dùng, gọi theo tên
+        parts.append(f"Người đang dùng Kuro: {ten}. Gọi người dùng theo tên này, trừ khi họ yêu cầu cách xưng hô khác.")
     if gio:
         parts.append(gio_may())
     return "\n\n".join(parts)

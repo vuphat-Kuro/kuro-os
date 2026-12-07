@@ -158,11 +158,16 @@ async def pet_tep_moi_loop() -> None:
 
 async def giao_viec_loop() -> None:
     """Hộp việc trên ổ X (specs/010): 30 s quét 1 lần khi có cửa sổ Kuro mở; phiếu mới / đổi trạng thái -> pet báo.
-    Ổ X không vào được (ở nhà): giao_viec.quet trả rỗng sau tối đa 3 s, không treo."""
+    Ổ X kiểm 1 lần lúc mở Kuro (tạo thư mục tên mình); chưa nối (đi công tác) thì KHÔNG quét, không gõ ổ mạng mỗi 30 s,
+    tới khi bấm "Kiểm tra kết nối" trong Cài đặt. Đang quét mà mất ổ X thì quet() đặt lại chưa nối."""
+    try:
+        await asyncio.to_thread(giao_viec.kiem_tra)
+    except Exception as e:  # noqa: BLE001
+        print(f"[giao-viec] kiểm ổ X: {type(e).__name__}: {e}")
     while True:
         try:
             await asyncio.sleep(30)
-            if not manager.active_connections or not os.getenv("KURO_TEN", "").strip():
+            if not giao_viec.KET_NOI["ok"] or not manager.active_connections or not os.getenv("KURO_TEN", "").strip():
                 continue
             su = await asyncio.to_thread(giao_viec.quet)
             if su:
@@ -463,9 +468,23 @@ async def save_settings(body: dict[str, str]):
 
     old_tg = (config.TG_TOKEN, config.TG_OWNERS)
     config.save_env(updates)
+    if updates.get("KURO_TEN"):   # tạo thư mục tên mình trong 00_CHUYEN_VIEC; chạy nền, ổ X chưa nối không làm chậm nút Lưu
+        asyncio.create_task(asyncio.to_thread(giao_viec.kiem_tra))
     # Model, tool, API key có hiệu lực từ lượt chat kế tiếp; vòng Telegram chỉ khởi tạo lúc server lên.
     return {"ok": True, "restart": (config.TG_TOKEN, config.TG_OWNERS) != old_tg,
             "enabled_providers": config.enabled_providers()}
+
+
+@app.get("/api/giao-viec/ket-noi", dependencies=[Depends(local_only)])
+def giao_viec_ket_noi():
+    """Kết quả kiểm ổ X gần nhất (không gõ ổ mạng) để Cài đặt hiện trạng thái."""
+    return giao_viec.KET_NOI
+
+
+@app.post("/api/giao-viec/ket-noi", dependencies=[Depends(local_only)])
+async def giao_viec_kiem_tra():
+    """Nút Kiểm tra kết nối: kiểm lại ổ X, tạo thư mục tên mình, nối được thì vòng nền quét lại."""
+    return await asyncio.to_thread(giao_viec.kiem_tra)
 
 
 DEFAULT_AGY_MODELS = [

@@ -7136,10 +7136,13 @@
       <fieldset>
         <legend>Chuyển việc</legend>
         <label for="s-KURO_TEN">Tên của bạn</label>
-        <input id="s-KURO_TEN" name="KURO_TEN" spellcheck="false" placeholder="vd Phát">
-        <label for="s-KURO_GIAO_VIEC_DIR">Thư mục chung (ổ X)</label>
-        <input id="s-KURO_GIAO_VIEC_DIR" name="KURO_GIAO_VIEC_DIR" spellcheck="false" placeholder="trống = \\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA\GIAO_VIEC">
-        <small>Gõ "chuyển XNKL ... cho anh Nghĩa kiểm": Kuro tạo phiếu (chỉ đường dẫn tệp) trong thư mục chung, pet máy người nhận báo; kiểm xong pet báo lại bạn. Mỗi máy điền đúng tên của mình.</small>
+        <div class="row">
+          <input id="s-KURO_TEN" name="KURO_TEN" spellcheck="false" placeholder="vd Phát">
+          <button class="btn" type="button" id="s-giao-viec-kt" title="Kiểm vào được ổ X chưa, tạo thư mục tên bạn nếu chưa có">Kiểm tra kết nối</button>
+        </div>
+        <small id="s-giao-viec-tt"></small>
+        <small id="s-giao-viec-gc" style="display:none">Chưa kết nối được với ổ chung X:\</small>
+        <small id="s-giao-viec-hd">Để chuyển việc gõ <code>/chuyen &lt;người nhận&gt; &lt;nội dung chuyển ...&gt;</code></small>
       </fieldset>
 
       <fieldset>
@@ -7757,7 +7760,7 @@
 <div class="kuro-resize-handle kuro-rh-se" data-edge="bottom-right"></div>
 
 <script src="pet.js?v=4"></script>
-<script src="app.js?v=91"></script>
+<script src="app.js?v=95"></script>
 <script src="so-tay.js?v=8"></script>
 <script src="bo-nao.js?v=6"></script>
 </body>

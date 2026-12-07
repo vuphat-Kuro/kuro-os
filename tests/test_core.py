@@ -251,25 +251,35 @@ class GiaoViec(unittest.TestCase):
         self.assertIn("Chưa khai tên", gv.tra_loi("gui", tieu_de="x", nguoi_nhan="Nghĩa", tep=[str(self.tep)]))
         self.la("Phát")
         self.assertIn("Không thấy tệp", gv.tra_loi("gui", tieu_de="x", nguoi_nhan="Nghĩa", tep=["C:/khong/co.xlsx"]))
+        self.assertIn("Chưa có người nhận", gv.tra_loi("gui", tieu_de="x", nguoi_nhan="Nghĩa", tep=[str(self.tep)]))
+        self.assertTrue((gv.thu_muc() / "Phat").is_dir())                  # người gửi tự có thư mục tên không dấu
+        self.la("Nghĩa Kiều")
+        self.assertEqual(gv.dang_ky(), gv.thu_muc() / "Nghia Kieu")        # khai tên -> thư mục tên không dấu
+        self.assertTrue(gv.kiem_tra()["ok"])                                # nút Kiểm tra kết nối
+        self.la("Phát")
         kq = gv.gui("XNKL gói G4.8 T11", "anh Nghĩa", [str(self.tep)], "Đã bóc 12 hạng mục", "Đơn giá mục 5")
+        self.assertEqual(Path(kq["path"]).parent.name, "Nghia Kieu")      # "anh Nghĩa" khớp thư mục "Nghia Kieu"
         self.assertEqual(len(kq["da_chep"]), 1)                           # tệp trên máy -> chép lên thư mục chung
         self.assertTrue(Path(kq["tep"][0]).is_file())
-        self.assertIn(kq["id"], Path(kq["tep"][0]).parent.name)
-        self.la("Nghĩa")
+        self.assertEqual(Path(kq["tep"][0]).parent, Path(kq["path"]).parent / kq["id"])
+        (gv.thu_muc() / "Nghia Tran").mkdir()
+        self.assertIn("khớp nhiều người", gv.tra_loi("gui", tieu_de="x", nguoi_nhan="Nghĩa", tep=[str(self.tep)]))
+        (gv.thu_muc() / "Nghia Tran").rmdir()
+        self.la("Nghĩa Kiều")
         su = gv.quet()
         self.assertEqual([(x["loai"], x["ai"]) for x in su], [("moi", "Phát")])
         self.assertEqual(gv.quet(), [])                                    # báo 1 lần
         self.la("Phát")
         self.assertRaises(gv.LoiGiaoViec, gv.cap_nhat, kq["id"], "duyet")  # người gửi không tự duyệt
         gv.quet()                                                          # lần đầu máy Phát: ghi nhận, không báo cũ
-        self.la("Nghĩa")
+        self.la("Nghĩa Kiều")
         self.assertRaises(gv.LoiGiaoViec, gv.cap_nhat, kq["id"], "tra_lai", "")   # trả lại phải có ghi chú
         gv.cap_nhat(kq["id"], "tra_lai", "Mục 5 sai đơn giá")
         self.la("Phát")
         self.assertEqual([x["loai"] for x in gv.quet()], ["tra_lai"])
         self.assertRaises(gv.LoiGiaoViec, gv.gui_lai, "zzzzzz")
         gv.gui_lai(kq["id"], "đã sửa mục 5")
-        self.la("Nghĩa")
+        self.la("Nghĩa Kiều")
         self.assertEqual([x["loai"] for x in gv.quet()], ["moi"])           # gửi lại -> báo lại người nhận
         gv.cap_nhat(kq["id"], "duyet", "OK")
         fm, than = gv.doc_phieu(Path(kq["path"]))
@@ -282,6 +292,7 @@ class GiaoViec(unittest.TestCase):
     def test_khong_vao_duoc_o_mang(self):
         os.environ["KURO_GIAO_VIEC_DIR"] = str(Path(self.tmp.name) / "khong" / "co" / "GIAO_VIEC")
         self.la("Phát")
+        self.assertFalse(self.gv.kiem_tra()["ok"])                         # đi công tác: chưa nối, vòng nền không quét
         self.assertEqual(self.gv.quet(), [])
         self.assertIn("Không vào được", self.gv.tra_loi("gui", tieu_de="x", nguoi_nhan="Nghĩa", tep=[str(self.tep)]))
 

@@ -58,3 +58,13 @@ chuyển đường dẫn nên AI bên nhận chỉ mở đúng tệp cần kiể
 - Test (thư mục tạm thay ổ X): gửi -> phiếu đúng; chép tệp cục bộ; từ chối tệp thiếu/quá lớn; so tên "anh Nghĩa" =
   "nghia"; chỉ người nhận duyệt; gửi lại giữ lịch sử; quét báo đúng 1 lần; ổ không vào được không treo; không xoá gì.
 - Chạy thật: 2 "người" trên 1 máy (đổi KURO_TEN) qua thư mục thật GIAO_VIEC trên ổ X nếu vào được mạng công ty.
+
+## Điều chỉnh 07/12/2026 (anh Kiều Linh Nghĩa)
+
+- Thư mục chung cố định `X:\KY THUAT THI CONG\NGHIA\99_TEMP\00_CHUYEN_VIEC`; bỏ ô "Thư mục chung" trong Cài đặt
+  (`KURO_GIAO_VIEC_DIR` chỉ còn để test).
+- Lưu "Tên của bạn" thì tạo thư mục con đúng tên, bỏ dấu (vd `Nghia Kieu`); ổ X kiểm 1 lần lúc
+  mở Kuro và khi bấm nút "Kiểm tra kết nối" cạnh ô tên; chưa nối thì vòng 30 s KHÔNG quét (đi công tác không gõ ổ mạng).
+- Phiếu nằm trong thư mục người nhận, tệp chép kèm ở `<người nhận>\<mã phiếu>\`. Người nhận phải có thư mục:
+  "anh Nghĩa" khớp `Nghia Kieu`; không khớp ai hoặc khớp nhiều người thì từ chối, liệt kê tên đang có.
+- `KURO_TEN` cũng là danh tính người dùng: Kuro gọi theo tên này (system prompt), trừ khi người dùng yêu cầu khác.

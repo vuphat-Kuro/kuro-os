@@ -112,7 +112,8 @@ function decodeFileHref(href) {
     if (!raw) return "";
     raw = raw.replace(/#L\d+(?:-L?\d+)?$/i, "");
     if (!raw.toLowerCase().startsWith("file://")) {
-      const dec = safeDecodeUri(raw);
+      // Codex ghi link dạng "/D:/..." (thiếu file://): bỏ "/" đầu, không thì trình duyệt mở localhost/D:/... ra 404
+      const dec = safeDecodeUri(raw).replace(/^\/(?=[A-Za-z]:[\\/])/, "");
       if (/^[A-Za-z]:[\\/]/.test(dec) || dec.startsWith("\\\\")) {
         return dec.replace(/\//g, "\\");
       }
@@ -3991,11 +3992,42 @@ function renderProvidersSettings(r, defaultProviderOverride = null) {
   appendGroup("Nhà cung cấp API Key & Local (Ollama)", apiKeys);
 }
 
+// Chuyển việc (specs/010): trạng thái ổ X + nút Kiểm tra kết nối cạnh ô Tên của bạn
+function hienKetNoiGiaoViec(d) {
+  const el = $("s-giao-viec-tt");
+  if (!el || !d) return;
+  // Máy chủ bản cũ (chưa khởi động lại sau cập nhật) chưa có API này: trả {"detail": "Not Found"}, không có tin
+  if (!d.tin) d = { ok: false, tin: "Máy chủ Kuro đang chạy bản cũ: khởi động lại Kuro rồi kiểm tra lại." };
+  el.className = d.ok ? "" : "err";
+  el.textContent = `${d.ok ? "✅" : "⚠️"} ${d.tin}${d.luc ? ` (kiểm lúc ${d.luc})` : ""}`;
+  // Ghi chú dưới: nối được thì chỉ hướng dẫn /chuyen; chưa nối thì chỉ báo chưa kết nối
+  $("s-giao-viec-hd").style.display = d.ok ? "" : "none";   // không dùng hidden: CSS small{display:block} đè mất
+  $("s-giao-viec-gc").style.display = d.ok ? "none" : "";
+}
+$("s-giao-viec-kt")?.addEventListener("click", async (e) => {
+  const btn = e.currentTarget, ten = $("s-KURO_TEN");
+  if (ten.value.trim() !== (ten.dataset.orig || "").trim()) {
+    hienKetNoiGiaoViec({ ok: false, tin: "Tên vừa sửa chưa lưu: bấm Lưu trước rồi kiểm tra." });
+    return;
+  }
+  btn.disabled = true;
+  $("s-giao-viec-tt").className = "";
+  $("s-giao-viec-tt").textContent = "Đang kiểm ổ X (tối đa vài giây)...";
+  try {
+    hienKetNoiGiaoViec(await (await fetch("/api/giao-viec/ket-noi", { method: "POST" })).json());
+  } catch {
+    hienKetNoiGiaoViec({ ok: false, tin: "Không gọi được máy chủ Kuro." });
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 async function openSettings() {
   const r = await (await fetch("/api/settings")).json();
   lastSettingsData = r;
   window._providers = r.providers;
   modelTheoAi = r.model_theo_ai || {};
+  fetch("/api/giao-viec/ket-noi").then((x) => x.json()).then(hienKetNoiGiaoViec).catch(() => {});
 
   const sel = $("s-KURO_PROVIDER");
   sel.replaceChildren(

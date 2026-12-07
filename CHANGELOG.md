@@ -1,5 +1,13 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.11] - 2026-12-07
+- **Chuyển việc (specs/010) dùng thư mục chung cố định `X:\KY THUAT THI CONG\NGHIA\99_TEMP\00_CHUYEN_VIEC`, mỗi người một thư mục:**
+  - `server/giao_viec.py`: lưu "Tên của bạn" thì tạo thư mục con đúng tên, bỏ dấu (vd `Nghia Kieu`); phiếu nằm trong thư mục người nhận, tệp chép kèm ở `<người nhận>\<mã phiếu>\`. Người nhận phải đã có thư mục: "anh Nghĩa" khớp `Nghia Kieu`; không khớp ai hoặc khớp nhiều người thì từ chối và liệt kê tên đang có (hết lỗi gõ sai tên mà phiếu không tới ai).
+  - Ổ X chỉ kiểm lúc mở Kuro và khi bấm nút **Kiểm tra kết nối** mới cạnh ô tên (`POST /api/giao-viec/ket-noi`); chưa nối (đi công tác) thì vòng 30 s không quét phiếu, không gõ ổ mạng; đang quét mà mất ổ X thì tự ngừng.
+  - `dashboard/index.html`, `dashboard/app.js?v=95`: bỏ ô "Thư mục chung (ổ X)" (`KURO_GIAO_VIEC_DIR` chỉ còn để test); dòng trạng thái ✅/⚠️ kèm giờ kiểm; ghi chú dưới ô tên đổi theo kết nối (nối được: hướng dẫn `/chuyen <người nhận> <nội dung>`; chưa nối: "Chưa kết nối được với ổ chung X:\"); máy chủ chưa khởi động lại sau cập nhật thì báo rõ thay vì `undefined`.
+- **Kuro nhận biết người đang dùng và gọi theo tên:** `server/engine.py` đưa `KURO_TEN` vào system prompt (Claude + Codex/agy); `CLAUDE.md` đổi quy tắc xưng hô: gọi theo tên đã khai, chưa khai thì gọi "bạn", người dùng yêu cầu khác thì theo yêu cầu.
+- **Kiểm thử:** `tests/test_core.py` lớp `GiaoViec` thêm kiểm thư mục theo người, khớp tên người nhận, trùng tên, nút kiểm tra kết nối (2/2 test đạt).
+
 ## [1.9.10] - 2026-12-03
 - **Cơ chế đánh dấu "Chuẩn Phòng KT-TC" (`chuan_pkttc: true`) tự động đồng bộ bản chuẩn mới nhất từ GitHub:**
   - `agents/ky-su-boc-bang-nguyen-tu.md`, `agents/ky-su-ke-hoach.md`, `agents/soan-thao-cong-van.md`, `agents/xac-nhan-thanh-quyet-toan.md`: gắn cờ `chuan_pkttc: true` và đồng bộ khớp với `brains/Brain Default/agents/`.

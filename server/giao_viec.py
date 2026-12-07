@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Chuyển việc giữa các máy Kuro qua một thư mục trên ổ X (specs/010). Không cần máy chủ: mỗi việc là MỘT phiếu .md
-(đường dẫn tệp + tóm tắt + cần kiểm + trạng thái + lịch sử) trong KURO_GIAO_VIEC_DIR; Kuro mỗi máy quét, pet báo.
+r"""Chuyển việc giữa các máy Kuro qua một thư mục trên ổ X (specs/010). Không cần máy chủ: mỗi việc là MỘT phiếu .md
+(đường dẫn tệp + tóm tắt + cần kiểm + trạng thái + lịch sử); Kuro mỗi máy quét, pet báo.
 
+- Thư mục chung cố định: NGHIA\99_TEMP\00_CHUYEN_VIEC. Mỗi người một thư mục con = tên đã khai, bỏ dấu (tự tạo khi khai
+  tên hoặc khi ổ X nối lại). Phiếu gửi cho ai nằm trong thư mục người đó; tệp chép kèm ở <người nhận>\<mã phiếu>\.
 - Danh tính: KURO_TEN (tự khai trong Cài đặt); so tên bỏ dấu, hoa thường, danh xưng ("anh Nghĩa" = "nghia").
 - Trạng thái: cho_kiem -> dang_kiem -> duyet | tra_lai; người nhận đổi, người gửi "gửi lại" về cho_kiem.
-- Chỉ ghi trong KURO_GIAO_VIEC_DIR (mặc định thư mục ngoại lệ NGHIA). KHÔNG BAO GIỜ xoá phiếu hay tệp.
+- Chỉ ghi trong thư mục chung (thuộc thư mục ngoại lệ NGHIA). KHÔNG BAO GIỜ xoá phiếu hay tệp.
 - Ổ mạng không vào được (ở nhà): kiểm tồn tại trong luồng phụ có hạn giờ, không treo Kuro.
 """
 import json
@@ -19,13 +21,13 @@ from pathlib import Path
 
 import config
 
-MAC_DINH_DIR = r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA\GIAO_VIEC"
+MAC_DINH_DIR = r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA\99_TEMP\00_CHUYEN_VIEC"
 TRANG_THAI = {"cho_kiem": "Chờ kiểm", "dang_kiem": "Đang kiểm", "duyet": "Duyệt", "tra_lai": "Trả lại"}
 TOI_DA_CHEP = 200 * 1024 * 1024
 DANH_XUNG = {"anh", "chi", "em", "co", "chu", "bac", "ong", "ba", "a", "c", "e", "sep", "thay"}
 DA_BAO = config.STATE / "giao-viec-da-bao.json"
 DESC = ("CHUYỂN VIỆC cho đồng nghiệp kiểm qua ổ X (phiếu chỉ chứa đường dẫn tệp). hanh_dong: "
-        "gui (tieu_de, nguoi_nhan, tep: danh sách đường dẫn tệp kết quả, tom_tat, can_kiem) | "
+        "gui (tieu_de, nguoi_nhan: tên đồng nghiệp, khớp thư mục người dùng trong 00_CHUYEN_VIEC, tep: danh sách đường dẫn tệp kết quả, tom_tat, can_kiem) | "
         "xem (hộp việc của tôi) | cap_nhat (id, trang_thai: dang_kiem|duyet|tra_lai, ghi_chu - chỉ người nhận) | "
         "gui_lai (id, ghi_chu - người gửi sửa xong gửi lại). Kiểm phiếu: đọc tệp phiếu + từng tệp trong mục Tệp, kiểm theo "
         "skill ngành, rồi cap_nhat duyet hoặc tra_lai kèm ghi chú cụ thể.")
@@ -36,6 +38,7 @@ class LoiGiaoViec(ValueError):
 
 
 def thu_muc() -> Path:
+    # KURO_GIAO_VIEC_DIR chỉ để test (thư mục tạm); Cài đặt không còn ô này
     return Path(os.getenv("KURO_GIAO_VIEC_DIR", "").strip().strip('"') or MAC_DINH_DIR)
 
 
@@ -50,6 +53,13 @@ def chuan_ten(s: str) -> str:
     while len(tu) > 1 and tu[0] in DANH_XUNG:
         tu = tu[1:]
     return " ".join(tu)
+
+
+def ten_thu_muc(ten: str) -> str:
+    """Tên thư mục của một người: đúng tên đã khai, bỏ dấu ("Kiều Linh Nghĩa" -> "Kieu Linh Nghia")."""
+    s = unicodedata.normalize("NFD", (ten or "").replace("đ", "d").replace("Đ", "D"))
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    return " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", s).split()).strip(". ")
 
 
 def cung_nguoi(a: str, b: str) -> bool:
@@ -129,9 +139,52 @@ def _can_thu_muc(tao: bool = False) -> Path:
     return d
 
 
+def dang_ky() -> Path | None:
+    """Tạo thư mục của người dùng máy này trong 00_CHUYEN_VIEC. Chưa khai tên / ổ X chưa nối -> None."""
+    ten = ten_thu_muc(ten_toi())
+    if not ten:
+        return None
+    try:
+        p = _can_thu_muc(tao=True) / ten
+        p.mkdir(exist_ok=True)
+        return p
+    except (LoiGiaoViec, OSError):
+        return None
+
+
+# Kết quả kiểm ổ X gần nhất (lúc mở Kuro / nút Kiểm tra kết nối). ok=False thì vòng nền không quét, để máy đi công tác
+# không gõ ổ mạng mỗi 30 s; quét gặp ổ mất kết nối cũng đặt lại False.
+KET_NOI = {"ok": False, "tin": "Chưa kiểm."}
+
+
+def kiem_tra() -> dict:
+    """Kiểm vào được ổ X chưa; được thì tạo thư mục tên mình. Gọi lúc mở Kuro, lưu tên, bấm nút Kiểm tra kết nối."""
+    if not ten_thu_muc(ten_toi()):
+        KET_NOI.update(ok=False, tin="Chưa lưu Tên của bạn.")
+    elif p := dang_ky():
+        KET_NOI.update(ok=True, tin=f"Đã kết nối: {p}")
+    else:
+        KET_NOI.update(ok=False, tin=f"Chưa vào được {thu_muc()} (máy chưa nối mạng công ty / ổ X).")
+    KET_NOI["luc"] = _bay_gio()
+    return dict(KET_NOI)
+
+
+def _nguoi_nhan(ten: str, d: Path) -> str:
+    """Người nhận -> tên thư mục của họ: khớp đủ tên, không thì khớp các chữ đã gõ ("anh Nghĩa" -> "Nghia Kieu")."""
+    ds = [p.name for p in d.iterdir() if p.is_dir()]
+    k = chuan_ten(ten)
+    dung = [x for x in ds if chuan_ten(x) == k] or [x for x in ds if k and set(k.split()) <= set(chuan_ten(x).split())]
+    if len(dung) == 1:
+        return dung[0]
+    if dung:
+        raise LoiGiaoViec(f"'{ten}' khớp nhiều người: {', '.join(sorted(dung))}. Ghi rõ tên hơn.")
+    raise LoiGiaoViec(f"Chưa có người nhận '{ten}' trong {d}. Đang có: {', '.join(sorted(ds)) or '(chưa ai)'}. "
+                      "Người nhận cần mở Kuro và điền Tên của bạn trong ⚙ Cài đặt khi máy đã nối ổ X.")
+
+
 def _tim(id_: str) -> Path:
     d = _can_thu_muc()
-    ds = [p for p in d.glob(f"*-{re.sub(r'[^a-z0-9]', '', (id_ or '').lower())}.md")] if id_ else []
+    ds = [p for p in d.glob(f"*/*-{re.sub(r'[^a-z0-9]', '', (id_ or '').lower())}.md")] if id_ else []
     if len(ds) != 1:
         raise LoiGiaoViec(f"Không thấy phiếu '{id_}'. Gọi giao_viec xem để lấy mã phiếu.")
     return ds[0]
@@ -152,7 +205,10 @@ def gui(tieu_de: str, nguoi_nhan: str, tep: list, tom_tat: str = "", can_kiem: s
     chep = [p for p in ds if not _la_o_mang(p)]
     if sum(p.stat().st_size for p in chep) > TOI_DA_CHEP:
         raise LoiGiaoViec("Tệp trên máy bạn vượt 200 MB: chép lên ổ X trước rồi gửi đường dẫn trên ổ X.")
-    d = _can_thu_muc(tao=True)
+    goc = _can_thu_muc(tao=True)
+    dang_ky()   # người gửi cũng có thư mục, để người nhận trả việc / gửi lại được
+    nguoi_nhan = _nguoi_nhan(nguoi_nhan, goc)
+    d = goc / nguoi_nhan
     id_ = uuid.uuid4().hex[:6]
     slug = re.sub(r"[^a-z0-9]+", "-", chuan_ten(tieu_de))[:40].strip("-") or "viec"
     duong = []
@@ -216,7 +272,7 @@ def gui_lai(id_: str, ghi_chu: str = "") -> dict:
 
 def _tat_ca(d: Path, toi_da: int = 500) -> list[tuple[Path, dict]]:
     out = []
-    for p in sorted(d.glob("*.md"), key=lambda x: x.stat().st_mtime, reverse=True)[:toi_da]:
+    for p in sorted(d.glob("*/*.md"), key=lambda x: x.stat().st_mtime, reverse=True)[:toi_da]:
         try:
             out.append((p, doc_phieu(p)[0]))
         except (OSError, LoiGiaoViec):
@@ -241,7 +297,10 @@ def quet() -> list[dict]:
     """Sự kiện mới cho pet: phiếu gửi đến tôi đang chờ kiểm; phiếu tôi gửi vừa đổi trạng thái. Mỗi việc báo 1 lần."""
     me = ten_toi()
     d = thu_muc()
-    if not me or not vao_duoc(d):
+    if not me:
+        return []
+    if not vao_duoc(d):
+        KET_NOI.update(ok=False, tin=f"Mất kết nối {d}. Bấm Kiểm tra kết nối khi đã vào mạng công ty.", luc=_bay_gio())
         return []
     try:
         da = json.loads(DA_BAO.read_text(encoding="utf-8"))
