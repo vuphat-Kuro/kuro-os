@@ -169,6 +169,8 @@ def _dich_hang(prov: str) -> str:
     info = config.PROVIDERS.get(prov) or {}
     if prov in HEADROOM_HANG or info.get("cli"):
         return ""
+    if prov == "model_free":
+        return config.model_free_bridge_url().rstrip("/")
     return (config.get_provider_url(prov) or info.get("url") or "").rstrip("/")
 
 

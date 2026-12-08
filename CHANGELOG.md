@@ -1,5 +1,12 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.13] - 2026-12-08
+- **Plugin tích hợp sẵn `Model Free` (`goi/model-free/goi.json`):**
+  - Cài/gỡ bằng một nút trong **Cài đặt -> Plugins**; khi cài sẽ tự hiện tab **`Model Free`** ngay cạnh nút **`Codex`** trong bảng chọn model và tự ẩn khi gỡ (`server/config.py`, `server/goi.py`, `goi/README.md`).
+  - `server/model_free.py`, `server/main.py`, `server/tiet_kiem.py`: mặc định lấy danh sách model miễn phí công khai từ Kilo AI (`https://ai-gateway.kilo.ai/api/v1/models`, cache 5 phút, không cần tài khoản/API key) qua cầu chuyển đổi nội bộ Anthropic `/v1/messages` <-> OpenAI `/chat/completions` (hỗ trợ stream, `thinking`, `tool_use`/`tool_result`, hình ảnh base64 và `count_tokens`). Hỗ trợ tuỳ chọn nối cổng local khác (như OFM standalone `http://127.0.0.1:18900`) trong **Cài đặt -> Model Free** (tự nhận Anthropic hoặc fallback OpenAI).
+  - `dashboard/app.js?v=99`, `dashboard/index.html`: bổ sung style `.prov-free`, nút `↻ Làm mới`, cảnh báo không gửi dữ liệu mật qua gói free công khai, ẩn/hiện provider theo trạng thái cài plugin và cập nhật tab ngay sau khi cài/gỡ.
+  - `tests/test_model_free.py`: kiểm thử vòng đời plugin, xác thực cầu nối, chuyển đổi giao thức và cổng tuỳ chỉnh (`22/22` test đạt cùng `test_multi_provider.py`, `test_goi.py`).
+
 ## [1.9.12] - 2026-12-08
 - **Tự động nạp MCP `kuro` (gồm công cụ `giao_viec`) cho Google Antigravity CLI (`agy`):**
   - `server/cli_engines.py`: thêm `dam_bao_mcp_agy()` kiểm tra `~/.gemini/config/mcp_config.json`, tự chạy `agy mcp add --env KURO_MCP_RELOAD_ENV=1 kuro ...` và `agy mcp enable kuro` để nạp `server/kuro_mcp.py` bằng Python trong venv Kuro; gọi lúc khởi động Kuro (`server/main.py`) và trước mỗi lượt `agy`.

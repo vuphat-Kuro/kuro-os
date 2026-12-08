@@ -1600,7 +1600,7 @@ function getProviderShort(providerId) {
   }
   const info = window._providers && window._providers[p];
   if (info && info.short) return info.short;
-  const fallback = { antigravity: "AGY", claude: "Claude", chatgpt: "Codex", anthropic: "Anthropic", openrouter: "OpenRouter", deepseek: "DeepSeek", zai: "GLM", kimi: "Kimi", freellmapi: "FreeLLM", ollama: "Ollama", custom: "Custom" };
+  const fallback = { antigravity: "AGY", claude: "Claude", chatgpt: "Codex", model_free: "Model Free", anthropic: "Anthropic", openrouter: "OpenRouter", deepseek: "DeepSeek", zai: "GLM", kimi: "Kimi", freellmapi: "FreeLLM", ollama: "Ollama", custom: "Custom" };
   return fallback[p] || p.toUpperCase();
 }
 
@@ -1609,6 +1609,7 @@ function getProviderClass(providerId) {
   if (p === "antigravity") return "prov-antigravity";
   if (p === "claude" || p === "anthropic") return "prov-claude";
   if (p === "chatgpt") return "prov-chatgpt";
+  if (p === "model_free") return "prov-free";
   return p ? "prov-api" : "";
 }
 
@@ -3880,6 +3881,10 @@ function buildProviderCard(p, info, pcfg, isDefault) {
     statusHtml += pcfg.has_key
       ? `<span class="prov-pill-ok">Key ${escapeHtml(pcfg.key_hint)}</span>`
       : `<span class="prov-pill-warn">Chưa có key</span>`;
+  } else if (p === "model_free") {
+    statusHtml += pcfg.base_url
+      ? `<span class="prov-pill-ok">Cổng tùy chỉnh</span>`
+      : `<span class="prov-pill-ok">Miễn phí · Không cần key</span>`;
   } else if (p === "ollama") {
     statusHtml += `<span class="prov-pill-ok">Offline</span>`;
   }
@@ -3926,14 +3931,14 @@ function buildProviderCard(p, info, pcfg, isDefault) {
         <label>API key (${escapeHtml(shortTag)})</label>
         <div class="row">
           <input type="password" name="${keyKey}" autocomplete="off" data-secret="1" spellcheck="false"
-            placeholder="${pcfg.has_key ? `Đã lưu (${escapeHtml(pcfg.key_hint)}) - để trống = giữ nguyên` : "Nhập API key..."}">
+            placeholder="${pcfg.has_key ? `Đã lưu (${escapeHtml(pcfg.key_hint)}) - để trống = giữ nguyên` : (p === "model_free" ? "Không cần với Kilo Free; chỉ nhập nếu cổng local yêu cầu" : "Nhập API key...")}">
           <button class="btn" type="button" data-clear="${keyKey}">Xóa</button>
         </div>
       ` : ""}
       ${showUrlField ? `
         <label>Địa chỉ máy chủ (${escapeHtml(shortTag)})</label>
         <input type="text" name="${urlKey}" spellcheck="false" value="${escapeHtml(pcfg.base_url || "")}" data-orig="${escapeHtml(pcfg.base_url || "")}"
-          placeholder="${escapeHtml(pcfg.default_url || "Để trống = địa chỉ mặc định của hãng")}">
+          placeholder="${escapeHtml(pcfg.default_url || (p === "model_free" ? "Để trống = Kilo AI public free pool (miễn phí, không cần key)" : "Để trống = địa chỉ mặc định của hãng"))}">
       ` : ""}
       <label>Model mặc định (${escapeHtml(shortTag)})</label>
       <select class="prov-model-select dialog-select" style="display:none; margin-bottom:6px; width:100%;" aria-label="Chọn model ${escapeHtml(shortTag)}"></select>
@@ -4044,8 +4049,12 @@ function renderProvidersSettings(r, defaultProviderOverride = null) {
   const openSet = new Set(Array.from(container.querySelectorAll(".prov-card.open")).map(el => el.dataset.provider));
   container.innerHTML = "";
 
-  const cliKeys = Object.keys(r.providers).filter(k => (r.providers[k].group || "api") === "cli");
-  const apiKeys = Object.keys(r.providers).filter(k => (r.providers[k].group || "api") !== "cli");
+  const visibleKeys = Object.keys(r.providers).filter(k => {
+    const pc = pcfgs[k];
+    return !(pc && pc.plugin && !pc.plugin_installed);
+  });
+  const cliKeys = visibleKeys.filter(k => (r.providers[k].group || "api") === "cli");
+  const apiKeys = visibleKeys.filter(k => (r.providers[k].group || "api") !== "cli");
 
   const appendGroup = (title, keys) => {
     if (!keys.length) return;
@@ -4111,7 +4120,9 @@ async function openSettings() {
   const sel = $("s-KURO_PROVIDER");
   sel.replaceChildren(
     new Option("- Chưa chọn -", ""),
-    ...Object.entries(r.providers).map(([k, v]) => new Option(v.ten, k))
+    ...Object.entries(r.providers)
+      .filter(([k]) => !(r.providers_config?.[k]?.plugin && !r.providers_config?.[k]?.plugin_installed))
+      .map(([k, v]) => new Option(v.ten, k))
   );
   sel.value = sel.dataset.orig = r.settings.KURO_PROVIDER.value || "";
 
@@ -4440,6 +4451,24 @@ function buildPluginCard(p) {
       setPluginStatus(j.message || (p.da_cai ? `Đã gỡ "${p.id}".` : `Đã cài "${p.id}".`), "ok");
       renderPlugins(j);
       loadAgents().catch(() => {});
+      loadModels().catch(() => {});
+      fetch("/api/settings").then(r => r.ok ? r.json() : null).then(s => {
+        if (!s) return;
+        lastSettingsData = s;
+        window._providers = s.providers;
+        modelTheoAi = s.model_theo_ai || {};
+        renderProvidersSettings(s);
+        const sel = $("s-KURO_PROVIDER");
+        if (sel) {
+          sel.replaceChildren(
+            new Option("- Chưa chọn -", ""),
+            ...Object.entries(s.providers)
+              .filter(([k]) => !(s.providers_config?.[k]?.plugin && !s.providers_config?.[k]?.plugin_installed))
+              .map(([k, v]) => new Option(v.ten, k))
+          );
+          sel.value = sel.dataset.orig = s.settings.KURO_PROVIDER.value || "";
+        }
+      }).catch(() => {});
     } catch (err) {
       setPluginStatus(`Lỗi: ${err.message}`, "err");
       actBtn.disabled = false;
@@ -5108,15 +5137,21 @@ function renderModelMenuPopover(activeVal, activeProv = "") {
     if (!filtered.length) continue;
 
     const cliWarn = (g.cli_installed === false) ? `<span style="color:var(--amber); font-size:9.5px;">chưa cài CLI</span>` : "";
+    const freeRefreshBtn = (p === "model_free")
+      ? `<button type="button" class="model-free-refresh-btn" title="Làm mới danh sách model miễn phí">↻ Làm mới</button>`
+      : "";
     html += `
       <div class="model-menu-group-hdr">
         <span style="display:inline-flex; align-items:center; gap:6px;">
           <span class="prov-tag ${pCls}">${escapeHtml(g.short || p)}</span>
           <span>${escapeHtml(g.name || p)}</span>
         </span>
-        ${cliWarn}
+        ${cliWarn}${freeRefreshBtn}
       </div>
     `;
+    if (p === "model_free") {
+      html += `<div class="model-free-note">Gói miễn phí công khai có thể bị nhà cung cấp ghi log - không gửi tài liệu mật.</div>`;
+    }
     for (const m of filtered) {
       const isAct = (p === effProv) && ((m.id || "") === (activeVal || ""));
       html += `
@@ -5131,6 +5166,20 @@ function renderModelMenuPopover(activeVal, activeProv = "") {
   }
 
   container.innerHTML = html || `<div style="padding:12px 14px; font-size:12px; color:var(--muted);">Không tìm thấy model khớp "${escapeHtml(q)}".</div>`;
+
+  const mfRefresh = container.querySelector(".model-free-refresh-btn");
+  if (mfRefresh) {
+    mfRefresh.onclick = async (e) => {
+      e.stopPropagation();
+      if (mfRefresh.disabled) return;
+      mfRefresh.disabled = true;
+      mfRefresh.textContent = "Đang tải...";
+      try {
+        await fetch("/api/model-free/refresh", { method: "POST" });
+        await loadModels();
+      } catch {}
+    };
+  }
 
   container.querySelectorAll(".model-menu-item").forEach(btn => {
     btn.onclick = async () => {

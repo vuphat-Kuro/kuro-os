@@ -1,0 +1,409 @@
+"""Kiểm thử plugin Model Free: vòng đời cài/gỡ, danh sách model Kilo/custom, cầu Anthropic <-> OpenAI."""
+import asyncio
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+TMP = tempfile.mkdtemp()
+os.environ.setdefault("KURO_STATE_DIR", TMP)
+os.environ.setdefault("KURO_BRAINS_DIR", TMP)
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "server"))
+
+from fastapi.testclient import TestClient  # noqa: E402
+import config  # noqa: E402
+import goi  # noqa: E402
+import main as srv_main  # noqa: E402
+import model_free  # noqa: E402
+import store  # noqa: E402
+
+
+class _FakeAsyncResponse:
+    def __init__(self, status_code=200, json_data=None, text="", lines=None, headers=None):
+        self.status_code = status_code
+        self._json = json_data
+        self._text = text if text else (json.dumps(json_data, ensure_ascii=False) if json_data is not None else "")
+        self._lines = list(lines or [])
+        self.headers = headers or {"content-type": "application/json"}
+
+    @property
+    def text(self):
+        return self._text
+
+    def json(self):
+        if self._json is not None:
+            return self._json
+        return json.loads(self._text)
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
+
+    async def aread(self):
+        return self._text.encode("utf-8")
+
+    async def aiter_lines(self):
+        for line in self._lines:
+            yield line
+
+    async def aiter_bytes(self):
+        for line in self._lines:
+            yield (line + "\n").encode("utf-8")
+
+    async def aclose(self):
+        pass
+
+
+def _make_fake_async_client(handler):
+    class _FakeClient:
+        def __init__(self, *_, **__):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def aclose(self):
+            pass
+
+        def build_request(self, method, url, **kwargs):
+            return (method, url, kwargs)
+
+        async def send(self, request, stream=False):
+            method, url, kwargs = request
+            return await handler(method, url, kwargs)
+
+        async def get(self, url, **kwargs):
+            return await handler("GET", url, kwargs)
+
+        async def post(self, url, **kwargs):
+            return await handler("POST", url, kwargs)
+
+    return _FakeClient
+
+
+class ModelFreeLifecycleAndBridge(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.keep = (
+            config.ROOT,
+            config.STATE,
+            config.BRAIN,
+            goi.GOI,
+            dict(os.environ),
+            dict(config._MODEL_FREE_CONTEXTS),
+        )
+        config.ROOT = self.tmp / "repo"
+        config.STATE = self.tmp / "state"
+        config.BRAIN = self.tmp / "brain"
+        config.ROOT.mkdir(parents=True, exist_ok=True)
+        config.STATE.mkdir(parents=True, exist_ok=True)
+        config.BRAIN.mkdir(parents=True, exist_ok=True)
+        (config.ROOT / ".env").write_text("", encoding="utf-8")
+        (config.ROOT / "goi" / "model-free").mkdir(parents=True, exist_ok=True)
+        (config.ROOT / "goi" / "model-free" / "goi.json").write_text(
+            (ROOT / "goi" / "model-free" / "goi.json").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        goi.GOI = config.ROOT / "goi"
+        for k in [k for k in os.environ if k.startswith("KURO_")]:
+            del os.environ[k]
+        config.MCP_FILE = config.STATE / "mcp.json"
+        config.REMINDERS_FILE = config.STATE / "reminders.json"
+        config._MODEL_FREE_CONTEXTS.clear()
+        model_free.clear_cache()
+        config.ensure_dirs()
+        config.load_runtime()
+        store.init()
+        self.client = TestClient(srv_main.app, base_url="http://127.0.0.1:7788", client=("127.0.0.1", 5000))
+
+    def tearDown(self):
+        config.ROOT, config.STATE, config.BRAIN, goi.GOI = self.keep[0], self.keep[1], self.keep[2], self.keep[3]
+        os.environ.clear()
+        os.environ.update(self.keep[4])
+        config._MODEL_FREE_CONTEXTS.clear()
+        config._MODEL_FREE_CONTEXTS.update(self.keep[5])
+        model_free.clear_cache()
+        config.MCP_FILE = config.STATE / "mcp.json"
+        config.REMINDERS_FILE = config.STATE / "reminders.json"
+        config.load_runtime()
+
+    def test_lifecycle_install_and_uninstall_visibility_and_order(self):
+        # Trước khi cài: model_free không nằm trong enabled_providers, /api/models không hiện và cầu nối từ chối 403
+        self.assertNotIn("model_free", config.enabled_providers())
+        r_before = self.client.get("/api/models?scope=enabled").json()
+        self.assertNotIn("model_free", [g["provider"] for g in r_before["groups"]])
+
+        r_bridge = self.client.post(
+            "/api/model-free/v1/messages",
+            headers={"x-api-key": config.model_free_bridge_token()},
+            json={"model": "kilo-auto/free", "messages": [{"role": "user", "content": "hi"}]},
+        )
+        self.assertEqual(r_bridge.status_code, 403)
+
+        # Kiểm tra thứ tự khi KURO_ENABLED_PROVIDERS có sẵn antigravity,claude,chatgpt
+        config.save_env({"KURO_ENABLED_PROVIDERS": "antigravity,claude,chatgpt,deepseek"})
+
+        fake_models_payload = {
+            "data": [
+                {"id": "paid/model", "name": "Paid Model", "isFree": False, "context_length": 128000},
+                {"id": "google/gemma-4-31b-it:free", "name": "Google: Gemma 4 31B (free)", "isFree": True, "context_length": 262144},
+                {"id": "kilo-auto/free", "name": "Auto Free", "isFree": True, "context_length": 256000},
+                {"id": "openrouter/free", "name": "OpenRouter Free", "isFree": True, "context_length": 200000},
+            ]
+        }
+
+        async def fake_handler(method, url, kwargs):
+            self.assertEqual(method, "GET")
+            self.assertEqual(url, f"{model_free.KILO_BASE}/models")
+            return _FakeAsyncResponse(200, json_data=fake_models_payload)
+
+        with mock.patch.object(model_free.httpx, "AsyncClient", _make_fake_async_client(fake_handler)):
+            ins = self.client.post("/api/plugins/install", json={"id": "model-free"})
+            self.assertEqual(ins.status_code, 200, ins.text)
+            self.assertTrue(ins.json()["ok"])
+
+            # model_free phải đứng ngay sau chatgpt (Codex)
+            self.assertEqual(
+                config.enabled_providers(),
+                ["antigravity", "claude", "chatgpt", "model_free", "deepseek"],
+            )
+
+            models_res = self.client.get("/api/models?scope=enabled").json()
+            group_ids = [g["provider"] for g in models_res["groups"]]
+            self.assertEqual(group_ids, ["antigravity", "claude", "chatgpt", "model_free", "deepseek"])
+            mf_group = next(g for g in models_res["groups"] if g["provider"] == "model_free")
+            self.assertEqual(mf_group["short"], "Model Free")
+            self.assertEqual([m["id"] for m in mf_group["models"]], [
+                "kilo-auto/free",
+                "openrouter/free",
+                "google/gemma-4-31b-it:free",
+            ])
+            # Context window được đồng bộ vào config.cua_so_ngu_canh
+            self.assertEqual(config.cua_so_ngu_canh("model_free", "google/gemma-4-31b-it:free"), 262144)
+
+        # Kiểm tra tự động bật ngay sau Codex khi KURO_ENABLED_PROVIDERS để trống
+        config.save_env({"KURO_ENABLED_PROVIDERS": "", "KURO_PROVIDER": "model_free"})
+        with mock.patch.object(config, "_cli_available", side_effect=lambda p: p in ("antigravity", "claude", "chatgpt")):
+            en_auto = config.enabled_providers()
+            self.assertEqual(en_auto[:4], ["model_free", "antigravity", "claude", "chatgpt"])
+
+        # Đặt lại KURO_ENABLED_PROVIDERS rồi test gỡ plugin
+        config.save_env({"KURO_ENABLED_PROVIDERS": "antigravity,claude,chatgpt,model_free", "KURO_PROVIDER": "model_free"})
+        unins = self.client.post("/api/plugins/uninstall", json={"id": "model-free"})
+        self.assertEqual(unins.status_code, 200, unins.text)
+        self.assertNotIn("model_free", config.enabled_providers())
+        self.assertNotEqual(config.PROVIDER, "model_free")
+        r_after = self.client.get("/api/models?scope=enabled").json()
+        self.assertNotIn("model_free", [g["provider"] for g in r_after["groups"]])
+
+    def test_bridge_auth_probe_and_count_tokens(self):
+        goi.cai("model-free")
+
+        # Thiếu / sai token -> 401
+        r_unauth = self.client.post("/api/model-free/v1/messages", json={"model": "kilo-auto/free", "messages": []})
+        self.assertEqual(r_unauth.status_code, 401)
+        r_bad = self.client.post(
+            "/api/model-free/v1/messages",
+            headers={"Authorization": "Bearer wrong-token"},
+            json={"model": "kilo-auto/free", "messages": []},
+        )
+        self.assertEqual(r_bad.status_code, 401)
+
+        # Probe model kuro-kiem-tra -> 400 nội bộ không gọi upstream
+        r_probe = self.client.post(
+            "/api/model-free/v1/messages",
+            headers={"x-api-key": config.model_free_bridge_token()},
+            json={"model": "kuro-kiem-tra", "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]},
+        )
+        self.assertEqual(r_probe.status_code, 400)
+        self.assertIn("model probe ok", r_probe.text)
+
+        # count_tokens
+        r_tok = self.client.post(
+            "/api/model-free/v1/messages/count_tokens",
+            headers={"Authorization": f"Bearer {config.model_free_bridge_token()}"},
+            json={"model": "kilo-auto/free", "messages": [{"role": "user", "content": "Kiểm toán dầm bê tông"}]},
+        )
+        self.assertEqual(r_tok.status_code, 200)
+        self.assertGreaterEqual(r_tok.json()["input_tokens"], 1)
+
+    def test_custom_anthropic_passthrough_and_openai_fallback(self):
+        goi.cai("model-free")
+        config.save_env({"KURO_BASE_URL_MODEL_FREE": "http://127.0.0.1:18900", "KURO_AI_KEY_MODEL_FREE": "local-key"})
+        seen_urls = []
+
+        # Case 1: Custom endpoint hỗ trợ Anthropic /v1/messages
+        async def ant_handler(method, url, kwargs):
+            seen_urls.append((method, url))
+            return _FakeAsyncResponse(
+                200,
+                json_data={"id": "msg_1", "type": "message", "role": "assistant", "content": [{"type": "text", "text": "Từ OFM"}]},
+            )
+
+        with mock.patch.object(model_free.httpx, "AsyncClient", _make_fake_async_client(ant_handler)):
+            res = self.client.post(
+                "/api/model-free/v1/messages",
+                headers={"x-api-key": config.model_free_bridge_token()},
+                json={"model": "custom-free", "messages": [{"role": "user", "content": "hello"}]},
+            )
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.json()["content"][0]["text"], "Từ OFM")
+            self.assertEqual(seen_urls, [("POST", "http://127.0.0.1:18900/v1/messages")])
+
+        # Case 2: Custom endpoint trả 404 ở /v1/messages -> tự chuyển sang OpenAI /v1/chat/completions
+        model_free.clear_cache()
+        seen_urls.clear()
+
+        async def oai_fallback_handler(method, url, kwargs):
+            seen_urls.append((method, url))
+            if url.endswith("/v1/messages"):
+                return _FakeAsyncResponse(404, text="Not Found")
+            return _FakeAsyncResponse(
+                200,
+                json_data={
+                    "id": "chatcmpl_1",
+                    "model": "custom-oai",
+                    "choices": [{"message": {"role": "assistant", "content": "Qua OpenAI"}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 3},
+                },
+            )
+
+        with mock.patch.object(model_free.httpx, "AsyncClient", _make_fake_async_client(oai_fallback_handler)):
+            res2 = self.client.post(
+                "/api/model-free/v1/messages",
+                headers={"x-api-key": config.model_free_bridge_token()},
+                json={"model": "custom-oai", "messages": [{"role": "user", "content": "hello"}]},
+            )
+            self.assertEqual(res2.status_code, 200)
+            self.assertEqual(res2.json()["content"][0]["text"], "Qua OpenAI")
+            self.assertEqual(
+                seen_urls,
+                [
+                    ("POST", "http://127.0.0.1:18900/v1/messages"),
+                    ("POST", "http://127.0.0.1:18900/v1/chat/completions"),
+                ],
+            )
+
+
+class ProtocolTranslationUnitTests(unittest.TestCase):
+    def test_anthropic_to_openai_request_full(self):
+        payload = {
+            "model": "kilo-auto/free",
+            "system": [{"type": "text", "text": "Bạn là trợ lý kỹ sư.", "cache_control": {"type": "ephemeral"}}],
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "Xem ảnh này"},
+                        {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}},
+                    ],
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {"type": "thinking", "thinking": "đang nghĩ"},
+                        {"type": "text", "text": "Mình sẽ chạy công cụ"},
+                        {"type": "tool_use", "id": "tu_1", "name": "tinh_python", "input": {"code": "print(1+1)"}},
+                    ],
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "tool_result", "tool_use_id": "tu_1", "content": [{"type": "text", "text": "2"}]},
+                        {"type": "text", "text": "Tiếp tục"},
+                    ],
+                },
+            ],
+            "tools": [
+                {
+                    "name": "tinh_python",
+                    "description": "Chạy python",
+                    "input_schema": {"type": "object", "properties": {"code": {"type": "string"}}, "cache_control": {"type": "ephemeral"}},
+                }
+            ],
+            "tool_choice": {"type": "any"},
+            "max_tokens": 4096,
+            "stream": False,
+        }
+        oai = model_free.anthropic_to_openai_request(payload)
+        self.assertEqual(oai["model"], "kilo-auto/free")
+        self.assertEqual(oai["messages"][0], {"role": "system", "content": "Bạn là trợ lý kỹ sư."})
+        self.assertEqual(oai["messages"][1]["content"][1]["image_url"]["url"], "data:image/png;base64,QUJD")
+        self.assertEqual(oai["messages"][2]["tool_calls"][0]["function"]["name"], "tinh_python")
+        self.assertEqual(oai["messages"][3], {"role": "tool", "tool_call_id": "tu_1", "content": "2"})
+        self.assertEqual(oai["messages"][4], {"role": "user", "content": "Tiếp tục"})
+        self.assertNotIn("cache_control", oai["tools"][0]["function"]["parameters"])
+        self.assertEqual(oai["tool_choice"], "required")
+
+        self.assertEqual(model_free.anthropic_to_openai_request({"tool_choice": {"type": "auto"}})["tool_choice"], "auto")
+        self.assertEqual(model_free.anthropic_to_openai_request({"tool_choice": {"type": "none"}})["tool_choice"], "none")
+        self.assertEqual(
+            model_free.anthropic_to_openai_request({"tool_choice": {"type": "tool", "name": "Read"}})["tool_choice"],
+            {"type": "function", "function": {"name": "Read"}},
+        )
+
+    def test_openai_to_anthropic_response_and_stream(self):
+        non_stream = model_free.openai_to_anthropic_response(
+            {
+                "id": "chatcmpl-123",
+                "model": "kilo-auto/free",
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "reasoning_content": "suy nghĩ",
+                            "content": "Đáp án",
+                            "tool_calls": [{"id": "call_1", "function": {"name": "Read", "arguments": '{"path":"a.py"}'}}],
+                        },
+                        "finish_reason": "tool_calls",
+                    }
+                ],
+                "usage": {"prompt_tokens": 12, "completion_tokens": 8},
+            },
+            "kilo-auto/free",
+        )
+        self.assertEqual(non_stream["stop_reason"], "tool_use")
+        self.assertEqual([b["type"] for b in non_stream["content"]], ["thinking", "text", "tool_use"])
+        self.assertEqual(non_stream["content"][2]["input"], {"path": "a.py"})
+
+        sse_lines = [
+            ": KILO PROCESSING",
+            "",
+            'data: {"choices":[{"delta":{"reasoning_content":"nghĩ "},"finish_reason":null}]}',
+            'data: {"choices":[{"delta":{"content":"Xin "},"finish_reason":null}]}',
+            'data: {"choices":[{"delta":{"content":"chào"},"finish_reason":null}]}',
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_abc","function":{"name":"tinh_python","arguments":"{\\"x\\":"}}]},"finish_reason":null}]}',
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"42}"}}]},"finish_reason":"tool_calls"}]}',
+            'data: {"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":9}}',
+            "data: [DONE]",
+        ]
+
+        async def _collect():
+            async def _gen():
+                for line in sse_lines:
+                    yield line
+
+            chunks = []
+            async for ch in model_free.stream_openai_to_anthropic(_gen(), "kilo-auto/free"):
+                chunks.append(ch)
+            return "".join(chunks)
+
+        streamed = asyncio.run(_collect())
+        self.assertIn("event: message_start", streamed)
+        self.assertIn('"type": "thinking_delta"', streamed)
+        self.assertIn('"type": "text_delta"', streamed)
+        self.assertIn('"type": "tool_use"', streamed)
+        self.assertIn('"type": "input_json_delta"', streamed)
+        self.assertIn('"stop_reason": "tool_use"', streamed)
+        self.assertIn("event: message_stop", streamed)
+
+
+if __name__ == "__main__":
+    unittest.main()

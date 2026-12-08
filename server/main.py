@@ -30,7 +30,7 @@ from pathlib import Path
 import yaml
 import uvicorn
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 import cli_engines
@@ -47,6 +47,7 @@ import telegram
 import token_stats
 import goi
 import kho
+import model_free
 import update
 import winproc
 import workspace_rules
@@ -399,6 +400,8 @@ def get_settings():
             "default_url": info.get("url", ""),
             "needs_key": bool(info.get("key")),
             "cli_installed": cli_status.get(p),
+            "plugin": info.get("plugin", ""),
+            "plugin_installed": config.provider_kha_dung(p),
             "group": info.get("group", "api"),
             "short": info.get("short", p),
         }
@@ -469,6 +472,8 @@ async def save_settings(body: dict[str, str]):
 
     old_tg = (config.TG_TOKEN, config.TG_OWNERS)
     config.save_env(updates)
+    if "KURO_BASE_URL_MODEL_FREE" in updates or "KURO_AI_KEY_MODEL_FREE" in updates:
+        model_free.clear_cache()
     if updates.get("KURO_TEN"):   # tạo thư mục tên mình trong 00_CHUYEN_VIEC; chạy nền, ổ X chưa nối không làm chậm nút Lưu
         asyncio.create_task(asyncio.to_thread(giao_viec.kiem_tra))
     # Model, tool, API key có hiệu lực từ lượt chat kế tiếp; vòng Telegram chỉ khởi tạo lúc server lên.
@@ -570,6 +575,10 @@ async def _models_for_provider(p: str) -> list[dict]:
         if cur and not any(m["id"] == cur for m in items):
             items.append({"id": cur, "ten": cur})
         return items
+    if p == "model_free":
+        if not config.provider_kha_dung("model_free"):
+            return []
+        return await model_free.list_models()
     # Các hãng API key / Ollama / Custom: nếu người dùng đã cấu hình model mặc định thì đưa lên để chọn nhanh
     cur = config.get_provider_model(p)
     return [{"id": cur, "ten": cur}] if cur else []
@@ -977,6 +986,60 @@ async def plugin_mcp_toggle(body: dict):
     except Exception as e:
         raise HTTPException(500, f"Lỗi cấu hình MCP: {e}")
     return {"ok": True, "id": gid, "message": msg, **(await asyncio.to_thread(goi.danh_sach, True))}
+
+
+def _verify_model_free_bridge(req: Request) -> None:
+    """Xác thực cầu nối Anthropic nội bộ của plugin Model Free (chỉ loopback + token phiên + plugin đang bật)."""
+    if not may_nay(req):
+        raise HTTPException(403, "Cầu nối Model Free chỉ nhận yêu cầu từ máy cục bộ.")
+    auth = (req.headers.get("authorization") or "").strip()
+    bearer = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    tok = (req.headers.get("x-api-key") or bearer or "").strip()
+    expected = config.model_free_bridge_token()
+    if not tok or not hmac.compare_digest(tok.encode(), expected.encode()):
+        raise HTTPException(401, "Token cầu nối Model Free không hợp lệ.")
+    if not config.plugin_da_cai("model-free"):
+        raise HTTPException(403, "Plugin Model Free chưa được cài đặt.")
+
+
+@app.post("/api/model-free/v1/messages")
+async def model_free_messages(req: Request):
+    _verify_model_free_bridge(req)
+    try:
+        body = await req.json()
+    except ValueError:
+        raise HTTPException(400, "Payload JSON không hợp lệ.")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "Payload phải là JSON object.")
+    return await model_free.handle_messages(body)
+
+
+@app.post("/api/model-free/v1/messages/count_tokens")
+async def model_free_count_tokens(req: Request):
+    _verify_model_free_bridge(req)
+    try:
+        body = await req.json()
+    except ValueError:
+        raise HTTPException(400, "Payload JSON không hợp lệ.")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "Payload phải là JSON object.")
+    return {"input_tokens": model_free.estimate_tokens(body)}
+
+
+@app.get("/api/model-free/v1/models", dependencies=[Depends(local_only)])
+async def model_free_models_list():
+    return {
+        "object": "list",
+        "data": await model_free.list_models(),
+        "status": model_free.cache_status(),
+    }
+
+
+@app.post("/api/model-free/refresh", dependencies=[Depends(local_only)])
+async def model_free_refresh():
+    model_free.clear_cache()
+    models = await model_free.list_models(force=True)
+    return {"ok": True, "models": models, "status": model_free.cache_status()}
 
 
 @app.post("/api/plugins/setup", dependencies=[Depends(local_only)])

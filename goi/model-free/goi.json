@@ -1,0 +1,8 @@
+{
+  "ten": "Model Free - AI miễn phí không cần API key",
+  "mo_ta": "Thêm tab Model Free ngay cạnh Codex trong thanh chọn model, tự lấy danh sách model miễn phí công khai từ Kilo AI (không cần tài khoản hay API key) và chuyển đổi chuẩn Anthropic <-> OpenAI ngay trong Kuro để chạy đủ tool, MCP và skill. Tuỳ chọn nối cổng local khác (vd OFM standalone http://127.0.0.1:18900 hoặc máy chủ OpenAI/Anthropic-compatible) ở Cài đặt > AI > Model Free. Lưu ý: gói miễn phí công khai có thể bị nhà cung cấp ghi log prompt, không gửi tài liệu mật công ty.",
+  "pip": [],
+  "import": [],
+  "phien_ban": "1.0.0",
+  "provider": "model_free"
+}

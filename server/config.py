@@ -223,6 +223,17 @@ PROVIDERS = {
     "chatgpt": {"ten": "Tài khoản ChatGPT (qua Codex)", "short": "Codex", "group": "cli", "cli": "codex",
                 "goi_y": "Không cần key. Cài: npm install -g @openai/codex, rồi mở PowerShell gõ: codex login "
                          "và chọn Sign in with ChatGPT. Muốn AI tự chạy script tính toán thì thêm Bash ở Tool được phép."},
+    "model_free": {
+        "ten": "Model Free (Kilo Free & cổng miễn phí)",
+        "short": "Model Free",
+        "group": "api",
+        "plugin": "model-free",
+        "model": "kilo-auto/free",
+        "goi_y": "Mặc định dùng Kilo AI public free pool (miễn phí, không cần tài khoản hay API key). "
+                 "Để trống Địa chỉ máy chủ và API key để dùng ngay. Muốn nối cổng local khác (vd OFM standalone "
+                 "http://127.0.0.1:18900 hoặc máy chủ OpenAI/Anthropic-compatible): điền Địa chỉ máy chủ (và API key nếu cần). "
+                 "Lưu ý: gói free công khai có thể bị nhà cung cấp ghi log prompt, không gửi dữ liệu mật công ty.",
+    },
     "anthropic": {"ten": "Anthropic API key", "short": "Anthropic", "group": "api", "key": True,
                   "goi_y": "Lấy key ở console.anthropic.com. Tính tiền theo token."},
     "openrouter": {"ten": "OpenRouter (GPT, Gemini, Claude... một key)", "short": "OpenRouter", "group": "api",
@@ -308,6 +319,14 @@ def provider_env(model_override: str | None = None, provider: str | None = None)
     p = PROVIDERS.get(prov) or PROVIDERS["claude"]
     if prov in ("", "claude") or p.get("cli"):
         return {}
+    if prov == "model_free":
+        eff_model = model_override or get_provider_model(prov) or p.get("model", "")
+        env = {
+            "ANTHROPIC_BASE_URL": model_free_bridge_url(),
+            "ANTHROPIC_AUTH_TOKEN": model_free_bridge_token(),
+            "ANTHROPIC_API_KEY": "",
+        }
+        return env | ({k: eff_model for k in _MODEL_ENVS} if eff_model else {})
     ai_key = get_provider_key(provider)
     if prov == "anthropic":
         return {"ANTHROPIC_API_KEY": ai_key}
@@ -382,6 +401,54 @@ def migrate_provider_creds() -> None:
         save_env(updates)
 
 
+_MODEL_FREE_BRIDGE_TOKEN = secrets.token_urlsafe(24)
+_MODEL_FREE_CONTEXTS: dict[str, int] = {}
+_CLI_PROVIDER_ORDER = ("antigravity", "claude", "chatgpt")
+
+
+def model_free_bridge_token() -> str:
+    return _MODEL_FREE_BRIDGE_TOKEN
+
+
+def model_free_bridge_url() -> str:
+    return f"http://127.0.0.1:{PORT}/api/model-free"
+
+
+def plugin_da_cai(gid: str) -> bool:
+    """Kiểm tra nhanh plugin đã cài trong state/goi-cai.json (tránh import goi gây vòng lặp)."""
+    if not gid:
+        return False
+    f = STATE / "goi-cai.json"
+    if not f.is_file():
+        return False
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+        return isinstance(data, dict) and gid in data
+    except (OSError, ValueError):
+        return False
+
+
+def provider_kha_dung(provider: str) -> bool:
+    """Nhà cung cấp chỉ khả dụng khi không gắn plugin hoặc plugin tương ứng đã được cài."""
+    info = PROVIDERS.get(provider)
+    if not info:
+        return False
+    req_plugin = info.get("plugin")
+    return plugin_da_cai(req_plugin) if req_plugin else True
+
+
+def insert_provider_after_cli(providers: list[str], prov: str) -> list[str]:
+    """Chèn nhà cung cấp ngay sau nhóm CLI cuối cùng (AGY, Claude, Codex), giữ thứ tự và không trùng lặp."""
+    clean = [p for p in dict.fromkeys(providers) if p and p != prov]
+    last_cli_idx = -1
+    for i, p in enumerate(clean):
+        if p in _CLI_PROVIDER_ORDER:
+            last_cli_idx = i
+    pos = last_cli_idx + 1 if last_cli_idx >= 0 else 0
+    clean.insert(pos, prov)
+    return clean
+
+
 def _cli_available(provider: str) -> bool:
     """Kiểm tra nhanh CLI của hãng đã cài sẵn trên máy chưa (không chặn I/O)."""
     if provider == "claude":
@@ -397,27 +464,30 @@ def _cli_available(provider: str) -> bool:
 def enabled_providers() -> list[str]:
     """Danh sách nhà cung cấp AI đang bật đồng thời để chọn nhanh ngay trong khung chat.
 
-    - Nếu người dùng đã lưu KURO_ENABLED_PROVIDERS trong .env: dùng đúng danh sách đó (luôn giữ PROVIDER mặc định).
-    - Nếu chưa từng cấu hình: tự động bật PROVIDER mặc định + các CLI đã cài sẵn trên máy (agy, claude, codex)
-      và các hãng API đã có sẵn key riêng trong .env.
+    - Nếu người dùng đã lưu KURO_ENABLED_PROVIDERS trong .env: dùng đúng danh sách đó (lọc theo plugin đã cài, luôn giữ PROVIDER mặc định nếu khả dụng).
+    - Nếu chưa từng cấu hình: tự động bật PROVIDER mặc định + các CLI đã cài sẵn trên máy (agy, claude, codex),
+      các nhà cung cấp đi kèm plugin đã cài (như model_free ngay sau Codex), và các hãng API đã có sẵn key riêng trong .env.
     """
     raw = os.getenv("KURO_ENABLED_PROVIDERS", "").strip()
     out: list[str] = []
     if raw:
         for item in raw.split(","):
             p = item.strip()
-            if p in PROVIDERS and p not in out:
+            if p in PROVIDERS and provider_kha_dung(p) and p not in out:
                 out.append(p)
     else:
-        if PROVIDER in PROVIDERS:
+        if PROVIDER in PROVIDERS and provider_kha_dung(PROVIDER):
             out.append(PROVIDER)
-        for p in ("antigravity", "claude", "chatgpt"):
+        for p in _CLI_PROVIDER_ORDER:
             if p not in out and _cli_available(p):
                 out.append(p)
         for p, info in PROVIDERS.items():
-            if p not in out and info.get("key") and os.getenv(key_key(p)):
+            if p not in out and info.get("plugin") and plugin_da_cai(info["plugin"]):
                 out.append(p)
-    if PROVIDER in PROVIDERS and PROVIDER not in out:
+        for p, info in PROVIDERS.items():
+            if p not in out and info.get("key") and provider_kha_dung(p) and os.getenv(key_key(p)):
+                out.append(p)
+    if PROVIDER in PROVIDERS and provider_kha_dung(PROVIDER) and PROVIDER not in out:
         out.insert(0, PROVIDER)
     if not out:
         out.append("claude")
@@ -658,6 +728,9 @@ def cua_so_ngu_canh(provider: str | None = None, model: str | None = None) -> in
         return int(ov)
     if prov == "antigravity":
         return 1_000_000
+    if prov == "model_free":
+        ctx = _MODEL_FREE_CONTEXTS.get(mod)
+        return ctx if ctx and ctx > 0 else 256_000
     if prov in ("claude", "anthropic") or mod.startswith("claude") or mod in ("opus", "sonnet", "haiku", "fable"):
         return 200_000 if re.match(r"claude-(?:(?:opus|sonnet|haiku)-)?[34](?:[-.]|$)", mod) else 1_000_000
     if prov == "chatgpt" or "gpt" in mod:

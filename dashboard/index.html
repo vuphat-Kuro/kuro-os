@@ -1365,6 +1365,30 @@
     background: rgba(192, 132, 252, 0.14);
     color: #d8b4fe;
   }
+  .prov-tag.prov-free {
+    border-color: rgba(16, 185, 129, 0.48);
+    background: rgba(16, 185, 129, 0.15);
+    color: #5eead4;
+  }
+  .model-free-refresh-btn {
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    background: rgba(16, 185, 129, 0.12);
+    color: #5eead4;
+    font: 600 10px/1 var(--hud);
+    padding: 3px 7px;
+    border-radius: 999px;
+    cursor: pointer;
+    flex: none;
+  }
+  .model-free-refresh-btn:hover { background: rgba(16, 185, 129, 0.24); }
+  .model-free-refresh-btn:disabled { opacity: 0.6; cursor: wait; }
+  .model-free-note {
+    padding: 4px 12px 6px;
+    font-size: 10.5px;
+    line-height: 1.35;
+    color: var(--muted);
+    border-bottom: 1px dashed rgba(148, 163, 184, 0.18);
+  }
 
   /* Thẻ quản lý đa kết nối AI trong Cài đặt */
   .prov-group-title {
@@ -4847,6 +4871,18 @@
     color: var(--api-text);
     border-color: var(--api-border);
   }
+  body .prov-tag.prov-free,
+  body .session-model-badge.prov-free {
+    background: rgba(13, 148, 136, 0.12);
+    color: #0f766e;
+    border-color: rgba(13, 148, 136, 0.36);
+  }
+  body .model-free-refresh-btn {
+    background: rgba(13, 148, 136, 0.1);
+    color: #0f766e;
+    border-color: rgba(13, 148, 136, 0.35);
+  }
+  body .model-free-refresh-btn:hover { background: rgba(13, 148, 136, 0.2); }
   body .session-running-indicator {
     background: var(--accent-tint) !important;
     color: var(--accent) !important;
@@ -7813,7 +7849,7 @@
 <div class="kuro-resize-handle kuro-rh-se" data-edge="bottom-right"></div>
 
 <script src="pet.js?v=4"></script>
-<script src="app.js?v=98"></script>
+<script src="app.js?v=99"></script>
 <script src="so-tay.js?v=8"></script>
 <script src="bo-nao.js?v=7"></script>
 </body>

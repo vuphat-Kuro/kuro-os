@@ -173,6 +173,7 @@ def _normalize_manifest(raw: dict, gid: str, base_dir: Path, nguon: str) -> dict
         "mcp_khi_mo": [str(x).lower() for x in raw.get("mcp_khi_mo") or [] if str(x).strip()],   # ... hoặc khi app này đang chạy
         "mcp_cai": bool(raw.get("mcp_cai")),   # script kiem_tra có hành động mcp-install / mcp-uninstall (cài thành phần MCP riêng)
         "mac_dinh": str(raw.get("mac_dinh") or "").strip(),   # mô tả ngắn nhóm việc phần mềm làm công cụ xử lý chính khi bật
+        "provider": str(raw.get("provider") or "").strip(),   # nhà cung cấp AI đi kèm plugin (nếu có)
     }
 
 
@@ -411,6 +412,7 @@ def danh_sach(kiem_tra: bool = False) -> dict:
                 "khoa_cai": m["khoa_cai"],
                 "co_cai_dat_may": bool(setup_info),
                 "trang_thai_may": may_status,
+                "provider": m["provider"],
             })
 
     _collect(GOI, "builtin")
@@ -639,6 +641,7 @@ def cai(gid: str) -> str:
         "skills": m["skills"],
         "agents": m["agents"],
         "mcp": sorted(mcp_cfg.keys()),
+        "provider": m["provider"],
         "nguon": nguon,
         "cai_luc": datetime.now().isoformat(timespec="seconds"),
     }
@@ -647,6 +650,16 @@ def cai(gid: str) -> str:
     # Xóa dấu vân tay cũ của các skill/agent thuộc gói này để bảo đảm chép đủ phiên bản mới nhất
     _xoa_van_tay([f"{gid}/{s}" for s in m["skills"]] + [f"agents/{a}" for a in m["agents"]])
     config.sync_bundled()
+
+    prov = m.get("provider") or ""
+    if prov and prov in config.PROVIDERS:
+        raw_en = os.getenv("KURO_ENABLED_PROVIDERS", "").strip()
+        if raw_en:
+            cur_list = [x.strip() for x in raw_en.split(",") if x.strip()]
+            new_list = config.insert_provider_after_cli(cur_list, prov)
+            config.save_env({"KURO_ENABLED_PROVIDERS": ",".join(new_list)})
+        else:
+            config.load_runtime()
 
     for s in m["skills"]:
         dst = config.BRAIN / ".claude" / "skills" / s
@@ -664,6 +677,9 @@ def cai(gid: str) -> str:
         parts.append(f"{len(m['agents'])} cộng sự (agent) mới")
     if mcp_cfg:   # công cụ của MCP Kuro nạp được cho phép tự động (engine.options), không phải thêm tay
         parts.append(f"MCP {', '.join(sorted(mcp_cfg.keys()))}" + (f" ({ghi_chu_mcp.strip()})" if ghi_chu_mcp else ""))
+    if prov and prov in config.PROVIDERS:
+        short_name = config.PROVIDERS[prov].get("short") or prov
+        parts.append(f"Đã bật tab {short_name} trong bảng chọn model")
     detail = (". " + "; ".join(parts) + ".") if parts else "."
     return (f"Đã cài plugin '{gid}' ({m['ten']}){detail} "
             "Mở cuộc trò chuyện mới để AI nhận đầy đủ kỹ năng mới.")
@@ -684,6 +700,12 @@ def go(gid: str, xoa_ngoai: bool = True) -> str:
     skills = entry.get("skills") or ([entry["skill"]] if entry.get("skill") else [])
     agents = entry.get("agents") or []
     mcp_names = entry.get("mcp") or []
+    prov = (entry.get("provider") or "").strip()
+    if not prov and (GOI / gid / "goi.json").is_file():
+        try:
+            prov = str(_read_manifest_file(GOI / gid / "goi.json").get("provider") or "").strip()
+        except ValueError:
+            prov = ""
     nguon = entry.get("nguon") or ("external" if (ext_path and ext_path.is_dir() and not (GOI / gid).is_dir()) else "builtin")
 
     for s in skills:
@@ -707,6 +729,20 @@ def go(gid: str, xoa_ngoai: bool = True) -> str:
 
     _xoa_van_tay([f"{gid}/{s}" for s in skills] + [f"agents/{a}" for a in agents])
     _luu(st)
+
+    if prov:
+        updates = {}
+        raw_en = os.getenv("KURO_ENABLED_PROVIDERS", "").strip()
+        if raw_en:
+            remaining = [x.strip() for x in raw_en.split(",") if x.strip() and x.strip() != prov]
+            updates["KURO_ENABLED_PROVIDERS"] = ",".join(remaining)
+        if config.PROVIDER == prov:
+            candidates = [x for x in config.enabled_providers() if x != prov]
+            updates["KURO_PROVIDER"] = candidates[0] if candidates else ""
+        if updates:
+            config.save_env(updates)
+        else:
+            config.load_runtime()
 
     if nguon == "external" and xoa_ngoai and ext_path and ext_path.is_dir():
         shutil.rmtree(ext_path, ignore_errors=True)
