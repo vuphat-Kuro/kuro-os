@@ -200,6 +200,7 @@ async def lifespan(app):
         tasks.append(asyncio.create_task(telegram.loop()))
     tasks.append(asyncio.create_task(update.loop(telegram.notify if config.TG_TOKEN else None)))
     tasks.append(asyncio.create_task(cli_engines.cleanup_stale_agy_default()))
+    tasks.append(asyncio.create_task(asyncio.to_thread(cli_engines.dam_bao_mcp_agy)))
     yield
     for t in tasks:
         t.cancel()
@@ -485,6 +486,28 @@ def giao_viec_ket_noi():
 async def giao_viec_kiem_tra():
     """Nút Kiểm tra kết nối: kiểm lại ổ X, tạo thư mục tên mình, nối được thì vòng nền quét lại."""
     return await asyncio.to_thread(giao_viec.kiem_tra)
+
+
+@app.get("/api/giao-viec/nguoi-nhan", dependencies=[Depends(local_only)])
+async def giao_viec_nguoi_nhan():
+    """Danh sách đồng nghiệp có thể nhận việc trên 00_CHUYEN_VIEC."""
+    def _lay():
+        me = giao_viec.ten_toi()
+        tat_ca = giao_viec.danh_sach_nguoi_nhan()
+        return {
+            "ok": bool(me) and bool(tat_ca or giao_viec.KET_NOI.get("ok")),
+            "toi": me,
+            "nguoi_nhan": [x for x in tat_ca if not giao_viec.cung_nguoi(me, x)],
+            "tat_ca": tat_ca,
+        }
+    return await asyncio.to_thread(_lay)
+
+
+@app.post("/api/giao-viec/phan-tich", dependencies=[Depends(local_only)])
+async def giao_viec_phan_tich(body: dict):
+    """Tách người nhận và nội dung chuyển từ lệnh /chuyen <arg> theo danh sách thư mục thực tế."""
+    arg = str((body or {}).get("arg") or "")
+    return await asyncio.to_thread(giao_viec.phan_tich_chuyen, arg)
 
 
 DEFAULT_AGY_MODELS = [
@@ -1931,6 +1954,7 @@ def _real_messages_tokens(provider: str, model: str, agent_slug: str, ws: str, c
 
 _AGY_TRANSCRIPT_CACHE: dict = {}
 _CHAT_FILE_URL_RE = re.compile(r"file:///[^\s\)\"'>\]]+|file://[^\s\)\"'>\]]+", re.IGNORECASE)
+_CHAT_CODEX_LINK_RE = re.compile(r"\]\(<?((?:/+[A-Za-z]:[\\/]|//[^/\s<>|\"*?]+/)[^)>\r\n]+)>?\)")
 _CHAT_WIN_PATH_RE = re.compile(
     r"(?:[A-Za-z]:[\\/]|\\\\[^\\\s<>|\"*?]+\\)[^\r\n<>|\"*?()\[\],;'`]+?\.(?:xlsx|xls|xlsm|xlsb|csv|docx|doc|pptx|ppt|pdf|html|htm|md|py|json|db|sqlite|sqlite3|sql|txt|yaml|yml|xml|dwg|dxf|dgn|ifc|rvt|png|jpg|jpeg|webp|svg|zip|rar|7z|kml|kmz|geojson)",
     re.IGNORECASE,
@@ -2067,7 +2091,7 @@ def _list_configured_mcp_servers(provider: str) -> list[str]:
                         names.append(str(k))
     except Exception:
         pass
-    # 2. Thư mục MCP đã nạp của Antigravity (~/.gemini/antigravity/mcp/*)
+    # 2. Thư mục MCP đã nạp của Antigravity (~/.gemini/antigravity/mcp/*) và mcp_config.json (~/.gemini/config/mcp_config.json)
     if provider == "antigravity":
         try:
             agy_mcp_dir = Path.home() / ".gemini" / "antigravity" / "mcp"
@@ -2078,12 +2102,32 @@ def _list_configured_mcp_servers(provider: str) -> list[str]:
                         names.append(d.name)
         except Exception:
             pass
+        try:
+            if cli_engines.MCP_AGY.is_file():
+                data = json.loads(cli_engines.MCP_AGY.read_text(encoding="utf-8-sig"))
+                servers = data.get("mcpServers") if isinstance(data, dict) else {}
+                if isinstance(servers, dict):
+                    for k, v in servers.items():
+                        if k and (not isinstance(v, dict) or not v.get("disabled")) and k not in seen:
+                            seen.add(k)
+                            names.append(str(k))
+        except Exception:
+            pass
     return names
 
 
-def _decode_file_uri_str(raw: str) -> str:
+def _strip_line_suffix(s: str) -> str:
+    out = re.sub(r"#L\d+(?:-L?\d+)?$", "", (s or "").strip(), flags=re.IGNORECASE)
+    if not re.match(r"^https?:", out, re.IGNORECASE):
+        out = re.sub(r"^(.{3,}?):\d+(?:[:-]\d+)?$", r"\1", out)
+    return out
+
+
+def _normalize_path_str(raw: str, decode_percent: bool = True) -> str:
     from urllib.parse import unquote
-    s = re.sub(r"#L\d+(?:-L?\d+)?$", "", (raw or "").strip())
+    s = _strip_line_suffix(raw)
+    if not s:
+        return ""
     if s.lower().startswith("file://"):
         try:
             u = urlparse(s)
@@ -2095,7 +2139,20 @@ def _decode_file_uri_str(raw: str) -> str:
             return p_str.replace("/", "\\") if sys.platform == "win32" else p_str
         except Exception:
             return s
+    if decode_percent and "%" in s:
+        s = unquote(s)
+    s = re.sub(r"^/+(?=[A-Za-z]:[\\/])", "", s)
+    s = re.sub(r"^/+(?=\\\\)", "", s)
+    if sys.platform == "win32":
+        if re.match(r"^//[^/\s<>|\"*?]+/[^/\s<>|\"*?]+", s):
+            s = "\\\\" + s[2:].replace("/", "\\")
+        elif re.match(r"^[A-Za-z]:[\\/]", s) or s.startswith("\\\\"):
+            s = s.replace("/", "\\")
     return s
+
+
+def _decode_file_uri_str(raw: str) -> str:
+    return _normalize_path_str(raw, decode_percent=True)
 
 
 def _extract_chat_artifacts(msgs: list[dict], ws_dir: Path, extra_paths: list[str] | None = None, limit: int = 15) -> list[dict]:
@@ -2151,6 +2208,8 @@ def _extract_chat_artifacts(msgs: list[dict], ws_dir: Path, extra_paths: list[st
         if not txt:
             continue
         for match in _CHAT_FILE_URL_RE.findall(txt):
+            _try_add(match, from_chat=True)
+        for match in _CHAT_CODEX_LINK_RE.findall(txt):
             _try_add(match, from_chat=True)
         for match in _CHAT_WIN_PATH_RE.findall(txt):
             _try_add(match, from_chat=True)
@@ -3109,23 +3168,17 @@ _BLOCKED_OPEN_EXTS = {
 
 def resolve_open_target(path: str) -> Path:
     """Chuẩn hóa đường dẫn tệp/thư mục trên máy cục bộ (tuyệt đối, UNC, file:///, hoặc tương đối/rút gọn trong dự án)."""
-    from urllib.parse import unquote
-    raw = (path or "").strip().strip("`'\"")
+    raw_in = (path or "").strip().strip("`'\"")
     base = engine.active_workspace_dir().resolve()
-    if not raw:
+    if not raw_in:
         return base
-    if raw.lower().startswith("file://"):
-        u = urlparse(raw)
-        if u.netloc and u.netloc.lower() != "localhost":
-            # Đường dẫn UNC dạng file://server/share/path
-            raw = "\\\\" + u.netloc + unquote(u.path).replace("/", "\\")
-        else:
-            p_str = unquote(u.path)
-            if sys.platform == "win32" and re.match(r"^/[A-Za-z]:", p_str):
-                p_str = p_str[1:]
-            raw = p_str.replace("/", "\\") if sys.platform == "win32" else p_str
-    # Loại bỏ hậu tố dòng như #L10-L20 nếu đến từ link markdown
-    raw = re.sub(r"#L\d+(?:-L?\d+)?$", "", raw)
+    raw = _normalize_path_str(raw_in, decode_percent=False)
+    if "%" in raw and not raw_in.lower().startswith("file://"):
+        try:
+            if not Path(raw).exists():
+                raw = _normalize_path_str(raw_in, decode_percent=True)
+        except OSError:
+            raw = _normalize_path_str(raw_in, decode_percent=True)
 
     p = Path(raw)
     if p.is_absolute() or raw.startswith("\\\\"):

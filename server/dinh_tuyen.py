@@ -33,7 +33,7 @@ TU_KHOA = {   # so trên chữ đã bỏ dấu, chữ thường
     "web": r"\b(tra mang|web|internet|google|link|https?|tin tuc|gia thi truong|tim tren mang|online|website|trang mang)\b",
     "lich": r"\b(nhac|hen gio|dat lich|lich|hang ngay|hang tuan|moi thang|moi tuan)\b",
     "kho_skill": r"\b(skill|repo|kho skill|dien hoa|minh hoa|so do|phoi canh|render|tien ich|plugin)\b",
-    "giao_viec": r"\b(giao viec|hop viec|phieu)\b|chuyen\b.*\bkiem|gui\b.*\bkiem",
+    "giao_viec": r"\b(giao[_ ]?viec|chuyen viec|gui viec|hop[_ ]?viec|phieu)\b|/chuyen\b|chuyen\b.*\b(kiem|cho)|gui\b.*\bkiem",
 }
 KHO_DAU = re.compile(r"\b(kiem toan|tinh|bien phap|thiet ke|kiem tra|so sanh|lap|phan tich|du toan|tien do)\b")
 DAU_HIEU_TEP = ("[Tệp đính kèm", "[Hình ảnh đính kèm", "/api/attachments/")

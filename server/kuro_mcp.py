@@ -130,9 +130,10 @@ def ghi_nho(chu_de: str, noi_dung: str, loai: str = "user") -> str:   # Codex: g
 
 
 @srv.tool(description=giao_viec_mod.DESC)
-def giao_viec(hanh_dong: str, tieu_de: str = "", nguoi_nhan: str = "", tep: list[str] | None = None, tom_tat: str = "",
+def giao_viec(hanh_dong: str, tieu_de: str = "", nguoi_nhan: str = "", tep: list[str] | str | None = None, tom_tat: str = "",
               can_kiem: str = "", id: str = "", trang_thai: str = "", ghi_chu: str = "") -> str:
-    return giao_viec_mod.tra_loi(hanh_dong, tieu_de=tieu_de, nguoi_nhan=nguoi_nhan, tep=tep or [], tom_tat=tom_tat,
+    ds_tep = [tep] if isinstance(tep, str) else (tep or [])
+    return giao_viec_mod.tra_loi(hanh_dong, tieu_de=tieu_de, nguoi_nhan=nguoi_nhan, tep=ds_tep, tom_tat=tom_tat,
                                  can_kiem=can_kiem, id=id, trang_thai=trang_thai, ghi_chu=ghi_chu)
 
 

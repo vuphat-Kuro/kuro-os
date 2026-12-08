@@ -698,9 +698,17 @@ def _claude_turn_prompt(prompt: str, resume: str | None, ws_path: str) -> tuple[
 QUY_TAC_KURO_MCP = ("QUY TẮC BẮT BUỘC: câu hỏi chuyên môn thì gọi mcp__kuro__doc_skill_nganh đọc skill phù hợp trước; "
                     "MỌI con số phải tính bằng mcp__kuro__tinh_python (kể cả phép nhân đơn giản), không tự nhẩm.\n")
 
+QUY_TAC_AGY_MCP = (
+    "Kuro đã nạp sẵn máy chủ MCP `kuro` trong Antigravity (các công cụ: `giao_viec`, `tinh_python`, "
+    "`doc_skill_nganh`, `tim_skill`, `doc_skill`, `chay_ma_kho`, `phong_to_pdf`, `luu_khoi_luong`, "
+    "`hen_nhac`, `tien_do`, `tra_nao`, `ghi_nho`). Khi cần chuyển việc hoặc xem hộp việc, hãy gọi "
+    "công cụ `giao_viec` của MCP server `kuro` (qua `call_mcp_tool` với ServerName=\"kuro\", ToolName=\"giao_viec\" "
+    "nếu tool ở dạng lazy MCP), không tự ghi thủ công vào thư mục chuyển việc.\n"
+)
+
 
 def cli_prompt(text: str, first: bool, agent: str = "kuro-core", ws_dir: str | None = None, key: str | None = None,
-               kuro_mcp: bool = False) -> str:
+               kuro_mcp: bool = False, agy_mcp: bool = False) -> str:
     ws_path = ws_dir or str(active_workspace_dir())
     ws_cfg = get_workspaces_config()
     co_quy_tac = workspace_rules.inspect_workspace_rules(Path(ws_path), ws_cfg)["has_rules"]
@@ -712,6 +720,8 @@ def cli_prompt(text: str, first: bool, agent: str = "kuro-core", ws_dir: str | N
         gio = f"(Bây giờ là {datetime.now():%H:%M %d/%m/%Y}.)\n"
         if kuro_mcp:   # hội thoại mở trước khi có kuro_mcp cũng biết dùng (~40 token mỗi lượt)
             gio += QUY_TAC_KURO_MCP
+        elif agy_mcp:
+            gio += QUY_TAC_AGY_MCP
         if key and _QUY_TAC_DA_GUI.get(key) == ws_rules:
             return f"{gio}\nCâu hỏi của người dùng:\n{text}"
         if key:
@@ -740,7 +750,8 @@ def cli_prompt(text: str, first: bool, agent: str = "kuro-core", ws_dir: str | N
     agent_info = agent_prompt_block(agent)
     if kuro_mcp:   # Codex có máy chủ MCP của Kuro (kuro_mcp.py): skill và phép tính đi qua công cụ, như đường Claude
         calc_rule = ("MỌI phép tính ra con số: gọi công cụ tinh_python của Kuro (theo skill tinh-toan-ky-thuat: ghi đơn vị, "
-                     "kiểm chéo bằng cách thứ hai), ghi đường dẫn script tinh-toan/... vào câu trả lời. Không tự nhẩm.")
+                     "kiểm chéo bằng cách thứ hai), ghi đường dẫn script tinh-toan/... vào câu trả lời. Không tự nhẩm."
+                     " Khi báo tệp kết quả cho người dùng, ghi đường dẫn Windows trong backtick (vd `D:\\thu-muc\\tep.docx`) hoặc `<file:///D:/...>`, không ghi link bắt đầu bằng `/D:/...`.")
         doc_skill_hd = ("Câu hỏi chuyên môn: gọi công cụ doc_skill_nganh(ten=<tên skill>) của Kuro để đọc skill phù hợp "
                         "TRƯỚC khi trả lời rồi làm theo đúng quy trình trong skill; ghi tên skill đã dùng.")
         kho_hd = "tìm bằng công cụ tim_skill (từ khoá tiếng Anh), đọc bằng doc_skill, chạy mã đã duyệt bằng chay_ma_kho."
@@ -754,7 +765,7 @@ def cli_prompt(text: str, first: bool, agent: str = "kuro-core", ws_dir: str | N
             f"anatomy...): {kho_hd} Ghi tên skill và repo đã dùng. Dữ liệu giá CWICR cấm dùng thương mại: báo trước khi dùng.\n\n"
             f"## Tính toán\n{calc_rule}{tiet_kiem.huong_dan(can_shell)}\n</huong_dan_kuro>\n\n"
             # nhắc lại sát câu hỏi: đặt giữa khối hướng dẫn dài thì Codex bỏ qua, tự nhẩm (thử 26/11/2026)
-            + (QUY_TAC_KURO_MCP if kuro_mcp else "") + "Câu hỏi của người dùng:\n" + text)
+            + (QUY_TAC_KURO_MCP if kuro_mcp else (QUY_TAC_AGY_MCP if agy_mcp else "")) + "Câu hỏi của người dùng:\n" + text)
 
 
 async def mot_lan(prompt: str, timeout: int = 120, provider: str | None = None, model: str | None = None) -> tuple[str, str]:
@@ -978,7 +989,7 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
         if kind == "codex":
             codex_mcp, _, codex_dung = mcp_cho_luot(prompt, resume, ws_path=ws_path)
         async for ev in cli_engines.run(kind, cli_prompt(prompt, resume is None, agent=agent, ws_dir=ws_path, key=resume,
-                                                         kuro_mcp=(kind == "codex")),
+                                                         kuro_mcp=(kind == "codex"), agy_mcp=(kind == "agy")),
                                         resume, cwd=ws_path, model=eff_model, provider=cur, thinking=thinking,
                                         mcp_servers=codex_mcp if kind == "codex" else None):
             if ev["type"] == "final" and ev.get("claude_id"):

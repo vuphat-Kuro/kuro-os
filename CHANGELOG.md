@@ -1,5 +1,17 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.12] - 2026-12-08
+- **Tự động nạp MCP `kuro` (gồm công cụ `giao_viec`) cho Google Antigravity CLI (`agy`):**
+  - `server/cli_engines.py`: thêm `dam_bao_mcp_agy()` kiểm tra `~/.gemini/config/mcp_config.json`, tự chạy `agy mcp add --env KURO_MCP_RELOAD_ENV=1 kuro ...` và `agy mcp enable kuro` để nạp `server/kuro_mcp.py` bằng Python trong venv Kuro; gọi lúc khởi động Kuro (`server/main.py`) và trước mỗi lượt `agy`.
+  - `server/engine.py`, `server/main.py`: bổ sung `QUY_TAC_AGY_MCP` vào `cli_prompt(..., agy_mcp=...)` hướng dẫn `agy` gọi `giao_viec` qua MCP `kuro`, và hiển thị các MCP trong `mcp_config.json` trên tab Ngữ cảnh.
+  - `server/giao_viec.py`: `ten_toi()` đọc tươi `KURO_TEN` từ `.env` khi chạy dưới `KURO_MCP_RELOAD_ENV=1`, tránh giữ tên cũ khi đổi cài đặt.
+- **Xử lý nội dung chuyển việc & đảm bảo chuyển đúng người:**
+  - `server/giao_viec.py`, `server/kuro_mcp.py`, `server/main.py`: thêm `_khop_nguoi_nhan()`, `phan_tich_chuyen()` (tách đúng tên người nhận nhiều chữ và phần nội dung chuyển), `hanh_dong="danh_sach"`, chặn tự chuyển cho chính mình, hỗ trợ `tep` dạng chuỗi đơn, và thêm 2 API `GET /api/giao-viec/nguoi-nhan`, `POST /api/giao-viec/phan-tich`.
+  - `dashboard/app.js?v=96`, `dashboard/index.html`: lệnh `/chuyen` gọi `/api/giao-viec/phan-tich` trước để khóa cứng đúng `nguoi_nhan` và truyền đủ nội dung chuyển; báo lỗi và giữ nguyên ô nhập nếu sai/trùng người nhận hoặc tự gửi cho mình.
+  - `server/dinh_tuyen.py`: mở rộng `TU_KHOA["giao_viec"]` cho các câu tự nhiên (`chuyen viec`, `gui viec`, `/chuyen`, `chuyen ... cho`).
+- **Chuẩn hóa liên kết tệp Markdown/Codex:** `dashboard/app.js`, `server/main.py` xử lý đường dẫn có khoảng trắng, hậu tố `:dòng`, đường dẫn UNC `//server/share/...` và `/D:/...`.
+- **Kiểm thử:** `tests/test_core.py` bổ sung test định tuyến tự nhiên, `phan_tich_chuyen`, chặn tự gửi và `dam_bao_mcp_agy()` (`83/83` test đạt).
+
 ## [1.9.11] - 2026-12-07
 - **Chuyển việc (specs/010) dùng thư mục chung cố định `X:\KY THUAT THI CONG\NGHIA\99_TEMP\00_CHUYEN_VIEC`, mỗi người một thư mục:**
   - `server/giao_viec.py`: lưu "Tên của bạn" thì tạo thư mục con đúng tên, bỏ dấu (vd `Nghia Kieu`); phiếu nằm trong thư mục người nhận, tệp chép kèm ở `<người nhận>\<mã phiếu>\`. Người nhận phải đã có thư mục: "anh Nghĩa" khớp `Nghia Kieu`; không khớp ai hoặc khớp nhiều người thì từ chối và liệt kê tên đang có (hết lỗi gõ sai tên mà phiếu không tới ai).

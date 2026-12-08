@@ -31,6 +31,61 @@ import tien_do
 import dinh_tuyen
 
 HOOK_AGY = Path.home() / ".gemini" / "config" / "hooks.json"   # agy nạp hooks.json toàn máy ở đây
+MCP_AGY = Path.home() / ".gemini" / "config" / "mcp_config.json"
+_AGY_MCP_OK = False
+
+
+def _kuro_python() -> Path:
+    py = Path(sys.executable)
+    if py.with_name("python.exe").is_file():   # Kuro Desktop chạy pythonw; MCP stdio dùng python.exe cùng venv
+        py = py.with_name("python.exe")
+    return py
+
+
+def dam_bao_mcp_agy(force: bool = False) -> bool:
+    """Đảm bảo agy đã đăng ký MCP server `kuro` (server/kuro_mcp.py) trong mcp_config.json của người dùng."""
+    global _AGY_MCP_OK
+    agy_bin = find("agy")
+    if not agy_bin:
+        return False
+    if not force and _AGY_MCP_OK:
+        return True
+    py = str(_kuro_python())
+    srv = str(Path(__file__).with_name("kuro_mcp.py"))
+    norm = lambda p: os.path.normcase(os.path.normpath(str(p)))
+    try:
+        if MCP_AGY.is_file():
+            data = json.loads(MCP_AGY.read_text(encoding="utf-8-sig"))
+            cfg = (data.get("mcpServers") or {}).get("kuro")
+            if isinstance(cfg, dict) and not cfg.get("disabled"):
+                args = cfg.get("args") or []
+                env = cfg.get("env") or {}
+                if (norm(cfg.get("command") or "") == norm(py)
+                        and len(args) == 1 and norm(args[0]) == norm(srv)
+                        and env.get("KURO_MCP_RELOAD_ENV") == "1"):
+                    _AGY_MCP_OK = True
+                    return True
+    except (OSError, ValueError):
+        pass
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        r = subprocess.run(
+            [agy_bin, "mcp", "add", "--env", "KURO_MCP_RELOAD_ENV=1", "kuro", py, srv],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20, creationflags=flags,
+        )
+        if r.returncode != 0:
+            err = (r.stderr or r.stdout or "").strip()[:300]
+            print(f"[agy-mcp] đăng ký thất bại (mã {r.returncode}): {err}")
+            return False
+        subprocess.run(
+            [agy_bin, "mcp", "enable", "kuro"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15, creationflags=flags,
+        )
+        _AGY_MCP_OK = True
+        return True
+    except Exception as e:
+        print(f"[agy-mcp] lỗi đăng ký MCP kuro: {e}")
+        return False
 
 
 def go_hook_agy():
@@ -149,9 +204,7 @@ KURO_MCP_TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "c
 
 def kuro_mcp_args() -> list[str]:
     """Cờ -c cho codex: chạy server/kuro_mcp.py (stdio) bằng python của venv Kuro."""
-    py = Path(sys.executable)
-    if py.with_name("python.exe").is_file():   # Kuro Desktop chạy pythonw; MCP stdio dùng python.exe cùng venv
-        py = py.with_name("python.exe")
+    py = _kuro_python()
     q = lambda p: str(p).replace("\\", "/")
     giu = dinh_tuyen.cong_cu(dinh_tuyen.NHOM_LUOT.get())[1]   # định tuyến (specs/011): chỉ công cụ nhóm cần
     ds = ", ".join(f'"{t}"' for t in KURO_MCP_TOOLS if giu is None or t in giu)
@@ -345,6 +398,7 @@ async def run(kind: str, prompt: str, resume: str | None, cwd: str | None = None
                       mcp_servers=mcp_servers)
     if kind == "agy":
         go_hook_agy()
+        await asyncio.to_thread(dam_bao_mcp_agy)
     st = {"id": None, "text": False, "error": "", "tools": set(), "notes": [], "usage": None, "init_tools": []}
     work_dir = cwd or str(config.BRAIN)
     proc = await asyncio.create_subprocess_exec(

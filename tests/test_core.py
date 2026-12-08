@@ -219,6 +219,16 @@ class DinhTuyen(unittest.TestCase):
             dinh_tuyen.NHOM_LUOT.reset(tok)
         self.assertIn('"giao_viec"', " ".join(cli_engines.kuro_mcp_args()))                 # ngoài lượt chat: đủ
 
+    def test_phan_loai_chuyen_viec_tu_nhien(self):
+        import dinh_tuyen
+        for cau in (
+            "Chuyển việc này cho anh Hoàng Quốc Việt",
+            "Gửi việc cho anh Nghĩa",
+            "/chuyen Hoàng Quốc Việt soát giúp",
+            "Gọi công cụ giao_viec",
+        ):
+            self.assertEqual(dinh_tuyen.phan_loai(cau), {"giao_viec"}, cau)
+
 
 class GiaoViec(unittest.TestCase):
     """specs/010: chuyển việc qua thư mục chung (thư mục tạm thay ổ X)."""
@@ -295,6 +305,48 @@ class GiaoViec(unittest.TestCase):
         self.assertFalse(self.gv.kiem_tra()["ok"])                         # đi công tác: chưa nối, vòng nền không quét
         self.assertEqual(self.gv.quet(), [])
         self.assertIn("Không vào được", self.gv.tra_loi("gui", tieu_de="x", nguoi_nhan="Nghĩa", tep=[str(self.tep)]))
+
+    def test_phan_tich_va_chan_chuyen_nham(self):
+        gv = self.gv
+        ds = ["Hoang Quoc Viet", "Nghia Kieu", "Nguyen Van A", "Nguyen Van B"]
+        self.la("Nghĩa Kiều")
+
+        # Tách đúng tên 3 chữ và giữ trọn nội dung chuyển
+        kq = gv.phan_tich_chuyen("Hoàng Quốc Việt thực hiện hồ sơ quyết toán Habico gói MRLT", ds=ds)
+        self.assertTrue(kq["ok"])
+        self.assertEqual(kq["nguoi_nhan"], "Hoang Quoc Viet")
+        self.assertEqual(kq["noi_dung"], "thực hiện hồ sơ quyết toán Habico gói MRLT")
+
+        # Tách đúng khi có danh xưng và dấu hai chấm
+        kq2 = gv.phan_tich_chuyen("anh Hoàng Quốc Việt: soát đơn giá mục 5", ds=ds)
+        self.assertTrue(kq2["ok"])
+        self.assertEqual(kq2["nguoi_nhan"], "Hoang Quoc Viet")
+        self.assertEqual(kq2["noi_dung"], "soát đơn giá mục 5")
+
+        # Phân biệt người cùng họ khi gõ đủ họ tên vs gõ thiếu gây trùng
+        kq3 = gv.phan_tich_chuyen("Nguyen Van A soát giúp", ds=ds)
+        self.assertTrue(kq3["ok"])
+        self.assertEqual(kq3["nguoi_nhan"], "Nguyen Van A")
+        self.assertEqual(kq3["noi_dung"], "soát giúp")
+
+        kq4 = gv.phan_tich_chuyen("Nguyen soát giúp", ds=ds)
+        self.assertFalse(kq4["ok"])
+        self.assertEqual(kq4["ly_do"], "nhieu")
+
+        # Chặn tự gửi cho chính mình (kể cả khi gõ tên ngược/đầy đủ)
+        kq5 = gv.phan_tich_chuyen("anh Kiều Linh Nghĩa soát mục 5", ds=ds)
+        self.assertFalse(kq5["ok"])
+        self.assertEqual(kq5["ly_do"], "tu_gui")
+
+        # Kiểm tra hành động danh_sach và gui với tep là str đơn + chặn tự gửi ở backend
+        gv.dang_ky()
+        (gv.thu_muc() / "Hoang Quoc Viet").mkdir(exist_ok=True)
+        ds_json = json.loads(gv.tra_loi("danh_sach"))
+        self.assertEqual(ds_json["nguoi_nhan"], ["Hoang Quoc Viet"])
+        self.assertIn("Không thể tự chuyển việc cho chính mình", gv.tra_loi(
+            "gui", tieu_de="x", nguoi_nhan="Kiều Linh Nghĩa", tep=str(self.tep)))
+        gui_ok = gv.tra_loi("gui", tieu_de="KT Habico", nguoi_nhan="Hoang Quoc Viet", tep=str(self.tep))
+        self.assertIn("cho Hoang Quoc Viet", gui_ok)
 
 
 class BoNao(unittest.TestCase):
@@ -1192,6 +1244,46 @@ class CliEngines(unittest.TestCase):
         finally:
             cli_engines.find = keep_find
 
+    def test_dam_bao_mcp_agy(self):
+        import json
+        import cli_engines
+        from unittest.mock import patch
+
+        keep = (cli_engines.MCP_AGY, cli_engines._AGY_MCP_OK, cli_engines.find)
+        with tempfile.TemporaryDirectory() as d:
+            cfg_path = Path(d) / "mcp_config.json"
+            cli_engines.MCP_AGY = cfg_path
+            cli_engines._AGY_MCP_OK = False
+            cli_engines.find = lambda b: "agy.exe"
+            calls = []
+
+            def fake_run(cmd, **kw):
+                calls.append(cmd)
+                if cmd[1:3] == ["mcp", "add"]:
+                    cfg_path.write_text(json.dumps({
+                        "mcpServers": {
+                            "kuro": {
+                                "command": str(cli_engines._kuro_python()),
+                                "args": [str(Path(cli_engines.__file__).with_name("kuro_mcp.py"))],
+                                "env": {"KURO_MCP_RELOAD_ENV": "1"},
+                            }
+                        }
+                    }), encoding="utf-8")
+                return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+            try:
+                with patch("cli_engines.subprocess.run", side_effect=fake_run):
+                    self.assertTrue(cli_engines.dam_bao_mcp_agy())
+                    self.assertEqual([c[1:3] for c in calls], [["mcp", "add"], ["mcp", "enable"]])
+                    self.assertIn("KURO_MCP_RELOAD_ENV=1", calls[0])
+                    calls.clear()
+                    # Đọc từ file đã khớp sẵn -> không gọi lại agy mcp add
+                    cli_engines._AGY_MCP_OK = False
+                    self.assertTrue(cli_engines.dam_bao_mcp_agy())
+                    self.assertEqual(calls, [])
+            finally:
+                cli_engines.MCP_AGY, cli_engines._AGY_MCP_OK, cli_engines.find = keep
+
     def test_claude_system_prompt_dai_ghi_ra_tep(self):
         import engine
         slug = "_test-long-agent-206"
@@ -1543,6 +1635,44 @@ class DienHoa(unittest.TestCase):
                     self.assertIn(ten, cho, f"{nut['class_type']}.{ten}")
                     if cho[ten] is not None and not isinstance(v, list):
                         self.assertIn(v, cho[ten], f"{nut['class_type']}.{ten}")
+
+
+class TestCodexFileLinks(unittest.TestCase):
+    def test_decode_file_uri_str_codex_variants(self):
+        import main
+        self.assertEqual(
+            main._decode_file_uri_str("/D:/Phuong%20an/NHAP_BM03A.docx"),
+            r"D:\Phuong an\NHAP_BM03A.docx",
+        )
+        self.assertEqual(
+            main._decode_file_uri_str("/D:/a/b.py:12:5"),
+            r"D:\a\b.py",
+        )
+        self.assertEqual(
+            main._decode_file_uri_str("//phuongthanhtranconsin.data.com/Public/a.docx"),
+            r"\\phuongthanhtranconsin.data.com\Public\a.docx",
+        )
+        self.assertEqual(
+            main._decode_file_uri_str("file:///D:/a%20b/c.docx#L10-L20"),
+            r"D:\a b\c.docx",
+        )
+
+    def test_resolve_open_target_and_extract_artifacts_codex(self):
+        import main
+        with tempfile.TemporaryDirectory() as d:
+            ws = Path(d)
+            doc = ws / "NHAP test.docx"
+            doc.write_bytes(b"dummy")
+            codex_href = "/" + doc.as_posix().replace(" ", "%20")
+
+            resolved1 = main.resolve_open_target(codex_href)
+            resolved2 = main.resolve_open_target(codex_href + ":15")
+            self.assertEqual(resolved1.resolve(), doc.resolve())
+            self.assertEqual(resolved2.resolve(), doc.resolve())
+
+            msgs = [{"text": f"File: [NHAP.docx]({codex_href})"}]
+            artifacts = main._extract_chat_artifacts(msgs, ws)
+            self.assertTrue(any(Path(a["full_path"]).resolve() == doc.resolve() and a["from_chat"] for a in artifacts))
 
 
 if __name__ == "__main__":

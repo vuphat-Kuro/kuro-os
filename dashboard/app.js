@@ -69,7 +69,7 @@ const KURO_FILE_META = {
 const _KNOWN_EXT_PATTERN = Object.keys(KURO_FILE_META).join("|");
 const _WIN_ABS_PATH_RE = /^[A-Za-z]:[\\/][^\r\n<>|"*?]+$/;
 const _UNC_PATH_RE = /^\\\\[^\\\s<>|"*?]+\\[^\r\n<>|"*?]+$/;
-const _REL_FILE_RE = new RegExp(`^(?:[\\w.\\-\\/\\\\]+[\\/\\\\])?[\\w.\\-\\u00C0-\\u1EF9][\\w.\\-\\u00C0-\\u1EF9 ]*\\.(${_KNOWN_EXT_PATTERN})$`, "i");
+const _REL_FILE_RE = new RegExp(`^(?:[\\w.\\-\\/\\\\\\u00C0-\\u1EF9 ]*[\\/\\\\])?[\\w.\\-\\u00C0-\\u1EF9][\\w.\\-\\u00C0-\\u1EF9 ]*\\.(${_KNOWN_EXT_PATTERN})$`, "i");
 const _INLINE_WIN_FILE_RE = new RegExp(`((?:[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\\\s<>|"*?]+\\\\)[^\\s<>|"*?(),;'"\`]+\\.(?:${_KNOWN_EXT_PATTERN}))`, "gi");
 // Tệp tương đối viết thẳng trong văn bản (vd 04_Gold_Views/BCSL/x.xlsx, hay chỉ BAO_CAO.md): không có khoảng trắng, đuôi đã biết.
 // Máy chủ tự tìm đường dẫn thật (resolve_open_target), nên chỉ cần nhận ra tên tệp. Không bắt khi đứng sau "/", ":" (URL) hay chữ.
@@ -89,8 +89,15 @@ function safeDecodeUri(s) {
   }
 }
 
+function stripFileLineSuffix(s) {
+  let out = String(s || "").trim().replace(/#L\d+(?:-L?\d+)?$/i, "");
+  const m = out.match(/^(.{3,}?):(\d+(?:[:-]\d+)?)$/);
+  if (m && !/^https?:$/i.test(m[1])) out = m[1];
+  return out;
+}
+
 function getFileExt(pathStr) {
-  const clean = String(pathStr || "").replace(/#L\d+(?:-L?\d+)?$/i, "").trim();
+  const clean = stripFileLineSuffix(pathStr);
   const m = clean.match(/\.([A-Za-z0-9]{1,6})$/);
   return m ? m[1].toLowerCase() : "";
 }
@@ -101,19 +108,23 @@ function getFileMeta(pathStr) {
 }
 
 function getFileBaseName(pathStr) {
-  const clean = String(pathStr || "").replace(/#L\d+(?:-L?\d+)?$/i, "").replace(/[\\/]+$/, "");
+  const clean = stripFileLineSuffix(pathStr).replace(/[\\/]+$/, "");
   const parts = clean.split(/[\\/]/);
   return parts[parts.length - 1] || clean;
 }
 
 function decodeFileHref(href) {
   try {
-    let raw = String(href || "").trim();
+    let raw = stripFileLineSuffix(href);
     if (!raw) return "";
-    raw = raw.replace(/#L\d+(?:-L?\d+)?$/i, "");
     if (!raw.toLowerCase().startsWith("file://")) {
-      // Codex ghi link dạng "/D:/..." (thiếu file://): bỏ "/" đầu, không thì trình duyệt mở localhost/D:/... ra 404
-      const dec = safeDecodeUri(raw).replace(/^\/(?=[A-Za-z]:[\\/])/, "");
+      // Codex ghi link dạng "/D:/...", "//server/share/..." hoặc "/\\server\share\..."
+      let dec = safeDecodeUri(raw)
+        .replace(/^\/+(?=[A-Za-z]:[\\/])/, "")
+        .replace(/^\/+(?=\\\\)/, "");
+      if (/^\/\/[^/\s<>|"*?]+\/[^/\s<>|"*?]+/.test(dec)) {
+        return "\\\\" + dec.slice(2).replace(/\//g, "\\");
+      }
       if (/^[A-Za-z]:[\\/]/.test(dec) || dec.startsWith("\\\\")) {
         return dec.replace(/\//g, "\\");
       }
@@ -127,9 +138,13 @@ function decodeFileHref(href) {
     if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
     return p.replace(/\//g, "\\");
   } catch {
-    let fallback = String(href || "").trim().replace(/^file:\/+/i, "").replace(/#L\d+(?:-L?\d+)?$/i, "");
-    fallback = safeDecodeUri(fallback);
-    if (/^\/[A-Za-z]:/.test(fallback)) fallback = fallback.slice(1);
+    let fallback = stripFileLineSuffix(href).replace(/^file:\/+/i, "");
+    fallback = safeDecodeUri(fallback)
+      .replace(/^\/+(?=[A-Za-z]:[\\/])/, "")
+      .replace(/^\/+(?=\\\\)/, "");
+    if (/^\/\/[^/\s<>|"*?]+\/[^/\s<>|"*?]+/.test(fallback)) {
+      return "\\\\" + fallback.slice(2).replace(/\//g, "\\");
+    }
     return fallback.replace(/\//g, "\\");
   }
 }
@@ -142,7 +157,7 @@ function isAbsoluteFilePath(filePath) {
 }
 
 function resolveFullDisplayPath(filePath) {
-  const raw = String(filePath || "").trim().replace(/#L\d+(?:-L?\d+)?$/i, "");
+  const raw = stripFileLineSuffix(filePath);
   if (!raw) return "";
   if (_resolvedPathCache.has(raw)) {
     return _resolvedPathCache.get(raw);
@@ -161,7 +176,7 @@ function resolveFullDisplayPath(filePath) {
 }
 
 async function resolveRealPathAsync(rawPath) {
-  const raw = String(rawPath || "").trim().replace(/#L\d+(?:-L?\d+)?$/i, "");
+  const raw = stripFileLineSuffix(rawPath);
   if (!raw) return "";
   if (_resolvedPathCache.has(raw)) return _resolvedPathCache.get(raw);
   if (isAbsoluteFilePath(raw)) {
@@ -235,7 +250,12 @@ function enhanceFilePathsInHtml(cleanHtml) {
     const href = (a.getAttribute("href") || "").trim();
     if (!href) return;
     const low = href.toLowerCase();
-    if (low.startsWith("http://") || low.startsWith("https://") || low.startsWith("mailto:") || low.startsWith("tel:") || low.startsWith("#") || low.startsWith("/api/")) {
+    if (low.startsWith("http://") || low.startsWith("https://")) {
+      if (!a.getAttribute("target")) a.setAttribute("target", "_blank");
+      if (!a.getAttribute("rel")) a.setAttribute("rel", "noopener noreferrer");
+      return;
+    }
+    if (low.startsWith("mailto:") || low.startsWith("tel:") || low.startsWith("#") || low.startsWith("/api/")) {
       return;
     }
     let pathStr = "";
@@ -243,8 +263,11 @@ function enhanceFilePathsInHtml(cleanHtml) {
       pathStr = decodeFileHref(href);
     } else {
       const candidate = decodeFileHref(href);
-      if (_WIN_ABS_PATH_RE.test(candidate) || _UNC_PATH_RE.test(candidate) || (!href.startsWith("/") && looksLikeFilePath(candidate))) {
+      const relCand = candidate.replace(/^\/+/, "");
+      if (_WIN_ABS_PATH_RE.test(candidate) || _UNC_PATH_RE.test(candidate)) {
         pathStr = candidate;
+      } else if (looksLikeFilePath(relCand)) {
+        pathStr = relCand.replace(/\//g, "\\");
       }
     }
     if (pathStr) {
@@ -302,12 +325,30 @@ function enhanceFilePathsInHtml(cleanHtml) {
   return box.innerHTML;
 }
 
+// Bọc <...> cho link markdown trỏ tới đường dẫn có khoảng trắng (vd [tep](D:\Thu muc\tep.docx)) để marked.parse nhận đúng thẻ <a>
+const _MD_SPACE_FILE_LINK_RE = /(```[\s\S]*?```|`[^`\n]*`)|\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))+)\)/g;
+function normalizeMarkdownFileLinks(text) {
+  return String(text || "").replace(_MD_SPACE_FILE_LINK_RE, (m, code, label, target) => {
+    if (code) return m;
+    const t = String(target || "").trim();
+    if (
+      !t.startsWith("<") &&
+      /\s/.test(t) &&
+      !t.includes('"') &&
+      /^(?:file:\/\/|\/?[A-Za-z]:[\\/]|\/\/[^/\s<>|"*?]+\/|\\\\[^\\\s<>|"*?]+\\)/i.test(t)
+    ) {
+      return `[${label}](<${t}>)`;
+    }
+    return m;
+  });
+}
+
 // Công thức LaTeX ($...$, $$...$$, \(...\), \[...\]) dựng bằng KaTeX trước khi qua marked, để marked không ăn mất
 // dấu "\" và "_". Khối code giữ nguyên. "$" phải sát chữ hai đầu và không theo sau là số, để "$5 và $10" không bị nhận nhầm.
 const MATH_RE = /(```[\s\S]*?```|`[^`\n]*`)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?=\S)([^$\n]+?)(?<=\S)\$(?!\d)/g;
 const md = (t) => {
   const math = [];
-  const src = (t || "").replace(MATH_RE, (m, code, d1, d2, i1, i2) => {
+  const src = normalizeMarkdownFileLinks(t || "").replace(MATH_RE, (m, code, d1, d2, i1, i2) => {
     if (code || typeof katex === "undefined") return m;
     try {
       math.push(katex.renderToString(d1 ?? d2 ?? i1 ?? i2, { displayMode: (d1 ?? d2) != null, throwOnError: false }));
@@ -3371,20 +3412,55 @@ $("f").onsubmit = async (e) => {
     // Nếu là lệnh /plan
     // Chuyển việc (specs/010, ý anh Nghĩa): không phải gõ đường dẫn - AI tự gom tệp kết quả của chính phiên này
     if (cmd === "chuyen" || cmd === "chuyển") {
-      const tu = arg.split(/\s+/).filter(Boolean);
-      const coDanhXung = tu.length > 1 && /^(anh|chị|chi|em|cô|chú|bác|a|c|e)$/i.test(tu[0]);   // "/chuyen anh Nghĩa ..."
-      const nhan = coDanhXung ? `${tu[0]} ${tu[1]}` : tu[0];
-      const ghi = tu.slice(coDanhXung ? 2 : 1);
-      if (!nhan) {
+      const rawArg = text.replace(/^\/\S+[ \t]*/, "").trim();
+      if (!rawArg) {
         $("q").value = "";
-        addMessage("bot", md("Gõ **`/chuyen <người nhận> [ghi chú]`**, ví dụ `/chuyen Nghĩa soát kỹ đơn giá mục 5`. Kuro tự gom tệp kết quả của phiên này thành phiếu, pet máy người nhận sẽ báo."));
+        let dsTin = "";
+        try {
+          const r = await fetch("/api/giao-viec/nguoi-nhan");
+          if (r.ok) {
+            const d = await r.json();
+            if (Array.isArray(d.nguoi_nhan) && d.nguoi_nhan.length) {
+              dsTin = `\n\nĐồng nghiệp sẵn sàng nhận việc: **${d.nguoi_nhan.join("**, **")}**.`;
+            }
+          }
+        } catch {}
+        addMessage("bot", md("Gõ **`/chuyen <người nhận> [nội dung chuyển]`**, ví dụ `/chuyen Hoàng Quốc Việt soát kỹ đơn giá mục 5`. Kuro tự tách đúng người nhận, gom tệp kết quả của phiên này thành phiếu và pet máy người nhận sẽ báo." + dsTin));
         return;
       }
-      const prompt = `[CHUYỂN VIỆC] Chuyển KẾT QUẢ của phiên làm việc này cho ${nhan} kiểm. Tự gom, KHÔNG hỏi lại người dùng:\n`
-        + `1. Đường dẫn ĐẦY ĐỦ mọi tệp kết quả đã tạo/sửa/đính kèm trong phiên này (bỏ tệp nháp, script tạm).\n`
-        + `2. Tiêu đề ngắn + tóm tắt 2-4 câu việc đã làm.\n3. Các điểm người nhận cần kiểm (số liệu, căn cứ, chỗ còn nghi ngờ).\n`
-        + (ghi.length ? `Ghi chú của người gửi: ${ghi.join(" ")}\n` : "")
-        + `Rồi gọi NGAY công cụ giao_viec với hanh_dong="gui", nguoi_nhan="${nhan}". Phiên chưa có tệp kết quả nào thì nói rõ, không gửi phiếu rỗng.`;
+      let phanTich = null;
+      try {
+        const r = await fetch("/api/giao-viec/phan-tich", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ arg: rawArg }),
+        });
+        if (r.ok) phanTich = await r.json();
+      } catch {}
+      if (phanTich && !phanTich.ok) {
+        addMessage("bot", md("⚠️ **Chưa thể chuyển việc:** " + (phanTich.loi || "Không xác định được người nhận.")));
+        return;
+      }
+      let prompt = "";
+      if (phanTich && phanTich.ok) {
+        const nhan = phanTich.nguoi_nhan;
+        const noiDung = (phanTich.noi_dung || "").trim();
+        prompt = `[CHUYỂN VIỆC] Chuyển KẾT QUẢ của phiên làm việc này cho đúng đồng nghiệp **${nhan}** kiểm. Tự gom, KHÔNG hỏi lại người dùng:\n`
+          + `1. Người nhận BẮT BUỘC: \`${nhan}\` (tuyệt đối không thay bằng tên người khác hay tên của chính người gửi).\n`
+          + `2. Đường dẫn ĐẦY ĐỦ mọi tệp kết quả đã tạo/sửa/đính kèm trong phiên này (bỏ tệp nháp, script tạm).\n`
+          + `3. Tiêu đề ngắn + tóm tắt 2-4 câu việc đã làm.\n`
+          + `4. Các điểm người nhận cần kiểm (số liệu, căn cứ, chỗ còn nghi ngờ).\n`
+          + (noiDung ? `5. Nội dung / yêu cầu chuyển việc của người gửi (phải đưa đầy đủ vào tiêu đề, tóm tắt và mục cần kiểm): ${noiDung}\n` : "")
+          + `Rồi gọi NGAY công cụ \`giao_viec\` (MCP server \`kuro\`) với \`hanh_dong="gui"\`, \`nguoi_nhan="${nhan}"\`. `
+          + `Sau khi gửi xong, báo rõ mã phiếu, người nhận (\`${nhan}\`), các tệp đã gửi và đường dẫn phiếu. `
+          + `Phiên chưa có tệp kết quả nào thì nói rõ, không gửi phiếu rỗng và không tự ghi thủ công tệp phiếu.`;
+      } else {
+        prompt = `[CHUYỂN VIỆC] Chuyển KẾT QUẢ của phiên làm việc này theo yêu cầu: "${rawArg}". Tự gom, KHÔNG hỏi lại người dùng:\n`
+          + `1. Gọi \`giao_viec(hanh_dong="danh_sach")\` trước để lấy đúng tên thư mục đồng nghiệp trên ổ X (tuyệt đối không gửi cho chính mình); nếu không xác định được duy nhất 1 người nhận phù hợp thì dừng lại hỏi người dùng.\n`
+          + `2. Tách phần tên người nhận và phần nội dung/ghi chú từ "${rawArg}", đưa đầy đủ nội dung chuyển vào tiêu đề, tóm tắt và mục cần kiểm.\n`
+          + `3. Đường dẫn ĐẦY ĐỦ mọi tệp kết quả đã tạo/sửa/đính kèm trong phiên này (bỏ tệp nháp, script tạm).\n`
+          + `Rồi gọi NGAY công cụ \`giao_viec\` (MCP server \`kuro\`) với \`hanh_dong="gui"\`. Phiên chưa có tệp kết quả nào thì nói rõ, không gửi phiếu rỗng.`;
+      }
       sendChatMessage(text, prompt);
       return;
     }
@@ -7312,11 +7388,33 @@ function bindFileLinkInteractions(container) {
 
   container.addEventListener("click", (e) => {
     const btn = e.target && e.target.closest ? e.target.closest(".kuro-file-link") : null;
-    if (!btn) return;
+    if (btn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const fp = btn.getAttribute("data-file-path");
+      if (fp) showFileActionPopover(fp, btn);
+      return;
+    }
+    const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+    if (!a) return;
+    const href = (a.getAttribute("href") || "").trim();
+    if (!href) return;
+    const low = href.toLowerCase();
+    if (
+      low.startsWith("http://") || low.startsWith("https://") ||
+      low.startsWith("mailto:") || low.startsWith("tel:") ||
+      low.startsWith("#") || low.startsWith("/api/") ||
+      low.startsWith("javascript:")
+    ) {
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
-    const fp = btn.getAttribute("data-file-path");
-    if (fp) showFileActionPopover(fp, btn);
+    let fp = decodeFileHref(href);
+    if (fp && !isAbsoluteFilePath(fp)) {
+      fp = fp.replace(/^\/+/, "");
+    }
+    if (fp) showFileActionPopover(fp, a);
   });
 
   container.addEventListener("contextmenu", (e) => {
