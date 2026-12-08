@@ -1705,6 +1705,18 @@ class AgentConstruction(unittest.TestCase):
         a = next(x for x in engine.list_agents_info() if x["slug"] == "cq-hse-an-toan")
         self.assertEqual((a["group"], len(a["goi_y"])), ("Construction quốc tế", 3))
 
+    def test_van_tay_crlf_lf_va_3_skill_construction(self):
+        import kho
+        with tempfile.TemporaryDirectory() as d:
+            d1, d2 = Path(d) / "lf", Path(d) / "crlf"
+            d1.mkdir()
+            d2.mkdir()
+            (d1 / "a.py").write_bytes(b"print(1)\nprint(2)\n")
+            (d2 / "a.py").write_bytes(b"print(1)\r\nprint(2)\r\n")
+            self.assertEqual(kho.van_tay_goi(d1), kho.van_tay_goi(d2))
+        for sid in ("construction/skills/bid-go-no-go", "construction/skills/pay-application-check", "construction/skills/unit-rate-sanity-check"):
+            self.assertTrue(kho.da_duyet(kho._skill(sid)), sid)
+
 
 if __name__ == "__main__":
     unittest.main()

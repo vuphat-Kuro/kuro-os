@@ -31,14 +31,17 @@ def so_may() -> Path:
 
 
 def van_tay_goi(d: Path) -> str:
-    """SHA-256 của mọi tệp mã trong thư mục skill (đường dẫn tương đối + nội dung); rỗng nếu skill không có mã."""
+    """SHA-256 của mọi tệp mã trong thư mục skill (đường dẫn tương đối + nội dung chuẩn LF cho tệp text); rỗng nếu không có mã."""
     files = sorted(f for f in d.rglob("*") if f.is_file() and f.suffix.lower() in MA_DUOI)
     if not files:
         return ""
     h = hashlib.sha256()
     for f in files:
         h.update(f.relative_to(d).as_posix().encode())
-        h.update(f.read_bytes())
+        raw = f.read_bytes()
+        if f.suffix.lower() not in {".exe", ".dll"}:
+            raw = raw.replace(b"\r\n", b"\n")
+        h.update(raw)
     return h.hexdigest()
 
 
@@ -87,20 +90,23 @@ def doc(skill_id: str, tep: str = "SKILL.md") -> str:
     return text
 
 
+def _doc_json(f: Path) -> dict:
+    try:
+        return json.loads(f.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
 def so_duyet() -> dict:
-    out = {}
-    for f in (SO_GOC, so_may()):
-        try:
-            out.update(json.loads(f.read_text(encoding="utf-8")))
-        except (FileNotFoundError, ValueError):
-            pass
-    return out
+    return {**_doc_json(SO_GOC), **_doc_json(so_may())}
 
 
 def da_duyet(s: dict) -> bool:
     # Tính lại dấu vân tay mỗi lần: mã bị sửa sau khi duyệt là tự bị chặn.
     fp = van_tay_goi(config.ROOT / s["duong_dan"])
-    return bool(fp) and so_duyet().get(s["id"], {}).get("van_tay") == fp
+    if not fp:
+        return False
+    return any(_doc_json(f).get(s["id"], {}).get("van_tay") == fp for f in (SO_GOC, so_may()))
 
 
 def duyet(skill_id: str, nguoi: str = "chủ máy") -> dict:
