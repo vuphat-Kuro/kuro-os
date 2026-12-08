@@ -8,8 +8,12 @@
   const NHAN = { ghi_nho: "GHI NHỚ", tu_hoc: "TỰ HỌC", sua: "SỬA", bo: "BỎ" };
   // B.kho: một id ("nao") hoặc nhiều id cách dấu phẩy -> một mạng gộp; khi gộp, id nút là "<kho>:<path>"
   const B = { kho: localStorage.getItem("kuroBoNaoKho") || "nao", ds: [], a: null, nk: [], g: null, ba: null, loc: null,
-              chon: null, xoay: true, nghiXoay: 0, raf: 0, goc: 0 };
+              chon: null, xoay: true, nghiXoay: 0, raf: 0, goc: 0,
+              // sinh động: nút sáng (id -> hết hạn ms), đệm nút giữ vị trí khi lọc thời gian, mốc thời gian đang xem
+              sang: new Map(), sangNhan: new Map(), cache: new Map(), tl: null, tlChay: 0, songTu: null, canVua: false, traLoi: "", henTraLoi: 0 };
   try { B.ba = localStorage.getItem("kuroBoNao2D") === "1" ? false : null; } catch (_) {}
+  const yenTinh = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.__boNao = B;   // soát lỗi từ DevTools
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const so = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
@@ -107,22 +111,30 @@
   function duLieu() {
     const a = B.a, homNay = Date.now() / 1000 - 86400;
     const moi = new Set(B.nk.filter((x) => x.loai === "ghi_nho" && x.t >= homNay).map((x) => idNao(x.path, x.kho)));
-    let nut = a.ghi_chu.map((g) => ({ id: g.path, ten: g.ten, cum: g.cum, bac: g.bac, moi: moi.has(g.path), kho: g.kho }));
+    // đệm theo id: lọc thời gian / lọc cụm vẫn giữ đúng vị trí cũ, nút mới mọc ra từ mạng đang có
+    const nutCua = (id, f) => { const o = B.cache.get(id) || { id }; Object.assign(o, f); B.cache.set(id, o); return o; };
+    let nut = a.ghi_chu.map((g) => nutCua(g.path, { ten: g.ten, cum: g.cum, bac: g.bac, moi: moi.has(g.path), kho: g.kho, tao: g.tao || g.sua, mo: 0 }));
     let canh = a.canh.map((c) => ({ source: c.tu, target: c.den })).concat(a.ngam.map((c) => ({ source: c.tu, target: c.den, ngam: 1, cheo: c.cheo ? 1 : 0 })));
     for (const m of a.mo) {
       const id = "?" + m.dich.toLowerCase();
-      if (!nut.some((n) => n.id === id)) nut.push({ id, ten: m.dich, cum: -2, bac: 0, mo: 1 });
+      if (!nut.some((n) => n.id === id)) nut.push(nutCua(id, { ten: m.dich, cum: -2, bac: 0, mo: 1 }));
       canh.push({ source: m.tu, target: id });
     }
-    if (B.loc != null) {
-      nut = nut.filter((n) => n.cum === B.loc);
-      const co = new Set(nut.map((n) => n.id));
-      canh = canh.filter((c) => co.has(c.source) && co.has(c.target));
-    }
+    if (B.loc != null) nut = nut.filter((n) => n.cum === B.loc);
+    if (B.tl != null) nut = nut.filter((n) => n.mo || n.tao <= B.tl);
+    const co = new Set(nut.filter((n) => !n.mo).map((n) => n.id));
+    canh = canh.filter((c) => co.has(c.source));   // nguồn luôn là ghi chú thật
+    const moCon = new Set(canh.map((c) => c.target));
+    nut = nut.filter((n) => !n.mo || moCon.has(n.id));
+    const ids = new Set(nut.map((n) => n.id));
+    canh = canh.filter((c) => ids.has(c.target));   // thiếu đầu cạnh thì force-graph báo lỗi
+    const bac = Object.fromEntries(nut.map((n) => [n.id, n.bac || 0]));
+    canh.forEach((c) => { c.manh = (bac[c.source] || 0) + (bac[c.target] || 0); c.cum = (B.cache.get(c.source) || {}).cum; });
     return { nodes: nut, links: canh };
   }
   // gộp nhiều kho: tô theo kho (chú thích màu ở danh sách kho); một kho: tô theo cụm
-  const mauNut = (n) => (n.id === B.chon ? "#ffffff" : n.moi ? "#f5b942" : n.mo ? "#3a3f4a" : n.kho ? mauKho(n.kho) : n.bac >= 4 ? "#f3f4f6" : mauCum(n.cum));
+  const dangSang = (n) => (B.sang.get(n.id) || 0) > Date.now();
+  const mauNut = (n) => (n.id === B.chon ? "#ffffff" : dangSang(n) ? "#fff3c4" : n.moi ? "#f5b942" : n.mo ? "#3a3f4a" : n.kho ? mauKho(n.kho) : n.bac >= 4 ? "#f3f4f6" : mauCum(n.cum));
 
   async function veMang() {
     const hop = el("bn-mang");
@@ -132,27 +144,100 @@
     if (!B.g) {
       const g = B.ba ? ForceGraph3D({ controlType: "orbit" })(hop) : ForceGraph()(hop);
       g._ba = B.ba;
-      g.backgroundColor("#050608").nodeId("id").nodeLabel(() => "")
+      B.daDatCam = false;
+      // nền trong suốt: lớp sao + tinh vân CSS (.bn-sao) nằm phía sau
+      g.backgroundColor("rgba(0,0,0,0)").nodeId("id").nodeLabel(() => "")
         .nodeVal((n) => (n.mo ? 0.5 : 1 + n.bac * 0.8)).nodeRelSize(3).cooldownTicks(160)
 
         .linkColor((l) => (l.cheo ? "rgba(245,185,66,0.75)" : l.ngam ? "rgba(255,255,255,0.10)" : "rgba(255,77,109,0.45)"))
+        // liên kết càng mạnh (hai đầu nhiều liên kết) càng nhiều hạt sáng chạy, màu theo cụm
+        .linkDirectionalParticles((l) => (l.ngam ? (l.cheo ? 1 : 0) : 1 + Math.min(3, Math.floor((l.manh || 0) / 5))))
+        .linkDirectionalParticleSpeed((l) => 0.003 + Math.min(0.004, (l.manh || 0) * 0.0003))
+        .linkDirectionalParticleColor((l) => (l.cheo ? "#f5b942" : l.cum >= 0 ? mauCum(l.cum) : "#ff8fa3"))
         .onNodeHover((n) => { the(n); if (n && !n.mo) { B.chon = n.id; veO3(); } hop.style.cursor = n ? "pointer" : ""; })
-        .onNodeClick((n) => { if (!n.mo) { B.chon = n.id; veO3(); moGhiChu(n.id); } });
+        .onNodeClick((n) => { if (!n.mo) { B.chon = n.id; veO3(); moGhiChu(n.id); } })
+        .onEngineStop(() => {   // mạng đứng yên mới thu vừa khung (thu khi đang bung thì lệch); tạm dừng xoay cho khỏi giằng
+          if (!B.canVua || B.tlChay) return;
+          B.canVua = false; B.nghiXoay = Date.now() - 6000;
+          vuaKhung(800);
+        });
       if (B.ba) {
-        g.nodeOpacity(0.95).nodeResolution(14).linkOpacity(0.5).showNavInfo(false)
-          .linkDirectionalParticles((l) => (l.ngam ? 0 : 1)).linkDirectionalParticleWidth(1.2).linkDirectionalParticleSpeed(0.004)
-          .linkDirectionalParticleColor(() => "#ff8fa3");
+        g.nodeOpacity(0.95).nodeResolution(14).linkOpacity(0.5).showNavInfo(false).linkDirectionalParticleWidth(1.6);
         hop.addEventListener("pointerdown", () => { B.nghiXoay = Date.now(); });
         hop.addEventListener("wheel", () => { B.nghiXoay = Date.now(); }, { passive: true });
       } else {
-        g.linkLineDash((l) => (l.ngam ? [2, 3] : null)).nodeRelSize(4);
+        g.linkLineDash((l) => (l.ngam ? [2, 3] : null)).nodeRelSize(4).linkDirectionalParticleWidth(2).autoPauseRedraw(false)
+          .nodeCanvasObjectMode(() => "before").nodeCanvasObject(quang2D);
       }
+      // lực đẩy chỉ trong tầm 140: nút mồ côi không trôi ra xa làm mạng chính bé tí
+      const ch = g.d3Force("charge");
+      if (ch && ch.distanceMax) ch.distanceMax(140);
       B.g = g;
     }
     const dl = duLieu();
+    B.hang = new Map(dl.nodes.filter((n) => !n.mo).sort((x, y) => y.bac - x.bac).map((n, i) => [n.id, i]));
+    B.canVua = true;
     B.g.width(hop.clientWidth).height(hop.clientHeight).nodeColor(mauNut).graphData(dl);
-    if (B.ba) B.g.cameraPosition({ x: 0, y: 0, z: 70 + 14 * Math.sqrt(dl.nodes.length) });   // vừa mạng, không quá gần
+    if (B.ba && !B.daDatCam) { B.daDatCam = true; B.g.cameraPosition({ x: 0, y: 0, z: 70 + 14 * Math.sqrt(dl.nodes.length) }); }
     vongNhan();
+  }
+
+  // thu vừa khung theo phần mạng có liên kết (nút mồ côi ở rìa không kéo camera ra xa)
+  function vuaKhung(ms) {
+    if (!B.g) return;
+    const noi = new Set();
+    B.g.graphData().links.forEach((l) => { noi.add(l.source.id ?? l.source); noi.add(l.target.id ?? l.target); });
+    B.nghiXoay = Date.now() - 6000;
+    B.g.zoomToFit(ms, 40, noi.size >= 3 ? (n) => noi.has(n.id) : () => true);
+  }
+
+  // ---------- sinh động: quầng sáng, nhịp đập ----------
+  const nhip = (n, t, hang) => {   // hệ số phóng của nút lúc t (ms): sáng > ghi nhớ mới > trung tâm thở chậm
+    const s = B.sang.get(n.id) || 0;
+    if (s > t) return 1.25 + 0.45 * Math.min(1, (s - t) / 2500) * (0.6 + 0.4 * Math.sin(t / 110));
+    if (yenTinh()) return 1;
+    if (n.moi) return 1.1 + 0.18 * (0.5 + 0.5 * Math.sin(t / 260));
+    if (hang < 8) return 1 + 0.07 * Math.sin(t / 700 + hang * 1.7);
+    return 1;
+  };
+  function quang2D(n, ctx, k) {   // 2D: vòng sáng mờ dưới chấm (vẽ "before" để chấm gốc nằm trên)
+    const t = Date.now(), r = Math.sqrt(Math.max(0, n.mo ? 0.5 : 1 + n.bac * 0.8)) * 4, f = nhip(n, t, B.hang?.get(n.id) ?? 99);
+    const R = r * (f > 1.2 ? 4.2 : 3) * f, mau = mauNut(n);
+    const gr = ctx.createRadialGradient(n.x, n.y, r * 0.6, n.x, n.y, R);
+    gr.addColorStop(0, mau + (f > 1.2 ? "aa" : "55")); gr.addColorStop(1, mau + "00");
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(n.x, n.y, R, 0, 2 * Math.PI); ctx.fill();
+  }
+  function quang3D(t) {   // 3D: hai lớp vỏ cộng sáng quanh mỗi cầu (không cần THREE toàn cục: dựng từ chính lớp của nút)
+    for (const n of B.g.graphData().nodes) {
+      const o = n.__threeObj;
+      if (!o || !o.material || !o.geometry) continue;
+      if (!o.__hao) {
+        o.__hao = [[1.55, 0.16], [2.3, 0.05]].map(([s, a]) => {
+          const m = o.material.clone();
+          Object.assign(m, { transparent: true, opacity: a, depthWrite: false, blending: 2 });   // 2 = AdditiveBlending
+          const h = new o.constructor(o.geometry, m);
+          h.scale.setScalar(s); h.userData.a = a; h.raycast = () => {};   // vỏ không chặn rê chuột
+          o.add(h); return h;
+        });
+      }
+      if (o.material.emissive && !o.material.__tuSang) { o.material.emissive.copy(o.material.color).multiplyScalar(0.35); o.material.__tuSang = 1; }
+      const f = nhip(n, t, B.hang?.get(n.id) ?? 99), sang = f > 1.2;
+      o.scale.setScalar(f);
+      for (const h of o.__hao) { h.material.color.copy(o.material.color); h.material.opacity = h.userData.a * (sang ? 2.4 : 1); }
+    }
+  }
+
+  // làm sáng một nhóm ghi chú (Kuro vừa tra / vừa nhớ / vừa mọc ra trên thanh thời gian) + bắn hạt dọc liên kết của chúng
+  function lamSang(ids, ms = 6000, ban = true, nhan = "ĐANG TRA") {
+    if (!B.g || !ids.length) return;
+    const het = Date.now() + ms, co = new Set(ids);
+    ids.forEach((id) => { B.sang.set(id, het); B.sangNhan.set(id, nhan); });
+    B.g.nodeColor(mauNut);
+    if (ban && B.g.emitParticle) {
+      const ds = B.g.graphData().links.filter((l) => co.has(l.source.id ?? l.source) || co.has(l.target.id ?? l.target)).slice(0, 40);
+      [0, 350, 700].forEach((tre) => setTimeout(() => ds.forEach((l) => { try { B.g.emitParticle(l); } catch (_) {} }), tre));
+    }
+    clearTimeout(B.henTat); B.henTat = setTimeout(() => B.g && B.g.nodeColor(mauNut), ms + 50);   // hết sáng thì trả màu cũ
   }
 
   function the(n) {
@@ -171,18 +256,27 @@
     const nhanHop = el("bn-nhan");
     const buoc = () => {
       if (!el("bo-nao").open || !B.g) return;
-      const ds = B.g.graphData().nodes;
-      const top = ds.filter((n) => !n.mo).sort((x, y) => y.bac - x.bac).slice(0, 14);
-      const hien = [...new Set([...top, ...ds.filter((n) => n.moi || n.id === B.chon)])];
-      nhanHop.innerHTML = hien.map((n) => {
-        if (n.x == null) return "";
+      const t = Date.now();
+      if (B.ba) quang3D(t);
+      const ds = B.g.graphData().nodes, W = nhanHop.clientWidth, H = nhanHop.clientHeight;
+      // nhãn ưu tiên: đang chọn > đang sáng > ghi nhớ mới > trung tâm; nhãn đè lên nhãn đã đặt thì bỏ
+      const uu = (n) => (n.id === B.chon ? 0 : dangSang(n) ? 1 : n.moi ? 2 : 3);
+      const ung = ds.filter((n) => !n.mo && (uu(n) < 3 || (B.hang.get(n.id) ?? 99) < 16)).sort((x, y) => uu(x) - uu(y) || y.bac - x.bac);
+      const da = [], html = [];
+      for (const n of ung) {
+        if (n.x == null) continue;
         const p = B.ba ? B.g.graph2ScreenCoords(n.x, n.y, n.z) : B.g.graph2ScreenCoords(n.x, n.y);
-        const ten = n.id.split("/").pop();
-        return `<span class="${n.moi ? "moi" : ""}" style="left:${p.x}px;top:${p.y}px">${esc(n.moi ? ten + " / GHI NHỚ" : ten)}</span>`;
-      }).join("");
-      const t = el("bn-the");
-      if (!t.hidden) { const hp = el("bn-mang-hop").getBoundingClientRect(); t.style.left = Math.min(hp.width - 330, (B.chuot?.x || 20) + 14) + "px"; t.style.top = ((B.chuot?.y || 20) + 14) + "px"; }
-      if (B.ba && B.xoay && Date.now() - B.nghiXoay > 8000 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const ten = n.id.split("/").pop().replace(/\.md$/i, ""), chu = n.moi ? ten + " / GHI NHỚ" : dangSang(n) ? ten + " / " + (B.sangNhan.get(n.id) || "ĐANG TRA") : ten;
+        const r = { x: p.x + 10, y: p.y - 8, w: chu.length * 6.7 + 4, h: 16 };
+        if (r.x < 0 || r.y < 0 || r.x > W - 20 || r.y > H - 16) continue;
+        if (da.some((o) => r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h)) continue;
+        da.push(r);
+        html.push(`<span class="${n.moi ? "moi" : ""}${dangSang(n) ? " sang" : ""}" style="left:${p.x}px;top:${p.y}px">${esc(chu)}</span>`);
+      }
+      nhanHop.innerHTML = html.join("");
+      const the_ = el("bn-the");
+      if (!the_.hidden) { const hp = el("bn-mang-hop").getBoundingClientRect(); the_.style.left = Math.min(hp.width - 330, (B.chuot?.x || 20) + 14) + "px"; the_.style.top = ((B.chuot?.y || 20) + 14) + "px"; }
+      if (B.ba && B.xoay && Date.now() - B.nghiXoay > 8000 && !yenTinh()) {
         const cam = B.g.cameraPosition(), r = Math.hypot(cam.x, cam.z) || 300;
         B.goc = Math.atan2(cam.x, cam.z) + 0.0018;
         B.g.cameraPosition({ x: r * Math.sin(B.goc), y: cam.y, z: r * Math.cos(B.goc) });
@@ -201,11 +295,12 @@
     if (B.loc != null && !B.a.cum.some((c) => c.id === B.loc)) B.loc = null;
     if (B.ba == null) B.ba = coWebGL();
     el("bn-che-do").textContent = B.ba ? "3D" : "2D";
-    veDau(); veO(); await veMang();
+    veDau(); veO(); await veMang(); veTL();
   }
 
   async function moBoNao() {
     el("bo-nao").showModal();
+    B.songTu = null;   // mở lại: không làm sáng chuyện đã qua
     try {
       B.ds = await api("/api/so-tay/kho");
       B.kho = B.kho.split(",").filter((k) => B.ds.some((x) => x.id === k)).join(",") || "nao";
@@ -239,9 +334,98 @@
     henCapNhat = setTimeout(tai, 600);
   };
 
+  // ---------- não sống: Kuro đang nghĩ / vừa tra ghi chú nào (mọi bộ não, cả Codex MCP ở tiến trình khác) ----------
+  async function hoiSong() {
+    if (!el("bo-nao").open || !B.a) return;
+    try {
+      const d = await api(`/api/bo-nao/song?tu=${B.songTu ?? 0}`);
+      const lanDau = B.songTu == null;
+      B.songTu = d.t;
+      if (lanDau) return;   // lần đầu chỉ lấy mốc giờ máy chủ, không làm sáng chuyện cũ
+      for (const s of d.song) {
+        const ids = s.paths.map((p) => idNao(p, "nao"));
+        lamSang([...new Set(ids)], 7000, true, s.nguon === "tra_nao" ? "ĐANG TRA" : "NẠP KÝ ỨC");
+        el("bn-lenh").textContent = `> ${s.nguon === "tra_nao" ? "tra_nao" : "nạp ký ức"} · ${new Set(s.paths).size} ghi chú: ${[...new Set(s.paths)].map((p) => p.split("/").pop()).join(", ")}`;
+      }
+      if (d.nhat_ky.length && window.__boNaoCapNhat) window.__boNaoCapNhat();
+    } catch (_) {}
+  }
+  setInterval(hoiSong, 1500);
+
+  window.__boNaoSuKien = (m) => {   // app.js chuyển sự kiện chat sang khi Bộ não đang mở
+    if (!el("bo-nao").open) return;
+    const hop = el("bn-mang-hop"), tl = el("bn-tra-loi");
+    if (m.type === "tool" || m.type === "text") hop.classList.add("nghi");
+    if (m.type === "tool" && m.name) el("bn-lenh").textContent = `> ${m.name.replace(/^mcp__kuro__/, "")} ...`;
+    if (m.type === "text") {
+      B.traLoi += m.text || "";
+      tl.textContent = B.traLoi.length > 600 ? "…" + B.traLoi.slice(-600) : B.traLoi;
+      tl.hidden = !B.traLoi.trim();
+    }
+    if (/^turn_/.test(m.type)) {
+      hop.classList.remove("nghi");
+      el("bn-lenh").textContent = m.type === "turn_complete" ? "> xong lượt · đóng Bộ não để đọc đủ câu trả lời" : "> lượt dừng / lỗi";
+      clearTimeout(B.henTraLoi); B.henTraLoi = setTimeout(() => { tl.hidden = true; }, 45000);
+    }
+  };
+  el("bn-hoi").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const o = el("bn-hoi-o"), t = o.value.trim();
+    if (!t || !window.__kuroHoi) return;
+    if (!window.__kuroHoi(t)) { el("bn-lenh").textContent = "> Kuro đang trả lời câu trước, đợi xong rồi hỏi tiếp"; return; }
+    o.value = ""; B.traLoi = ""; clearTimeout(B.henTraLoi);
+    el("bn-tra-loi").textContent = "Bạn: " + t; el("bn-tra-loi").hidden = false;
+    el("bn-mang-hop").classList.add("nghi"); el("bn-lenh").textContent = "> đang nghĩ...";
+    B.traLoi = "Bạn: " + t + "\n\nKuro: ";
+  });
+
+  // ---------- thanh thời gian: phát lại não lớn dần theo ngày sinh ghi chú ----------
+  const tlMoc = () => { const ts = (B.a?.ghi_chu || []).map((g) => g.tao || g.sua).filter(Boolean); return [Math.min(...ts), Date.now() / 1000]; };
+  const ngayVN = (s) => new Date(s * 1000).toLocaleDateString("vi-VN");
+  function veTL() {
+    if (!B.a || !B.a.ghi_chu.length) { el("bn-tl").hidden = true; return; }
+    el("bn-tl").hidden = false;
+    const [a, b] = tlMoc(), t = B.tl ?? b;
+    el("bn-tl-thanh").value = Math.round(1000 * (t - a) / Math.max(1, b - a));
+    const so = B.a.ghi_chu.filter((g) => (g.tao || g.sua) <= t).length;
+    el("bn-tl-nhan").textContent = `${B.tl == null ? "HÔM NAY" : ngayVN(t)} · ${so}/${B.a.ghi_chu.length} GHI CHÚ`;
+    el("bn-tl-chay").textContent = B.tlChay ? "❚❚" : "▶";
+  }
+  function datTL(t, sangMoi) {
+    const [, b] = tlMoc(), cu = new Set(B.g ? B.g.graphData().nodes.map((n) => n.id) : []);
+    B.tl = t >= b - 60 ? null : t;
+    veMang().then(() => {
+      if (sangMoi && B.g) lamSang(B.g.graphData().nodes.filter((n) => !n.mo && !cu.has(n.id)).map((n) => n.id), 1600, false, "MỚI");
+    });
+    veTL(); veDau();
+  }
+  el("bn-tl-thanh").addEventListener("input", (e) => { const [a, b] = tlMoc(); dungTL(); datTL(a + (b - a) * e.target.value / 1000, false); });
+  function dungTL() { clearInterval(B.tlChay); B.tlChay = 0; veTL(); }
+  el("bn-tl-chay").addEventListener("click", () => {
+    if (B.tlChay) { dungTL(); return; }
+    const [a, b] = tlMoc(), BUOC = 48;   // ~12 giây cho cả đời não
+    let i = 0;
+    B.tlChay = setInterval(() => {
+      i++;
+      datTL(a + (b - a) * i / BUOC, true);
+      if (i >= BUOC) { dungTL(); vuaKhung(800); }
+    }, 250);
+    veTL();
+  });
+
+  // ---------- mạng to: ẩn 8 ô để mạng chiếm cả màn hình ----------
+  function datTo(to) {
+    el("bo-nao").classList.toggle("to", to);
+    el("bn-phong").textContent = to ? "⤡ Thu" : "⤢ Mạng to";
+    try { localStorage.setItem("kuroBoNaoTo", to ? "1" : "0"); } catch (_) {}
+    requestAnimationFrame(() => { if (B.g) { B.g.width(el("bn-mang").clientWidth).height(el("bn-mang").clientHeight); vuaKhung(600); } });
+  }
+  el("bn-phong").addEventListener("click", () => datTo(!el("bo-nao").classList.contains("to")));
+  try { if (localStorage.getItem("kuroBoNaoTo") === "1") datTo(true); } catch (_) {}
+
   el("btn-bo-nao")?.addEventListener("click", moBoNao);
   el("bn-dong").addEventListener("click", () => el("bo-nao").close());
-  el("bo-nao").addEventListener("close", () => cancelAnimationFrame(B.raf));
+  el("bo-nao").addEventListener("close", () => { cancelAnimationFrame(B.raf); dungTL(); el("bn-mang-hop").classList.remove("nghi"); });
   el("bn-ghi-chu").addEventListener("click", () => moGhiChu(B.chon));
   el("bn-che-do").addEventListener("click", () => {
     B.ba = !B.ba;

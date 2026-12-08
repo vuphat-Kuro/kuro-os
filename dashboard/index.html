@@ -4573,8 +4573,46 @@
   .bn-buoc[data-b="tu_hoc"].on i { background: #f5b942; box-shadow: 0 0 8px #f5b942; }
   .bn-lenh { margin-left: auto; color: #e5e7eb; background: #0b0d12; border: 1px solid #1c1f26; padding: 3px 10px; border-radius: 4px;
     max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bn-mang { position: relative; flex: 1; min-height: 240px; overflow: hidden; }
+  .bn-mang { position: relative; flex: 1; min-height: 240px; overflow: hidden;
+    background: radial-gradient(ellipse 60% 55% at 50% 55%, rgba(255,77,109,.07), transparent 70%),
+                radial-gradient(ellipse 40% 35% at 22% 28%, rgba(34,211,238,.05), transparent 70%),
+                radial-gradient(ellipse 35% 30% at 80% 75%, rgba(167,139,250,.05), transparent 70%), #050608; }
   .bn-mang-ve { position: absolute; inset: 0; }
+  /* nền sao: hai lớp chấm lặp, trôi chậm + nhấp nháy; mạng WebGL trong suốt nằm trên */
+  .bn-sao, .bn-sao::after { position: absolute; inset: -50%; pointer-events: none; content: "";
+    background-image: radial-gradient(1px 1px at 23px 41px, rgba(255,255,255,.55), transparent 60%),
+      radial-gradient(1px 1px at 131px 87px, rgba(255,255,255,.35), transparent 60%),
+      radial-gradient(1.5px 1.5px at 197px 163px, rgba(255,214,140,.5), transparent 60%),
+      radial-gradient(1px 1px at 61px 211px, rgba(170,220,255,.4), transparent 60%),
+      radial-gradient(1px 1px at 251px 19px, rgba(255,255,255,.3), transparent 60%);
+    background-size: 280px 240px; animation: bnTroi 260s linear infinite; }
+  .bn-sao::after { inset: 0; background-size: 190px 170px; opacity: .6; animation: bnLung 5s ease-in-out infinite alternate; }
+  @keyframes bnTroi { to { transform: translate(140px, 60px); } }
+  @keyframes bnLung { from { opacity: .15; } to { opacity: .7; } }
+  /* Kuro đang nghĩ: nhịp tỏa từ tâm mạng */
+  .bn-tim { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin: -110px 0 0 -110px; border-radius: 50%;
+    pointer-events: none; opacity: 0; border: 1px solid rgba(255,77,109,.5); }
+  .bn-mang.nghi .bn-tim { animation: bnToa 1.8s ease-out infinite; }
+  @keyframes bnToa { from { transform: scale(.3); opacity: .8; } to { transform: scale(2.6); opacity: 0; } }
+  .bn-nhan span.sang { color: #fff3c4; font-weight: 600; text-shadow: 0 0 8px rgba(245,185,66,.9), 0 0 2px #000; }
+  .bn-phong { position: absolute; top: 6px; right: 12px; z-index: 4; background: rgba(8,9,12,.7); color: #d9dde3; border: 1px solid #2a2f3a;
+    border-radius: 4px; padding: 3px 9px; font: inherit; cursor: pointer; }
+  .bn-phong:hover, .bn-day button:hover { border-color: #f5b942; color: #f5b942; }
+  .bn-tra-loi { position: absolute; left: 14px; bottom: 64px; z-index: 4; width: min(560px, calc(100% - 28px)); max-height: 38%; overflow: auto;
+    background: rgba(8,9,12,.82); border: 1px solid #2a2f3a; border-left: 2px solid #ff4d6d; padding: 8px 10px; white-space: pre-wrap;
+    color: #e5e7eb; font-size: 12px; }
+  .bn-day { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+    padding: 8px 14px; background: linear-gradient(transparent, rgba(5,6,8,.92) 45%); }
+  .bn-hoi { display: flex; gap: 6px; flex: 1 1 320px; max-width: 620px; }
+  .bn-hoi input { flex: 1; min-width: 0; background: rgba(11,13,18,.9); color: #e5e7eb; border: 1px solid #2a2f3a; border-radius: 4px;
+    padding: 5px 9px; font: inherit; }
+  .bn-hoi input:focus-visible { outline: 1px solid #f5b942; border-color: #f5b942; }
+  .bn-day button { background: rgba(8,9,12,.7); color: #d9dde3; border: 1px solid #2a2f3a; border-radius: 4px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  .bn-tl { display: flex; align-items: center; gap: 8px; flex: 1 1 300px; color: #9ca3af; font-size: 10px; letter-spacing: .08em; white-space: nowrap; }
+  .bn-tl input { flex: 1; min-width: 80px; accent-color: #ff4d6d; }
+  dialog.bn.to .bn-o { display: none; }
+
+  @media (prefers-reduced-motion: reduce) { .bn-sao, .bn-sao::after, .bn-mang.nghi .bn-tim { animation: none; } }
   .bn-nhan { position: absolute; inset: 0; pointer-events: none; }
   .bn-nhan span { position: absolute; transform: translate(10px, -50%); color: #e5e7eb; font-size: 11px; white-space: nowrap;
     text-shadow: 0 0 4px #000, 0 0 2px #000; }
@@ -4586,7 +4624,7 @@
     padding: 8px 10px; pointer-events: none; }
   .bn-the b { color: #fff; display: block; margin-bottom: 4px; }
   .bn-the small { color: #6b7280; display: block; letter-spacing: .06em; font-size: 10px; margin-top: 4px; }
-  .bn-chim { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); color: rgba(255,255,255,.08);
+  .bn-chim { position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%); color: rgba(255,255,255,.08);
     font-size: 34px; letter-spacing: .5em; pointer-events: none; }
   .bn-goc { position: absolute; top: 8px; left: 14px; color: #6b7280; font-size: 10px; letter-spacing: .08em; pointer-events: none; }
   .bn-o { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid #1c1f26; height: 290px; }
@@ -7244,11 +7282,26 @@
       <code id="bn-lenh" class="bn-lenh">&gt; sẵn sàng</code>
     </div>
     <div class="bn-mang" id="bn-mang-hop">
+      <div class="bn-sao" aria-hidden="true"></div>
+      <div class="bn-tim" aria-hidden="true"></div>
       <div id="bn-mang" class="bn-mang-ve"></div>
       <div id="bn-nhan" class="bn-nhan" aria-hidden="true"></div>
       <div id="bn-the" class="bn-the" hidden></div>
       <div class="bn-chim">KURO</div>
       <div id="bn-goc-trai" class="bn-goc"></div>
+      <button type="button" id="bn-phong" class="bn-phong" title="Ẩn / hiện 8 ô số liệu để mạng chiếm cả màn hình">⤢ Mạng to</button>
+      <div id="bn-tra-loi" class="bn-tra-loi" role="status" aria-live="polite" hidden></div>
+      <div class="bn-day">
+        <form id="bn-hoi" class="bn-hoi" autocomplete="off">
+          <input id="bn-hoi-o" type="text" placeholder="Hỏi Kuro ngay tại đây - ghi chú Kuro đang tra sẽ sáng lên" aria-label="Hỏi Kuro">
+          <button type="submit">Hỏi</button>
+        </form>
+        <div id="bn-tl" class="bn-tl" hidden>
+          <button type="button" id="bn-tl-chay" title="Phát lại: bộ não lớn dần theo ngày">▶</button>
+          <input id="bn-tl-thanh" type="range" min="0" max="1000" value="1000" aria-label="Xem bộ não tại một ngày">
+          <span id="bn-tl-nhan"></span>
+        </div>
+      </div>
     </div>
     <div class="bn-o">
       <section class="bn-p"><h5>01 NHẬT KÝ NÃO</h5><div id="bn-p1"></div></section>
@@ -7760,8 +7813,8 @@
 <div class="kuro-resize-handle kuro-rh-se" data-edge="bottom-right"></div>
 
 <script src="pet.js?v=4"></script>
-<script src="app.js?v=97"></script>
+<script src="app.js?v=98"></script>
 <script src="so-tay.js?v=8"></script>
-<script src="bo-nao.js?v=6"></script>
+<script src="bo-nao.js?v=7"></script>
 </body>
 </html>

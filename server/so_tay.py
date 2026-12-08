@@ -8,6 +8,7 @@ thì ưu tiên cùng thư mục với ghi chú đang trỏ, rồi đường dẫ
 import hashlib
 import os
 import re
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -21,6 +22,7 @@ WIKI = re.compile(r"!?\[\[([^\]\|#\n]*)(?:#[^\]\|\n]*)?(?:\|[^\]\n]*)?\]\]")
 MD_LINK = re.compile(r"\]\(<?([^)<>#\n]+?\.md)>?(?:#[^)]*)?\)", re.I)
 THE = re.compile(r"(?<![\w&#/])#([^\W\d_][\w/-]*)", re.U)
 KHOI_MA = re.compile(r"```.*?```|`[^`\n]*`", re.S)
+NGAY_FM = re.compile(r"^(?:created|date|ngay|ngay_tao):\s*['\"]?(\d{4}-\d{2}-\d{2})", re.M)
 _cache: dict[str, tuple[int, dict]] = {}          # đường dẫn tuyệt đối -> (mtime_ns, phân tích)
 
 
@@ -95,7 +97,16 @@ def _phan_tich(p: Path) -> dict:
                 lk.append(("w", x.strip(), dong.strip()[:160]))
         for x in MD_LINK.findall(dong):
             lk.append(("m", unquote(x), dong.strip()[:160]))
-    kq = {"tieu_de": tieu_de, "the": sorted(the), "lk": lk, "noi_dung": txt}
+    # ngày sinh ghi chú cho thanh thời gian Bộ não: sớm nhất của created/date trong frontmatter, ngày tạo tệp, ngày sửa
+    # (clone git đặt ngày tạo tệp = ngày clone, nên frontmatter đi trước)
+    ngay = []
+    for x in (NGAY_FM.findall(m.group(1)) if m else []):
+        try:
+            ngay.append(datetime.strptime(x, "%Y-%m-%d").timestamp())
+        except ValueError:   # ngày sai (2026-13-01) thì bỏ, không làm hỏng cả chỉ mục
+            pass
+    tao = int(min([getattr(st, "st_birthtime", st.st_ctime), st.st_mtime, *ngay]))
+    kq = {"tieu_de": tieu_de, "the": sorted(the), "lk": lk, "noi_dung": txt, "tao": tao}
     _cache[k] = (st.st_mtime_ns, kq)
     return kq
 
@@ -136,7 +147,7 @@ def chi_muc(kho: str) -> dict:
         except OSError:
             continue
         ghi_chu.append({"path": rel, "ten": a["tieu_de"], "the": a["the"], "sua": _cache[str(g / rel)][0] // 10**9,
-                        "co": len(a["noi_dung"])})
+                        "tao": a["tao"], "co": len(a["noi_dung"])})
         for kieu, dich, dong in a["lk"]:
             den = giai(dich, kieu, rel)
             if den:

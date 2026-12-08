@@ -2714,6 +2714,9 @@ function connect() {
         return;
       }
 
+      // Bộ não đang mở: nhịp "đang nghĩ", tên công cụ, câu trả lời chạy chữ (bo-nao.js)
+      if (window.__boNaoSuKien && /^(text|tool|turn_complete|turn_error|turn_stopped)$/.test(m.type)) window.__boNaoSuKien(m);
+
       // 5. Luồng sinh câu trả lời Streaming từ AI (cô lập độc lập theo session)
       const targetSid = m.session || session;
       if ((m.type === "text" || m.type === "tool" || m.type === "tien_do") && targetSid && !runningSessions.has(targetSid)) {
@@ -8569,3 +8572,11 @@ $("btn-nen-ngu-canh") && ($("btn-nen-ngu-canh").onclick = async () => {
 $("tk-refresh") && ($("tk-refresh").onclick = moTokenStats);
 $("tk-days") && ($("tk-days").onchange = moTokenStats);
 
+
+// Ô "Hỏi não" trong Bộ não (bo-nao.js): gửi vào phiên chat đang mở như gõ ở khung chat
+window.__kuroHoi = function(text) {
+  if (busy) return false;
+  $("q").value = text;
+  $("f").requestSubmit();
+  return true;
+};

@@ -278,6 +278,7 @@ def khoi_ky_uc(cau_hoi: str) -> str:
         return ""
     if not kq:
         return ""
+    ghi_song("tra", [x["path"] for x in kq], cau=cau_hoi, nguon="tu_nap")
     phan = [f"### {x['ten']} ({x['path']})\n{x['doan']}" + (f"\nLiên quan: {', '.join(x['lien_quan'])}" if x["lien_quan"] else "")
             for x in kq]
     return ("\n\n<ky_uc_lien_quan>\nKý ức Kuro tự lấy theo câu hỏi (cần thêm thì gọi tra_nao):\n" + "\n\n".join(phan)
@@ -289,6 +290,7 @@ def tra_van_ban(cau_hoi: str, n: int = 5) -> str:
     kq = tra(cau_hoi, n=max(1, min(int(n or 5), 8)), goc_cho_phep=(), chu_toi_da=8000)
     if not kq:
         return "Não chưa có ghi chú nào khớp câu hỏi."
+    ghi_song("tra", [x["path"] for x in kq], cau=cau_hoi, nguon="tra_nao")
     return "\n\n".join(f"### {x['ten']} ({x['path']})\n{x['doan']}"
                        + (f"\nLiên quan: {', '.join(x['lien_quan'])}" if x["lien_quan"] else "") for x in kq)
 
@@ -312,6 +314,38 @@ def ghi_nhat_ky(loai: str, **kw) -> None:
     NHAT_KY.parent.mkdir(parents=True, exist_ok=True)
     with open(NHAT_KY, "a", encoding="utf-8") as f:
         f.write(json.dumps({"t": time.time(), "loai": loai, **kw}, ensure_ascii=False) + "\n")
+
+
+SONG = config.STATE / "bo-nao-song.jsonl"   # ghi chú vừa được tra (mọi bộ não, kể cả MCP Codex ở tiến trình khác)
+SONG_GIU = 300
+
+
+def ghi_song(loai: str, paths: list[str], **kw) -> None:
+    """Sóng não: Bộ não đang mở thì làm sáng các ghi chú này. Lỗi ghi không được làm hỏng lượt chat."""
+    try:
+        SONG.parent.mkdir(parents=True, exist_ok=True)
+        with open(SONG, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": time.time(), "loai": loai, "paths": list(dict.fromkeys(paths))[:12],
+                                **{k: str(v)[:120] for k, v in kw.items()}}, ensure_ascii=False) + "\n")
+        if SONG.stat().st_size > 200_000:   # giữ đuôi, không phình
+            SONG.write_text("\n".join(SONG.read_text(encoding="utf-8", errors="replace").splitlines()[-SONG_GIU:]) + "\n",
+                            encoding="utf-8")
+    except OSError:
+        pass
+
+
+def song(tu: float = 0) -> list[dict]:
+    if not SONG.is_file():
+        return []
+    out = []
+    for d in SONG.read_text(encoding="utf-8", errors="replace").splitlines()[-SONG_GIU:]:
+        try:
+            x = json.loads(d)
+        except ValueError:
+            continue
+        if x.get("t", 0) > tu:
+            out.append(x)
+    return out
 
 
 def nhat_ky(n: int = 60, tu: float = 0) -> list[dict]:

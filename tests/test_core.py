@@ -1675,6 +1675,30 @@ class TestCodexFileLinks(unittest.TestCase):
             self.assertTrue(any(Path(a["full_path"]).resolve() == doc.resolve() and a["from_chat"] for a in artifacts))
 
 
+class BoNaoSong(unittest.TestCase):
+    """Bộ não sinh động: sóng não khi tra (mọi bộ não), ngày sinh ghi chú cho thanh thời gian."""
+
+    def test_song_khi_tra_va_ngay_sinh(self):
+        import bo_nao
+        import so_tay
+        cu = bo_nao.SONG
+        with tempfile.TemporaryDirectory() as d:
+            bo_nao.SONG = Path(d) / "song.jsonl"
+            try:
+                bo_nao.ghi_song("tra", ["a.md", "a.md", "b.md"], cau="x" * 500, nguon="tra_nao")
+                s = bo_nao.song(0)
+                self.assertEqual((s[0]["paths"], len(s[0]["cau"])), (["a.md", "b.md"], 120))
+                self.assertEqual(bo_nao.song(s[0]["t"]), [])   # chỉ trả cái mới hơn mốc
+                p = Path(d) / "n.md"
+                p.write_text("---\ncreated: 2020-01-02\n---\n# N\n", encoding="utf-8")
+                self.assertEqual(datetime.fromtimestamp(so_tay._phan_tich(p)["tao"]).date().isoformat(), "2020-01-02")
+                q = Path(d) / "sai.md"
+                q.write_text("---\ncreated: 2026-13-45\n---\n# S\n", encoding="utf-8")
+                self.assertGreater(so_tay._phan_tich(q)["tao"], 0)   # ngày sai không làm hỏng chỉ mục
+            finally:
+                bo_nao.SONG = cu
+
+
 class AgentConstruction(unittest.TestCase):
     """specs/013: skill Construction trong kho, chọn agent là skill đã nạp sẵn (mọi bộ não)."""
 

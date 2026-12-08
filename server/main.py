@@ -1195,6 +1195,12 @@ def bo_nao_nhat_ky(n: int = 60):
     return bo_nao.nhat_ky(max(1, min(n, 500)))
 
 
+@app.get("/api/bo-nao/song")
+def bo_nao_song(tu: float = 0):
+    """Ghi chú vừa được tra + ghi nhớ mới từ mốc tu (giây): Bộ não đang mở hỏi 1,5 giây/lần để sáng lên."""
+    return {"t": time.time(), "song": bo_nao.song(tu), "nhat_ky": bo_nao.nhat_ky(50, tu) if tu else []}
+
+
 @app.post("/api/bo-nao/ky-uc/bo")
 def bo_nao_bo(body: dict):
     return _so_tay(bo_nao.bo_ky_uc, str(body.get("path") or ""))
