@@ -1473,7 +1473,7 @@ function updateActiveAgentUI() {
   $("hero-desc").textContent = a.role || "Trợ lý kỹ sư hạ tầng chuyên trách.";
 
   // Quick prompts
-  const prompts = AGENT_PROMPTS[a.slug] || AGENT_PROMPTS["kuro-core"];
+  const prompts = (a.goi_y && a.goi_y.length ? a.goi_y : null) || AGENT_PROMPTS[a.slug] || AGENT_PROMPTS["kuro-core"];
   const promptsBox = $("hero-prompts");
   promptsBox.innerHTML = "";
   prompts.forEach((pText) => {

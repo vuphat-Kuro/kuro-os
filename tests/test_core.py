@@ -1675,5 +1675,36 @@ class TestCodexFileLinks(unittest.TestCase):
             self.assertTrue(any(Path(a["full_path"]).resolve() == doc.resolve() and a["from_chat"] for a in artifacts))
 
 
+class AgentConstruction(unittest.TestCase):
+    """specs/013: skill Construction trong kho, chọn agent là skill đã nạp sẵn (mọi bộ não)."""
+
+    def test_kho_tim_va_chay_script_da_duyet(self):
+        import kho
+        self.assertEqual(kho.tim("rfi drafting")[0]["id"], "construction/skills/rfi-drafting")
+        with tempfile.TemporaryDirectory() as d:
+            csv = Path(d) / "dt.csv"
+            src = config.ROOT / "kho/construction/skills/unit-rate-sanity-check/templates/estimate.csv"
+            csv.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+            out = kho.chay("unit-rate-sanity-check", "scripts/check_rates.py", [str(csv)], Path(d))
+            self.assertTrue(out.startswith("[OK]"), out[:200])
+            self.assertIn("finding", out)
+
+    def test_agent_nap_san_skill(self):
+        import engine
+        b = engine.agent_prompt_block("cq-chi-huy-truong-hien-truong")
+        self.assertIn("SKILL ĐÃ NẠP SẴN", b)
+        self.assertIn("# RFI drafting", b)
+        self.assertTrue(engine.agent_dung_kho("cq-chi-huy-truong-hien-truong"))
+        # trùng tên với DDC: id đầy đủ lấy đúng bản Construction
+        self.assertIn("construction", engine._skill_md("construction/skills/subcontractor-prequalification").as_posix())
+        # agent không khai skill, Kuro Core, đường dẫn lạ: như cũ
+        self.assertNotIn("SKILL ĐÃ NẠP SẴN", engine.agent_prompt_block("ky-su-trac-dia"))
+        self.assertEqual(engine.agent_prompt_block("kuro-core"), "")
+        self.assertIsNone(engine._skill_md("../server"))
+        self.assertFalse(engine.agent_dung_kho("ky-su-qs"))
+        a = next(x for x in engine.list_agents_info() if x["slug"] == "cq-hse-an-toan")
+        self.assertEqual((a["group"], len(a["goi_y"])), ("Construction quốc tế", 3))
+
+
 if __name__ == "__main__":
     unittest.main()

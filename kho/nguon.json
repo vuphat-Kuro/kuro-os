@@ -81,6 +81,16 @@
                     "mo_ta": "Quy trình 7 pha dựng CLI điều khiển được cho phần mềm GUI mã nguồn mở (HARNESS.md của CLI-Anything): phân tích mã, thiết kế CLI, viết, test, sinh SKILL.md, đóng gói PyPI."},
       "can_bash": "Mỗi skill cli-anything-<app> cần cài CLI tương ứng (qua cli-hub) và chính phần mềm. Cài CLI từ cộng đồng chạy mã bên thứ ba: phải hỏi người dùng từng lần, không cài hàng loạt.",
       "ghi_chu": "Chỉ lấy tài liệu/skill, không lấy mã harness của từng app (agent-harness/), tests/, ảnh. Skill chỉ là hướng dẫn dùng CLI; mã CLI nằm ở gói pip do cli-hub cài."
+    },
+    {
+      "id": "construction",
+      "ten": "Construction agent skills - 46 skill hiện trường, dự thầu, hợp đồng, tiến độ, an toàn, bàn giao (Constructelligence)",
+      "url": "https://github.com/constructelligence-lab/construction-agent-skills",
+      "commit": "4a501723964e060e7d2976a0fe3258d05c6d4d90",
+      "giay_phep": "CC-BY-4.0",
+      "clone": "",
+      "chon": ["skills", "LICENSE", "NOTICE.md"],
+      "ghi_chu": "CC BY 4.0: dùng thương mại được, phải ghi nguồn Constructelligence (giữ LICENSE, NOTICE.md). Skill tiếng Anh theo thông lệ Anh/Mỹ; 9 agent nhóm 'Construction quốc tế' nạp sẵn và quy đổi sang khung VN (specs/013). 3 script chỉ đọc CSV, thư viện chuẩn."
     }
   ]
 }

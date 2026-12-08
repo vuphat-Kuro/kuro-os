@@ -314,6 +314,7 @@ def list_agents_info() -> list[dict]:
                 "group": group,
                 "badge": "Điều phối" if is_team else group,
                 "skills": skills,
+                "goi_y": [str(x) for x in (meta.get("goi_y") or [])][:4],   # nút gợi ý bấm là chạy (specs/013)
                 "members": members,
                 "provider": (meta.get("provider") or "").strip(),
                 "model": (meta.get("model") or "").strip(),
@@ -350,7 +351,55 @@ def agent_prompt_block(agent: str) -> str:
             lines.append(f"\n{idx}. **{m_name}** ({m_role}):\n{m_body}")
         lines.append("\n*Yêu cầu điều phối:* Khi nhận nhiệm vụ từ người dùng, hãy áp dụng quy trình và góc nhìn kỹ thuật của từng thành viên liên quan, kiểm tra chéo và đưa ra giải pháp toàn diện, chặt chẽ!")
 
+    lines.append(skill_nap_san(meta.get("skills")))
     return "\n".join(lines)
+
+
+AGENT_SKILL_TRAN = 40_000   # ký tự skill nạp sẵn mỗi agent (~10k token, prompt cache giữ được vì cố định theo agent)
+
+
+def _skill_md(ten: str) -> Path | None:
+    """SKILL.md theo tên: skill ngành (brain, repo) trước, kho sau (tên hoặc id đầy đủ khi trùng tên giữa các repo)."""
+    if not re.fullmatch(r"[\w.-]+(/[\w.-]+)*", ten) or ".." in ten:
+        return None
+    for d in (config.BRAIN / ".claude" / "skills", config.ROOT / "skills"):
+        if (p := d / ten / "SKILL.md").is_file():
+            return p
+    try:
+        p = config.ROOT / kho._skill(ten)["duong_dan"] / "SKILL.md"
+    except ValueError:
+        return None
+    return p if p.is_file() else None
+
+
+def agent_dung_kho(agent: str) -> bool:
+    """Agent có skill nằm trong kho (không phải skill ngành): cần doc_skill/chay_ma_kho dù câu hỏi không nhắc 'skill'."""
+    if not agent or agent == "kuro-core" or agent.startswith("group:"):
+        return False
+    ngoai = config.ROOT / "kho"
+    return any((p := _skill_md(str(t))) and ngoai in p.parents for t in agent_persona(agent)[0].get("skills") or [])
+
+
+def skill_nap_san(skills) -> str:
+    """specs/013: chọn agent là chạy - chèn sẵn SKILL.md của agent vào vai trò, mọi bộ não (Claude lẫn CLI) đều dùng."""
+    out, con = [], AGENT_SKILL_TRAN
+    for ten in skills or []:
+        p = _skill_md(str(ten))
+        if not p:
+            continue
+        t = p.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").strip()
+        if len(t) <= con:
+            out.append(f"\n\n### Skill `{ten}` (tệp kèm trong {p.parent.as_posix()})\n{t}")
+            con -= len(t)
+        else:   # quá trần: không cắt dở quy trình, chỉ chỉ đường
+            out.append(f"\n\n### Skill `{ten}`: chưa nạp sẵn (quá dài), mở {p.as_posix()} khi việc cần")
+    if not out:
+        return ""
+    return ("\n\n## SKILL ĐÃ NẠP SẴN CHO VAI TRÒ NÀY\nViệc khớp skill nào thì làm theo ngay quy trình của skill đó: không cần "
+            "đọc lại SKILL.md, không chờ người dùng nhắc tên skill, không cần mở skill ngành khác (doc_skill_nganh) cho việc "
+            "skill nạp sẵn đã phủ; cuối câu trả lời ghi đúng tên skill nạp sẵn đã dùng. Tệp kèm (references/, templates/, examples/) mở bằng Read "
+            "hoặc doc_skill(skill=<tên>, tep=<đường dẫn tương đối>); script của skill trong kho chạy bằng chay_ma_kho."
+            + "".join(out))
 
 
 def gio_may() -> str:
@@ -1197,6 +1246,8 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
     bat_dau_ts = time.time()
     # Bộ não định tuyến (specs/011): nhóm công cụ của phiên (chỉ thêm); options()/cli_engines đọc qua contextvar
     nhom = await asyncio.to_thread(dinh_tuyen.nhom_phien, sid, text)
+    if nhom is not None and "kho_skill" not in nhom and agent_dung_kho(agent):   # tệp kèm/script của skill kho (specs/013)
+        nhom = sorted(set(nhom) | {"kho_skill"})
     tok_nhom = dinh_tuyen.NHOM_LUOT.set(nhom)
     async for ev in run_turn(
         prompt,

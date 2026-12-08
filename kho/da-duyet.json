@@ -8,5 +8,20 @@
   "van_tay": "6bfef2850550285614586116cc59e363f0115f64f3302133d874201761b556aa",
   "nguoi": "Claude (rà mã 2026-11-17, specs/002 research)",
   "ngay": "2026-11-17"
+ },
+ "construction/skills/bid-go-no-go": {
+  "van_tay": "72f2f5ae4af2c167a4a1ebdf90b5ca6c6cd0338b140655e69191628431fa4524",
+  "nguoi": "Claude (rà mã 4a50172: chỉ đọc CSV, thư viện chuẩn, không mạng/xoá tệp; specs/013)",
+  "ngay": "2026-12-08"
+ },
+ "construction/skills/pay-application-check": {
+  "van_tay": "2b69ebf67429a666348af7e9ffe5d520dfc20f64b38da04eff464cdf8667ce3c",
+  "nguoi": "Claude (rà mã 4a50172: chỉ đọc CSV, thư viện chuẩn, không mạng/xoá tệp; specs/013)",
+  "ngay": "2026-12-08"
+ },
+ "construction/skills/unit-rate-sanity-check": {
+  "van_tay": "236cf8ff2e080f47158d397455d37fa760dbb8668566ea7369fc06254d26476a",
+  "nguoi": "Claude (rà mã 4a50172: chỉ đọc CSV, thư viện chuẩn, không mạng/xoá tệp; specs/013)",
+  "ngay": "2026-12-08"
  }
 }
