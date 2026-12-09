@@ -223,7 +223,10 @@ async def headroom_kiem() -> str | None:
 def _qua_duoc(dich: str) -> bool:
     """Proxy chuyển tiếp được tới `dich` không: proxy Kuro mở thì phải nằm trong danh sách cho phép; proxy mở sẵn từ
     trước (không biết danh sách) thì chỉ đích https công khai (127.0.0.1 bị chặn)."""
-    cho = _headroom["cho_phep"]
+    p = _headroom["proc"]
+    # Danh sách chỉ đúng khi proxy đang nghe là của Kuro. Kuro mở proxy mà cổng đã bị proxy khác chiếm (vd headroom
+    # agent của Claude Code) thì proxy của Kuro thoát ngay: coi như proxy lạ, kẻo cầu 127.0.0.1 bị từ chối "unsafe upstream".
+    cho = _headroom["cho_phep"] if p and p.poll() is None else None
     return _goc(dich) in cho if cho is not None else dich.startswith("https://")
 
 

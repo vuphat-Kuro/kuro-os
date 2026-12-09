@@ -604,7 +604,9 @@ class Headroom(unittest.TestCase):
         cu = dict(tiet_kiem._headroom)
         P = "http://127.0.0.1:8787"
         try:
-            tiet_kiem._headroom.update(url=P, cho_phep={"https://openrouter.ai", "http://127.0.0.1:31415"})
+            from types import SimpleNamespace
+            song = SimpleNamespace(poll=lambda: None)   # proxy do Kuro mở, đang chạy
+            tiet_kiem._headroom.update(url=P, proc=song, cho_phep={"https://openrouter.ai", "http://127.0.0.1:31415"})
             self.assertEqual(tiet_kiem.headroom_env("claude"), {"ANTHROPIC_BASE_URL": P})
             self.assertEqual(tiet_kiem.headroom_env("anthropic"), {"ANTHROPIC_BASE_URL": P})
             self.assertEqual(tiet_kiem.headroom_env("openrouter"),
@@ -614,6 +616,9 @@ class Headroom(unittest.TestCase):
             self.assertEqual(tiet_kiem.headroom_env("chatgpt"), {})         # Codex đi bằng cờ riêng
             self.assertEqual(tiet_kiem.headroom_env("antigravity"), {})
             self.assertEqual(tiet_kiem.headroom_codex_args(), ["-c", f'openai_base_url="{P}/v1"'])
+            # Kuro mở proxy nhưng cổng đã có proxy lạ (headroom agent của Claude Code): proxy Kuro thoát, danh sách vô hiệu
+            tiet_kiem._headroom["proc"] = SimpleNamespace(poll=lambda: 1)
+            self.assertEqual(tiet_kiem.headroom_env("freellmapi"), {})       # cầu 127.0.0.1 đi thẳng, không bị từ chối
             tiet_kiem._headroom["cho_phep"] = None                          # proxy mở sẵn từ trước: chỉ https công khai
             self.assertIn("ANTHROPIC_CUSTOM_HEADERS", tiet_kiem.headroom_env("deepseek"))
             self.assertEqual(tiet_kiem.headroom_env("ollama"), {})
