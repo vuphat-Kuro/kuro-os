@@ -630,6 +630,34 @@ class Headroom(unittest.TestCase):
             tiet_kiem._headroom.clear()
             tiet_kiem._headroom.update(cu)
 
+    def test_headroom_khong_mo_trung_va_tat_sach(self):
+        """Cổng 8787 đã có proxy khác thì không spawn trùng/không ghi đè allowlist; thoát server tắt sạch proxy do Kuro mở."""
+        import tiet_kiem
+        from unittest import mock
+
+        cu = dict(tiet_kiem._headroom)
+        try:
+            tiet_kiem._headroom.update(proc=None, url=None, cho_phep=None)
+            with mock.patch.object(tiet_kiem, "headroom_bat", return_value=True), \
+                 mock.patch.object(tiet_kiem, "_cong_dang_mo", return_value=True), \
+                 mock.patch.object(tiet_kiem.subprocess, "Popen") as popen_mock:
+                tiet_kiem.headroom_mo()
+                popen_mock.assert_not_called()
+                self.assertIsNone(tiet_kiem._headroom["cho_phep"])
+
+            live_proc = mock.Mock()
+            live_proc.poll.return_value = None
+            tiet_kiem._headroom.update(proc=live_proc, url="http://127.0.0.1:8787", cho_phep={"https://openrouter.ai"})
+            tiet_kiem.headroom_tat()
+            live_proc.terminate.assert_called_once()
+            live_proc.wait.assert_called_once_with(timeout=3)
+            self.assertIsNone(tiet_kiem._headroom["proc"])
+            self.assertIsNone(tiet_kiem._headroom["url"])
+            self.assertIsNone(tiet_kiem._headroom["cho_phep"])
+        finally:
+            tiet_kiem._headroom.clear()
+            tiet_kiem._headroom.update(cu)
+
 
 class Ponytail(unittest.TestCase):
     def test_muc_va_tat(self):

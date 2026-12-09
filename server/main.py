@@ -205,6 +205,7 @@ async def lifespan(app):
     yield
     for t in tasks:
         t.cancel()
+    engine.tiet_kiem.headroom_tat()
 
 
 app = FastAPI(lifespan=lifespan)

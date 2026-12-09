@@ -23,6 +23,7 @@ import functools
 import os
 import re
 import shutil
+import socket
 import subprocess
 from pathlib import Path
 
@@ -174,6 +175,15 @@ def _dich_hang(prov: str) -> str:
     return (config.get_provider_url(prov) or info.get("url") or "").rstrip("/")
 
 
+def _cong_dang_mo(cong: str) -> bool:
+    """Kiểm tra cổng proxy cục bộ đã có tiến trình khác lắng nghe chưa."""
+    try:
+        with socket.create_connection(("127.0.0.1", int(cong)), timeout=0.3):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
 def headroom_exe() -> str | None:
     """headroom.exe: PATH hoặc ~/.local/bin (uv tool install đặt ở đó; Kuro mở từ lối tắt có thể thiếu PATH này)."""
     p = shutil.which("headroom") or Path.home() / ".local" / "bin" / "headroom.exe"
@@ -190,6 +200,9 @@ def headroom_mo() -> None:
     if not headroom_bat() or (p and p.poll() is None):
         return
     cong = os.getenv("KURO_HEADROOM_PORT", "8787").strip() or "8787"
+    if _cong_dang_mo(cong):
+        # Đã có tiến trình Headroom chạy sẵn từ trước: không mở trùng và không ghi đè cho_phep.
+        return
     # Proxy chặn đích 127.0.0.1 (chống SSRF) trừ khi có danh sách cho phép; có danh sách thì CHỈ đích trong đó được qua,
     # nên ghi đủ địa chỉ mọi hãng Kuro biết (kể cả FreeLLMAPI, Ollama chạy trên máy).
     goc = {_goc(u) for u in ["https://api.anthropic.com", "https://api.openai.com", "https://chatgpt.com",
@@ -201,6 +214,23 @@ def headroom_mo() -> None:
                                              env={**os.environ, **HEADROOM_ENV, "HEADROOM_ALLOWED_BASE_URLS": ",".join(sorted(goc))},
                                              stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def headroom_tat() -> None:
+    """Tắt tiến trình Headroom do chính Kuro mở khi thoát server (tránh giữ danh sách cho phép cũ qua lần cập nhật)."""
+    p = _headroom.get("proc")
+    _headroom["proc"] = None
+    _headroom["url"] = None
+    _headroom["cho_phep"] = None
+    if p is not None and p.poll() is None:
+        try:
+            p.terminate()
+            p.wait(timeout=3)
+        except Exception:
+            try:
+                p.kill()
+            except Exception:
+                pass
 
 
 async def headroom_kiem() -> str | None:

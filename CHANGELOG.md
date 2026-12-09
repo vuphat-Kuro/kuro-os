@@ -1,5 +1,11 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.15] - 2026-12-09
+- **Chặn mở trùng proxy Headroom ở cổng `8787` và tắt sạch khi thoát Kuro:**
+  - `server/tiet_kiem.py`: thêm `_cong_dang_mo()` kiểm tra cổng `8787` trước khi mở `headroom.exe` trong `headroom_mo()` để tránh mở trùng và không ghi đè `_headroom["cho_phep"]` khi đã có tiến trình khác giữ cổng; thêm `headroom_tat()`.
+  - `server/main.py`: gọi `engine.tiet_kiem.headroom_tat()` khi thoát server (`lifespan`) để không để lại tiến trình `headroom.exe` giữ cấu hình cũ qua lần cập nhật.
+  - `tests/test_core.py`: thêm `test_headroom_khong_mo_trung_va_tat_sach` trong lớp `Headroom`.
+
 ## [1.9.14] - 2026-12-09
 - **Đồng nhất tên thư mục chuẩn dùng `_` cho cả `99_TEMP\` và `99_TEMP\00_CHUYEN_VIEC\` + danh bạ `DANH_BA.md`:**
   - `server/giao_viec.py`, `server/main.py`, `server/engine.py`, `dashboard/app.js?v=100`, `dashboard/index.html`: `ten_thu_muc()` đổi sang không dấu nối bằng dấu gạch dưới `_` (vd `Nghia_Kieu`, `Hoang_Quoc_Viet`); `dang_ky()` và `kiem_tra()` tự tạo đồng thời `00_CHUYEN_VIEC\<Ten_Chuan>\`, `99_TEMP\<Ten_Chuan>\` và đồng bộ bảng `00_CHUYEN_VIEC\DANH_BA.md` (giữ nguyên biệt danh và vai trò đã điền tay).
