@@ -6062,6 +6062,36 @@
   .btn-pet-img { width: 16px; height: 16px; display: block; }
   .bn-brain-ic { width: 18px; height: 18px; display: block; }
   #btn-pet:not(.is-on) .btn-pet-img { opacity: .5; filter: grayscale(1); }
+  #btn-thong-bao { position: relative; }
+  #tb-badge { position:absolute; top:2px; right:3px; min-width:16px; height:16px; padding:0 4px; border-radius:999px; background:#ef4444; color:#fff; font-size:10px; font-weight:700; line-height:16px; text-align:center; }
+  #tb-badge[hidden] { display:none; }
+  #thong-bao-dialog { width:min(1060px, calc(100vw - 32px)); height:min(720px, calc(100vh - 48px)); padding:0; overflow:hidden; }
+  .tb-wrap { display:flex; flex-direction:column; height:100%; background:var(--panel-solid); color:var(--text); }
+  .tb-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px; border-bottom:1px solid var(--border); }
+  .tb-head h3 { margin:0; font-size:15px; display:flex; align-items:center; gap:8px; }
+  .tb-head-acts { display:flex; align-items:center; gap:8px; }
+  .tb-body { display:flex; flex:1; min-height:0; }
+  .tb-left { width:320px; min-width:250px; border-right:1px solid var(--border); display:flex; flex-direction:column; min-height:0; }
+  .tb-filters { display:flex; flex-wrap:wrap; gap:4px; padding:8px 10px; border-bottom:1px solid var(--border); }
+  .tb-fbtn { border:1px solid var(--border); background:transparent; color:var(--muted); border-radius:999px; padding:3px 9px; font-size:11.5px; cursor:pointer; }
+  .tb-fbtn.active { background:var(--blue-bg); border-color:var(--blue-border); color:var(--text); font-weight:600; }
+  .tb-list { flex:1; overflow-y:auto; padding:6px; display:flex; flex-direction:column; gap:4px; }
+  .tb-item { text-align:left; width:100%; border:1px solid transparent; background:transparent; color:var(--text); border-radius:10px; padding:9px 10px; cursor:pointer; display:flex; flex-direction:column; gap:3px; }
+  .tb-item:hover { background:var(--hover-bg, rgba(128,128,128,.08)); }
+  .tb-item.active { background:var(--blue-bg); border-color:var(--blue-border); }
+  .tb-item-top { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:12.5px; font-weight:600; }
+  .tb-dot { width:8px; height:8px; border-radius:50%; background:#3b82f6; flex-shrink:0; }
+  .tb-item-sub { font-size:11.5px; color:var(--muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .tb-item-meta { font-size:10.5px; color:var(--muted); display:flex; justify-content:space-between; }
+  .tb-right { flex:1; display:flex; flex-direction:column; min-width:0; min-height:0; }
+  .tb-detail-bar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 16px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .tb-detail-meta { font-size:12px; color:var(--muted); }
+  .tb-detail-acts { display:flex; gap:8px; }
+  .tb-detail-content { flex:1; overflow-y:auto; padding:16px 20px; font-size:13.5px; line-height:1.55; }
+  .tb-detail-content table { width:100%; border-collapse:collapse; margin:10px 0; font-size:12.5px; }
+  .tb-detail-content th, .tb-detail-content td { border:1px solid var(--border); padding:6px 8px; text-align:left; }
+  .tb-detail-content th { background:var(--blue-bg); font-weight:600; }
+  .tb-empty { padding:24px; text-align:center; color:var(--muted); font-size:13px; }
 
   @keyframes kuroMiniPulse {
     0%, 100% { transform: scale(1); opacity: 1; }
@@ -6390,6 +6420,11 @@
       <button id="btn-pet" class="btn-hdr" type="button" title="Ẩn/hiện Kuro pet" hidden>
         <span class="btn-icon"><img src="/kuro_os_64.png" alt="" class="btn-pet-img"></span>
         <span class="btn-text">Pet</span>
+      </button>
+      <button id="btn-thong-bao" class="btn-hdr" type="button" title="Trung tâm & Lịch sử thông báo của Kuro Pet">
+        <span class="btn-icon">🔔</span>
+        <span class="btn-text">Thông báo</span>
+        <span id="tb-badge" hidden>0</span>
       </button>
       <button id="btn-token-stats" class="btn-hdr" type="button" title="Quản lý token đã đốt: Kuro, Claude, Codex">
         <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-gauge"/></svg></span>
@@ -7848,8 +7883,45 @@
 <div class="kuro-resize-handle kuro-rh-sw" data-edge="bottom-left"></div>
 <div class="kuro-resize-handle kuro-rh-se" data-edge="bottom-right"></div>
 
+<dialog id="thong-bao-dialog">
+  <div class="tb-wrap">
+    <div class="tb-head">
+      <h3>🔔 Trung tâm &amp; Lịch sử thông báo</h3>
+      <div class="tb-head-acts">
+        <button id="btn-tb-refresh" class="btn-hdr" type="button" title="Tải lại danh sách thông báo">↻ Làm mới</button>
+        <button id="btn-tb-read-all" class="btn-hdr" type="button" title="Đánh dấu tất cả đã đọc">✓ Đã đọc hết</button>
+        <button id="btn-tb-close" class="btn-hdr" type="button" title="Đóng">✕</button>
+      </div>
+    </div>
+    <div class="tb-body">
+      <div class="tb-left">
+        <div class="tb-filters" id="tb-filters">
+          <button type="button" class="tb-fbtn active" data-filter="all">Tất cả</button>
+          <button type="button" class="tb-fbtn" data-filter="unread">Chưa đọc</button>
+          <button type="button" class="tb-fbtn" data-filter="thong_bao">Báo cáo</button>
+          <button type="button" class="tb-fbtn" data-filter="giao_viec">Giao việc</button>
+          <button type="button" class="tb-fbtn" data-filter="nhac">Nhắc việc</button>
+        </div>
+        <div class="tb-list" id="tb-list"><div class="tb-empty">Đang tải thông báo...</div></div>
+      </div>
+      <div class="tb-right">
+        <div class="tb-detail-bar" id="tb-detail-bar" hidden>
+          <div class="tb-detail-meta" id="tb-detail-meta"></div>
+          <div class="tb-detail-acts">
+            <button id="btn-tb-open-file" class="btn-hdr" type="button" hidden>📄 Mở tệp nguồn</button>
+            <button id="btn-tb-ask-kuro" class="btn-hdr" type="button" hidden>💬 Hỏi Kuro xử lý</button>
+          </div>
+        </div>
+        <div class="tb-detail-content" id="tb-detail-content">
+          <div class="tb-empty">Chọn một thông báo ở cột bên trái để xem đầy đủ nội dung.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</dialog>
+
 <script src="pet.js?v=4"></script>
-<script src="app.js?v=100"></script>
+<script src="app.js?v=102"></script>
 <script src="so-tay.js?v=8"></script>
 <script src="bo-nao.js?v=7"></script>
 </body>

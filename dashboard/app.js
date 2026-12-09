@@ -2676,6 +2676,10 @@ function connect() {
         if (window.__petGiaoViec) window.__petGiaoViec(m.ds || []);
         return;
       }
+      if (m.type === "thong_bao") { // thông báo tự động tách kênh 00_THONG_BAO (Pha 2)
+        if (window.__petThongBao) window.__petThongBao(m.ds || []);
+        return;
+      }
       if (m.type === "tu_hoc") {    // Kuro tự học cuối ngày xong (server/bo_nao.py, specs/009)
         if (window.__petBongBong) window.__petBongBong(`🧠 Kuro vừa học ${m.ky_uc || 0} ký ức, ${m.bai_hoc || 0} bài học. Xem ở Bộ não.`, "xong", 12000);
         if (window.__boNaoCapNhat) window.__boNaoCapNhat();
@@ -8328,6 +8332,172 @@ window.__petGiaoViec = function(ds) {
   _petDongTac(x.loai === "tra_lai" ? "ngo" : "nhac");
   window.__petBongBong(mau[0], mau[1], 15000, mau[2] ? () => window.__petDien(mau[2]) : undefined);
 };
+// Thông báo tự động (kênh 00_THONG_BAO riêng): bấm bong bóng -> mở bảng xem đầy đủ + lịch sử
+window.__petThongBao = function(ds) {
+  if (!ds.length || !window.__petBongBong) return;
+  const x = ds[0], them = ds.length > 1 ? ` (+${ds.length - 1} thông báo)` : "";
+  const icon = x.muc_do === "canh" ? "🔔" : (x.muc_do === "xong" ? "✅" : "📢");
+  const loai = (x.muc_do === "canh" || x.muc_do === "xong" || x.muc_do === "moi") ? x.muc_do : "moi";
+  const text = `${icon} ${x.tieu_de}${x.tom_tat ? " - " + _petGon(x.tom_tat, 90) : ""}${them}. Bấm để xem chi tiết.`;
+  _petDongTac(loai === "canh" ? "nhac" : "vay");
+  if (typeof window.__capNhatBadgeThongBao === "function") window.__capNhatBadgeThongBao();
+  window.__petBongBong(text, loai, 18000, () => {
+    if (typeof window.__moLichSuThongBao === "function") window.__moLichSuThongBao(x.uid || null);
+    else window.__petDien(x.lenh_goi_y || `Đọc thông báo (${x.path}) và tóm tắt các mục cần xử lý ngay.`);
+  });
+};
+
+// Trung tâm & Lịch sử thông báo (bảng 2 cột)
+(function initThongBaoCenter() {
+  let _ds = [];
+  let _filter = "all";
+  let _activeUid = null;
+  let _activeItem = null;
+
+  function _setBadge(n) {
+    const b = $("tb-badge");
+    if (!b) return;
+    const count = Number(n) || 0;
+    b.textContent = count > 99 ? "99+" : String(count);
+    b.hidden = count <= 0;
+  }
+
+  async function _taiDanhSach(focusUid = null) {
+    try {
+      const res = await fetch("/api/thong-bao");
+      if (!res.ok) return;
+      const data = await res.json();
+      _ds = Array.isArray(data.ds) ? data.ds : [];
+      _setBadge(data.chua_doc || 0);
+      _renderList();
+      const targetUid = focusUid || _activeUid || (_ds[0] && _ds[0].uid) || null;
+      if (targetUid) await _moChiTiet(targetUid);
+    } catch {}
+  }
+
+  function _renderList() {
+    const el = $("tb-list");
+    if (!el) return;
+    const list = _ds.filter((x) => {
+      if (_filter === "unread") return !x.da_doc;
+      if (_filter === "all") return true;
+      return x.loai === _filter;
+    });
+    if (!list.length) {
+      el.innerHTML = `<div class="tb-empty">Không có thông báo nào trong mục này.</div>`;
+      return;
+    }
+    el.innerHTML = "";
+    list.forEach((x) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tb-item" + (x.uid === _activeUid ? " active" : "");
+      const ic = x.loai === "giao_viec" ? "📨" : (x.loai === "nhac" ? "⏰" : (x.muc_do === "canh" ? "🔔" : "📢"));
+      btn.innerHTML = `
+        <div class="tb-item-top">
+          <span>${ic} ${DOMPurify.sanitize(x.tieu_de || "Thông báo")}</span>
+          ${!x.da_doc ? '<span class="tb-dot" title="Chưa đọc"></span>' : ""}
+        </div>
+        ${x.tom_tat ? `<div class="tb-item-sub">${DOMPurify.sanitize(x.tom_tat)}</div>` : ""}
+        <div class="tb-item-meta"><span>${DOMPurify.sanitize(x.nguon || "")}</span><span>${DOMPurify.sanitize(x.thoi_gian || "")}</span></div>
+      `;
+      btn.onclick = () => _moChiTiet(x.uid);
+      el.appendChild(btn);
+    });
+  }
+
+  async function _moChiTiet(uid) {
+    _activeUid = uid;
+    const contentEl = $("tb-detail-content");
+    const barEl = $("tb-detail-bar");
+    const metaEl = $("tb-detail-meta");
+    const btnOpen = $("btn-tb-open-file");
+    const btnAsk = $("btn-tb-ask-kuro");
+    if (contentEl) contentEl.innerHTML = `<div class="tb-empty">Đang tải chi tiết...</div>`;
+    try {
+      const res = await fetch(`/api/thong-bao/${encodeURIComponent(uid)}`);
+      if (!res.ok) {
+        if (contentEl) contentEl.innerHTML = `<div class="tb-empty">Không đọc được nội dung thông báo này.</div>`;
+        return;
+      }
+      const item = await res.json();
+      _activeItem = item;
+      const inDs = _ds.find((r) => r.uid === uid);
+      if (inDs) inDs.da_doc = true;
+      _setBadge(_ds.filter((r) => !r.da_doc).length);
+      _renderList();
+      if (barEl) barEl.hidden = false;
+      if (metaEl) metaEl.textContent = `${item.nguon || "Hệ thống"} · ${item.thoi_gian || ""}`;
+      if (btnOpen) btnOpen.hidden = !item.path;
+      if (btnAsk) btnAsk.hidden = !(item.lenh_goi_y || item.path);
+      if (contentEl) contentEl.innerHTML = md(item.noi_dung_md || item.tom_tat || "");
+    } catch {
+      if (contentEl) contentEl.innerHTML = `<div class="tb-empty">Lỗi kết nối máy chủ khi tải thông báo.</div>`;
+    }
+  }
+
+  window.__capNhatBadgeThongBao = async function() {
+    try {
+      const res = await fetch("/api/thong-bao");
+      if (!res.ok) return;
+      const data = await res.json();
+      _ds = Array.isArray(data.ds) ? data.ds : [];
+      _setBadge(data.chua_doc || 0);
+    } catch {}
+  };
+
+  window.__moLichSuThongBao = async function(focusUid = null) {
+    const dlg = $("thong-bao-dialog");
+    if (!dlg) return;
+    if (!dlg.open) dlg.showModal();
+    await _taiDanhSach(focusUid);
+  };
+
+  function _bindEvents() {
+    const dlg = $("thong-bao-dialog");
+    const btn = $("btn-thong-bao");
+    if (btn) btn.addEventListener("click", () => window.__moLichSuThongBao(null));
+    const btnClose = $("btn-tb-close");
+    if (btnClose && dlg) btnClose.addEventListener("click", () => dlg.close());
+    const btnRefresh = $("btn-tb-refresh");
+    if (btnRefresh) btnRefresh.addEventListener("click", () => _taiDanhSach(_activeUid));
+    const btnReadAll = $("btn-tb-read-all");
+    if (btnReadAll) {
+      btnReadAll.addEventListener("click", async () => {
+        try {
+          await fetch("/api/thong-bao/da-doc", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid: "all" }) });
+          _ds.forEach((r) => { r.da_doc = true; });
+          _setBadge(0);
+          _renderList();
+        } catch {}
+      });
+    }
+    const btnOpen = $("btn-tb-open-file");
+    if (btnOpen) btnOpen.addEventListener("click", () => { if (_activeItem && _activeItem.path) openFileNative(_activeItem.path); });
+    const btnAsk = $("btn-tb-ask-kuro");
+    if (btnAsk) {
+      btnAsk.addEventListener("click", () => {
+        if (!_activeItem) return;
+        const prompt = _activeItem.lenh_goi_y || `Đọc thông báo (${_activeItem.path}) và tóm tắt các mục cần xử lý ngay.`;
+        if (dlg && dlg.open) dlg.close();
+        if (typeof window.__petDien === "function") window.__petDien(prompt);
+      });
+    }
+    const filters = $("tb-filters");
+    if (filters) {
+      filters.addEventListener("click", (e) => {
+        const b = e.target.closest(".tb-fbtn");
+        if (!b) return;
+        _filter = b.dataset.filter || "all";
+        filters.querySelectorAll(".tb-fbtn").forEach((x) => x.classList.toggle("active", x === b));
+        _renderList();
+      });
+    }
+    setTimeout(() => window.__capNhatBadgeThongBao(), 2500);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", _bindEvents);
+  else _bindEvents();
+})();
 // Nhắc việc / việc hẹn xong: bấm bong bóng -> mở phiên kết quả
 window.__petNhac = function(m) {
   if (!window.__petBongBong) return;

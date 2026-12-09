@@ -27,6 +27,10 @@ TRANG_THAI = {"cho_kiem": "Chờ kiểm", "dang_kiem": "Đang kiểm", "duyet": 
 TOI_DA_CHEP = 200 * 1024 * 1024
 DANH_XUNG = {"anh", "chi", "em", "co", "chu", "bac", "ong", "ba", "a", "c", "e", "sep", "thay"}
 DA_BAO = config.STATE / "giao-viec-da-bao.json"
+THONG_BAO_DIR_NAME = "00_THONG_BAO"
+DA_BAO_TB = config.STATE / "thong-bao-da-bao.json"
+LICH_SU_TB = config.STATE / "lich-su-thong-bao.jsonl"
+_TB_KHOI_DONG_DA_BAO = False
 DESC = ("CHUYỂN VIỆC cho đồng nghiệp kiểm qua ổ X (phiếu chỉ chứa đường dẫn tệp). hanh_dong: "
         "danh_sach (liệt kê đúng tên thư mục chuẩn dùng dấu _ và danh bạ DANH_BA.md trên 00_CHUYEN_VIEC để không chuyển nhầm người) | "
         "gui (tieu_de, nguoi_nhan: đúng tên đồng nghiệp không phải mình, khớp thư mục/danh bạ trong 00_CHUYEN_VIEC, tep: danh sách đường dẫn tệp kết quả, tom_tat, can_kiem) | "
@@ -285,6 +289,9 @@ def dang_ky() -> Path | None:
         work = p.parent.parent / ten
         if not config.la_kho_mang(work):
             work.mkdir(exist_ok=True)
+        tb_dir = thu_muc_thong_bao(p.parent) / ten
+        if not config.la_kho_mang(tb_dir):
+            tb_dir.mkdir(parents=True, exist_ok=True)
         try:
             cap_nhat_danh_ba(
                 p.parent,
@@ -606,6 +613,222 @@ def quet() -> list[dict]:
             out.append({"loai": tt, "id": fm.get("id"), "tieu_de": fm.get("tieu_de"), "ai": fm.get("nguoi_nhan"), "path": str(p)})
     DA_BAO.write_text(json.dumps(da), encoding="utf-8")
     return out
+
+
+def thu_muc_thong_bao(d: Path | None = None) -> Path:
+    """Thư mục kênh thông báo tự động tách riêng khỏi 00_CHUYEN_VIEC (99_TEMP\\00_THONG_BAO)."""
+    base = d if d is not None else thu_muc()
+    return base.parent / THONG_BAO_DIR_NAME
+
+
+def quet_thong_bao() -> list[dict]:
+    """Quét kênh 00_THONG_BAO\\<Ten_Chuan>\\*.md cho Kuro pet.
+    - Thông báo mới hoặc vừa cập nhật (mtime đổi): báo ngay.
+    - Lần quét đầu tiên sau khi mở Kuro: nếu phiếu có nhac_khi_mo: true và cập nhật trong ngày hôm nay thì báo lại 1 lần."""
+    global _TB_KHOI_DONG_DA_BAO
+    me = ten_toi()
+    ten = ten_thu_muc(me)
+    if not me or not ten:
+        return []
+    tb_root = thu_muc_thong_bao()
+    if not vao_duoc(tb_root):
+        return []
+    tb_dir = tb_root / ten
+    if not tb_dir.is_dir():
+        try:
+            cand = [p for p in tb_root.iterdir() if p.is_dir() and cung_nguoi(me, p.name)]
+            if not cand:
+                return []
+            tb_dir = cand[0]
+        except OSError:
+            return []
+    try:
+        da = json.loads(DA_BAO_TB.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        da = {}
+    hom_nay = datetime.now().strftime("%Y-%m-%d")
+    lan_mo_kuro = not _TB_KHOI_DONG_DA_BAO
+    out = []
+    try:
+        files = sorted(tb_dir.glob("*.md"), key=lambda x: x.stat().st_mtime, reverse=True)
+    except OSError:
+        return []
+    for p in files[:50]:
+        try:
+            mtime_ns = p.stat().st_mtime_ns
+            fm, _ = doc_phieu(p)
+        except (OSError, LoiGiaoViec):
+            continue
+        if not fm:
+            continue
+        k = f"{fm.get('id') or p.stem}:{mtime_ns}"
+        nhac_mo = str(fm.get("nhac_khi_mo", "")).strip().lower() in ("true", "1", "yes", "co")
+        cap_nhat_hom_nay = str(fm.get("cap_nhat", "")).strip().startswith(hom_nay)
+        if k in da and not (lan_mo_kuro and nhac_mo and cap_nhat_hom_nay):
+            continue
+        da[k] = 1
+        out.append({
+            "id": fm.get("id") or p.stem,
+            "tieu_de": fm.get("tieu_de") or p.stem,
+            "nguon": fm.get("nguon") or "Hệ thống",
+            "muc_do": fm.get("muc_do") or "moi",
+            "tom_tat": fm.get("tom_tat") or "",
+            "lenh_goi_y": fm.get("lenh_goi_y") or "",
+            "path": str(p),
+        })
+    _TB_KHOI_DONG_DA_BAO = True
+    try:
+        DA_BAO_TB.write_text(json.dumps(da), encoding="utf-8")
+    except OSError:
+        pass
+    return out
+
+
+def _doc_lich_su_tb() -> list[dict]:
+    if not LICH_SU_TB.is_file():
+        return []
+    out = []
+    try:
+        for line in LICH_SU_TB.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+    except OSError:
+        return []
+    return out
+
+
+def _ghi_lich_su_tb_all(rows: list[dict]) -> None:
+    try:
+        LICH_SU_TB.parent.mkdir(parents=True, exist_ok=True)
+        txt = "\n".join(json.dumps(r, ensure_ascii=False) for r in rows[-200:]) + ("\n" if rows else "")
+        LICH_SU_TB.write_text(txt, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def ghi_lich_su_thong_bao(item: dict) -> dict:
+    """Ghi 1 mục vào lịch sử thông báo của Pet (cục bộ state/lich-su-thong-bao.jsonl, tối đa 200 mục)."""
+    import uuid
+    uid = item.get("uid") or f"{datetime.now().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    rec = {
+        "uid": uid,
+        "loai": item.get("loai") or "thong_bao",
+        "id": item.get("id") or uid,
+        "tieu_de": item.get("tieu_de") or "Thông báo mới",
+        "tom_tat": item.get("tom_tat") or "",
+        "muc_do": item.get("muc_do") or "moi",
+        "nguon": item.get("nguon") or "Hệ thống",
+        "path": item.get("path") or "",
+        "lenh_goi_y": item.get("lenh_goi_y") or "",
+        "noi_dung": item.get("noi_dung") or "",
+        "thoi_gian": item.get("thoi_gian") or _bay_gio(),
+        "da_doc": bool(item.get("da_doc", False)),
+    }
+    rows = _doc_lich_su_tb()
+    # Tránh nhân bản cùng 1 tệp + cùng mtime hoặc cùng tiêu đề trong vòng 1 phút
+    for r in reversed(rows[-10:]):
+        if r.get("path") and r.get("path") == rec["path"] and r.get("tieu_de") == rec["tieu_de"] and r.get("thoi_gian") == rec["thoi_gian"]:
+            return r
+    rows.append(rec)
+    _ghi_lich_su_tb_all(rows)
+    return rec
+
+
+def danh_sach_thong_bao(toi_da: int = 100) -> dict:
+    """Trả danh sách lịch sử thông báo (mới nhất lên đầu), tự bổ sung tệp hiện hành trong 00_THONG_BAO nếu chưa có."""
+    rows = _doc_lich_su_tb()
+    seen_paths = {r.get("path") for r in rows if r.get("path")}
+    me = ten_toi()
+    ten = ten_thu_muc(me)
+    if me and ten:
+        tb_root = thu_muc_thong_bao()
+        if vao_duoc(tb_root):
+            tb_dir = tb_root / ten
+            if not tb_dir.is_dir():
+                try:
+                    cands = [p for p in tb_root.iterdir() if p.is_dir() and cung_nguoi(me, p.name)]
+                    tb_dir = cands[0] if cands else tb_dir
+                except OSError:
+                    pass
+            if tb_dir.is_dir():
+                try:
+                    for p in sorted(tb_dir.glob("*.md"), key=lambda x: x.stat().st_mtime, reverse=True)[:30]:
+                        sp = str(p)
+                        if sp in seen_paths:
+                            continue
+                        try:
+                            fm, _ = doc_phieu(p)
+                        except (OSError, LoiGiaoViec):
+                            continue
+                        rec = ghi_lich_su_thong_bao({
+                            "loai": "thong_bao",
+                            "id": fm.get("id") or p.stem,
+                            "tieu_de": fm.get("tieu_de") or p.stem,
+                            "tom_tat": fm.get("tom_tat") or "",
+                            "muc_do": fm.get("muc_do") or "moi",
+                            "nguon": fm.get("nguon") or "Hệ thống",
+                            "path": sp,
+                            "lenh_goi_y": fm.get("lenh_goi_y") or "",
+                            "thoi_gian": fm.get("cap_nhat") or _bay_gio(),
+                            "da_doc": False,
+                        })
+                        rows.append(rec)
+                        seen_paths.add(sp)
+                except OSError:
+                    pass
+    ds = list(reversed(rows))[:toi_da]
+    chua_doc = sum(1 for r in ds if not r.get("da_doc"))
+    return {"ds": ds, "chua_doc": chua_doc}
+
+
+def chi_tiet_thong_bao(uid: str) -> dict | None:
+    """Đọc nội dung đầy đủ (Markdown) của 1 thông báo theo uid và đánh dấu đã đọc."""
+    rows = _doc_lich_su_tb()
+    found = None
+    changed = False
+    for r in rows:
+        if r.get("uid") == uid:
+            found = dict(r)
+            if not r.get("da_doc"):
+                r["da_doc"] = True
+                found["da_doc"] = True
+                changed = True
+            break
+    if found is None:
+        return None
+    if changed:
+        _ghi_lich_su_tb_all(rows)
+    body = found.get("noi_dung") or ""
+    p_str = found.get("path") or ""
+    if p_str:
+        p = Path(p_str)
+        try:
+            if p.is_file():
+                try:
+                    _, body = doc_phieu(p)
+                except LoiGiaoViec:
+                    body = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            pass
+    if not body.strip():
+        body = f"# {found.get('tieu_de')}\n\n{found.get('tom_tat') or '(Không có nội dung chi tiết)'}"
+    found["noi_dung_md"] = body.strip()
+    return found
+
+
+def danh_dau_da_doc(uid: str | None = None) -> int:
+    """Đánh dấu đã đọc 1 thông báo (theo uid) hoặc tất cả (uid=None/'all'). Trả số chưa đọc còn lại."""
+    rows = _doc_lich_su_tb()
+    for r in rows:
+        if not uid or uid == "all" or r.get("uid") == uid:
+            r["da_doc"] = True
+    _ghi_lich_su_tb_all(rows)
+    return sum(1 for r in rows if not r.get("da_doc"))
 
 
 def tra_loi(hanh_dong: str, **kw) -> str:

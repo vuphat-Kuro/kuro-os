@@ -1,5 +1,12 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.17] - 2026-12-09
+- **Kênh thông báo tự động `00_THONG_BAO` tách riêng & Trung tâm Lịch sử thông báo của Kuro Pet:**
+  - `server/giao_viec.py`: bổ sung `thu_muc_thong_bao()`, `quet_thong_bao()` quét kênh `99_TEMP\00_THONG_BAO\<Ten_Chuan>\*.md` (tự tạo thư mục trong `dang_ky()`, chống spam theo `mtime_ns`, hỗ trợ `nhac_khi_mo: true` báo 1 lần khi mở Kuro trong ngày); lưu lịch sử cục bộ `state/lich-su-thong-bao.jsonl` (tối đa 200 mục) với `ghi_lich_su_thong_bao()`, `danh_sach_thong_bao()`, `chi_tiet_thong_bao()` và `danh_dau_da_doc()`.
+  - `server/main.py`: mở rộng `giao_viec_loop()` (quét lần đầu sau 10 s, sau đó 30 s) và `_bao_lich_xong()` để ghi lịch sử cho `giao_viec`, `thong_bao`, `nhac` và phát sự kiện WebSocket `type: "thong_bao"`; thêm 3 API `GET /api/thong-bao`, `GET /api/thong-bao/{uid}` và `POST /api/thong-bao/da-doc`.
+  - `dashboard/index.html`, `dashboard/app.js?v=102`, `dashboard/sw.js` (`kuro-os-v51`), `app_desktop.py`: thêm nút chuông **Thông báo** kèm badge chưa đọc trên header, hộp thoại 2 cột **Trung tâm & Lịch sử thông báo** (lọc Tất cả / Chưa đọc / Báo cáo / Giao việc / Nhắc việc, đọc chi tiết Markdown, mở tệp nguồn, hỏi Kuro xử lý, đánh dấu đã đọc hết), xử lý bong bóng `window.__petThongBao()` và mục **Lịch sử thông báo** trong menu chuột phải của Kuro Pet.
+  - `tests/test_thong_bao.py`: kiểm thử quét tách kênh `00_THONG_BAO`, nhắc khi mở, đồng bộ lịch sử, đọc chi tiết Markdown và đánh dấu đã đọc (`2/2` test đạt).
+
 ## [1.9.16] - 2026-12-09
 - **Sửa lỗi `API Error: 400 Bad Request` khi `Model Free` xử lý tệp PDF, ảnh trong `tool_result` và vượt trần `max_tokens`:**
   - `server/model_free.py`: xử lý an toàn khối `document` (PDF base64/text/binary) trong `tool_result` và `user` (bóc chữ bằng `pypdfium2` + giải mã TCVN3 qua `doc_pdf._chu_trang()`, PDF scan không có chữ trả hướng dẫn mở ảnh PNG `.attachments/pdf_*`, cắt gọn block lạ và giới hạn `tool_result` `MAX_TOOL_RESULT_CHARS = 120_000`); hỗ trợ ảnh trong `tool_result` có tỉa ảnh cũ (`MAX_IMAGES_PER_TURN = 4`, `4 MB`), cache `vision` và `max_completion_tokens` từ danh mục Kilo, ưu tiên model có thị giác khi request có ảnh (`thu_tu_model(..., can_anh=True)`), chặn `max_tokens` theo trần model, bung `error.metadata.raw`/`detail` và ghi log chẩn đoán 4xx.

@@ -1338,6 +1338,11 @@ class PetController:
             self.f._save_state()
             threading.Thread(target=self._xin_khung, daemon=True).start()
 
+    def mo_lich_su_thong_bao(self):
+        """Mở cửa sổ Kuro và bật bảng Trung tâm & Lịch sử thông báo của Pet."""
+        self.mo_kuro("full")
+        self._js("window.__moLichSuThongBao && window.__moLichSuThongBao()", cho=0.35)
+
     def mo_kuro(self, mode: str):
         """Mở cửa sổ chính (đầy đủ hoặc chat nhỏ), đưa lên trước, đặt con trỏ vào ô chat, tắt báo tin mới."""
         def _len_truoc():
@@ -1446,6 +1451,7 @@ class PetController:
                 co = self.cai["co"]
                 them("🖥  Mở Kuro", lambda: self.mo_kuro("full"), dam=True)
                 them("💬  Mở chat nhỏ", lambda: self.mo_kuro("mini"))
+                them("🔔  Lịch sử thông báo", self.mo_lich_su_thong_bao)
                 them("🎤  Nói câu hỏi (giọng nói Windows)", self.noi_cau_hoi)
                 m.Items.Add(ToolStripSeparator())
                 nhanh = ToolStripMenuItem("⚡  Lệnh nhanh")

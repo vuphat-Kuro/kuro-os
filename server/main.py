@@ -165,14 +165,34 @@ async def giao_viec_loop() -> None:
         await asyncio.to_thread(giao_viec.kiem_tra)
     except Exception as e:  # noqa: BLE001
         print(f"[giao-viec] kiểm ổ X: {type(e).__name__}: {e}")
+    lan_dau = True
     while True:
         try:
-            await asyncio.sleep(30)
+            await asyncio.sleep(10 if lan_dau else 30)
             if not giao_viec.KET_NOI["ok"] or not manager.active_connections or not os.getenv("KURO_TEN", "").strip():
                 continue
+            lan_dau = False
             su = await asyncio.to_thread(giao_viec.quet)
             if su:
+                for x in su:
+                    rec = await asyncio.to_thread(giao_viec.ghi_lich_su_thong_bao, {
+                        "loai": "giao_viec",
+                        "id": x.get("id") or "",
+                        "tieu_de": f"{x.get('ai', '')}: {x.get('tieu_de', '')}",
+                        "tom_tat": f"Trạng thái chuyển việc: {x.get('loai', '')}",
+                        "muc_do": "canh" if x.get("loai") == "tra_lai" else ("xong" if x.get("loai") == "duyet" else "moi"),
+                        "nguon": f"Chuyển việc ({x.get('ai', '')})",
+                        "path": x.get("path") or "",
+                        "lenh_goi_y": f"Kiểm phiếu giao việc {x.get('id', '')} ({x.get('path', '')})",
+                    })
+                    x["uid"] = rec["uid"]
                 await manager.broadcast({"type": "giao_viec", "ds": su})
+            tb = await asyncio.to_thread(giao_viec.quet_thong_bao)
+            if tb:
+                for x in tb:
+                    rec = await asyncio.to_thread(giao_viec.ghi_lich_su_thong_bao, {**x, "loai": "thong_bao"})
+                    x["uid"] = rec["uid"]
+                await manager.broadcast({"type": "thong_bao", "ds": tb})
         except asyncio.CancelledError:
             break
         except Exception as e:  # noqa: BLE001 - vòng nền không được chết
@@ -181,7 +201,15 @@ async def giao_viec_loop() -> None:
 
 async def _bao_lich_xong(phien: str, ten: str, ket_qua: str) -> None:
     """Việc hẹn chạy xong (nhắc việc hoặc việc có AI): Kuro pet hiện bong bóng, bấm mở phiên kết quả."""
-    await manager.broadcast({"type": "nhac", "phien": phien, "ten": ten, "text": ket_qua[:400]})
+    rec = await asyncio.to_thread(giao_viec.ghi_lich_su_thong_bao, {
+        "loai": "nhac",
+        "tieu_de": ten or "Nhắc việc",
+        "tom_tat": (ket_qua or "")[:180],
+        "muc_do": "canh",
+        "nguon": "Lịch nhắc Kuro",
+        "noi_dung": ket_qua or "",
+    })
+    await manager.broadcast({"type": "nhac", "uid": rec["uid"], "phien": phien, "ten": ten, "text": ket_qua[:400]})
 
 
 @asynccontextmanager
@@ -519,6 +547,29 @@ async def giao_viec_phan_tich(body: dict):
     """Tách người nhận và nội dung chuyển từ lệnh /chuyen <arg> theo danh sách thư mục thực tế."""
     arg = str((body or {}).get("arg") or "")
     return await asyncio.to_thread(giao_viec.phan_tich_chuyen, arg)
+
+
+@app.get("/api/thong-bao", dependencies=[Depends(local_only)])
+async def api_thong_bao_ds():
+    """Danh sách lịch sử thông báo của Pet (kèm số chưa đọc)."""
+    return await asyncio.to_thread(giao_viec.danh_sach_thong_bao)
+
+
+@app.get("/api/thong-bao/{uid}", dependencies=[Depends(local_only)])
+async def api_thong_bao_chi_tiet(uid: str):
+    """Đọc đầy đủ nội dung Markdown của 1 thông báo và đánh dấu đã đọc."""
+    item = await asyncio.to_thread(giao_viec.chi_tiet_thong_bao, uid)
+    if item is None:
+        raise HTTPException(404, "Không tìm thấy thông báo")
+    return item
+
+
+@app.post("/api/thong-bao/da-doc", dependencies=[Depends(local_only)])
+async def api_thong_bao_da_doc(body: dict | None = None):
+    """Đánh dấu đã đọc 1 thông báo (uid) hoặc toàn bộ (uid='all'/trống)."""
+    uid = ((body or {}).get("uid") or "").strip() or None
+    chua_doc = await asyncio.to_thread(giao_viec.danh_dau_da_doc, uid)
+    return {"ok": True, "chua_doc": chua_doc}
 
 
 DEFAULT_AGY_MODELS = [
