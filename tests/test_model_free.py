@@ -405,10 +405,6 @@ class ProtocolTranslationUnitTests(unittest.TestCase):
         self.assertIn("event: message_stop", streamed)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TuChuyenModel(unittest.TestCase):
     """Tự chuyển model khi chậm: model chọn chậm/429 thì model dự phòng ra chữ trước thắng; đã ra chữ thì không đổi."""
 
@@ -516,3 +512,177 @@ class ChiModelMienPhi(unittest.TestCase):
                 self.assertEqual(chay("claude-sonnet-4-5"), "nvidia/nemotron-3.5-super-vl:free")   # việc nền của Claude Code
             with mock.patch.dict(os.environ, {config.model_key("model_free"): "anthropic/claude-opus-4"}):
                 self.assertEqual(chay("claude-haiku-4-5"), "kilo-auto/free")   # model đã chọn không miễn phí: về mặc định
+
+
+def _make_minimal_pdf(text: str = "") -> bytes:
+    """Tạo PDF hợp lệ tối giản trong bộ nhớ (có chữ nếu text != '', hoặc trang trắng/scan nếu rỗng)."""
+    stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode("latin-1") if text else b""
+    objs = [
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n",
+        f"4 0 obj << /Length {len(stream)} >> stream\n".encode() + stream + b"\nendstream endobj\n",
+        b"5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+    ]
+    pdf = bytearray(b"%PDF-1.4\n")
+    offs = [0]
+    for o in objs:
+        offs.append(len(pdf))
+        pdf.extend(o)
+    xref = len(pdf)
+    pdf.extend(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode())
+    for off in offs[1:]:
+        pdf.extend(f"{off:010d} 00000 n \n".encode())
+    pdf.extend(f"trailer << /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
+    return bytes(pdf)
+
+
+class PdfDocumentImageAndClampTests(unittest.TestCase):
+    """Kiểm tra xử lý khối document (PDF có chữ & PDF scan), ảnh trong tool_result, chặn tràn max_tokens và chọn model thị giác."""
+
+    def setUp(self):
+        self._meta = dict(model_free._MODEL_META)
+        model_free._MODEL_META.clear()
+
+    def tearDown(self):
+        model_free._MODEL_META.clear()
+        model_free._MODEL_META.update(self._meta)
+
+    def test_pdf_document_in_tool_result_and_user_message(self):
+        import base64
+
+        text_pdf_b64 = base64.b64encode(_make_minimal_pdf("Hello Kuro PDF 1234567890")).decode("ascii")
+        scan_pdf_b64 = base64.b64encode(_make_minimal_pdf("")).decode("ascii")
+
+        # 1. PDF có lớp chữ trong tool_result -> trích text, không nhồi raw base64
+        oai_text = model_free.anthropic_to_openai_request({
+            "model": "nvidia/nemotron-3.5-lightning:free",
+            "messages": [
+                {"role": "assistant", "content": [{"type": "tool_use", "id": "tu_1", "name": "Read", "input": {"file_path": "a.pdf"}}]},
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "tu_1",
+                            "content": [
+                                {"type": "text", "text": "File:"},
+                                {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": text_pdf_b64}},
+                            ],
+                        }
+                    ],
+                },
+            ],
+        })
+        tool_msg = next(m for m in oai_text["messages"] if m["role"] == "tool")
+        self.assertIn("Hello Kuro PDF 1234567890", tool_msg["content"])
+        self.assertNotIn(text_pdf_b64[:30], tool_msg["content"])
+
+        # 2. PDF scan không có lớp chữ -> trả hướng dẫn ngắn dùng ảnh PNG / phong_to_pdf, không nhồi raw base64
+        oai_scan = model_free.anthropic_to_openai_request({
+            "model": "nvidia/nemotron-3.5-lightning:free",
+            "messages": [
+                {"role": "assistant", "content": [{"type": "tool_use", "id": "tu_2", "name": "Read", "input": {"file_path": "scan.pdf"}}]},
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "tu_2",
+                            "content": [
+                                {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": scan_pdf_b64}},
+                            ],
+                        }
+                    ],
+                },
+            ],
+        })
+        tool_scan = next(m for m in oai_scan["messages"] if m["role"] == "tool")
+        self.assertIn("PDF scan 1 trang", tool_scan["content"])
+        self.assertIn(".attachments/pdf_*", tool_scan["content"])
+        self.assertNotIn(scan_pdf_b64[:25], json.dumps(oai_scan))
+
+        # 3. Khối document trong user message + khối lạ quá cỡ trong tool_result -> cắt gọn an toàn
+        huge_str = "A" * 5000
+        oai_doc_user = model_free.anthropic_to_openai_request({
+            "model": "kilo-auto/free",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": text_pdf_b64}},
+                    ],
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "tu_3",
+                            "content": [{"type": "custom_blob", "data": huge_str}],
+                        }
+                    ],
+                },
+            ],
+        })
+        self.assertIn("Hello Kuro PDF 1234567890", oai_doc_user["messages"][0]["content"])
+        self.assertIn("<omitted 5000 chars>", oai_doc_user["messages"][1]["content"])
+
+    def test_tool_result_images_allow_vs_text_only_and_pruning(self):
+        img_block = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}}
+        msgs = []
+        for idx in range(6):
+            msgs.append({"role": "assistant", "content": [{"type": "tool_use", "id": f"tu_{idx}", "name": "Read", "input": {}}]})
+            msgs.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"tu_{idx}", "content": [img_block]}]})
+
+        # allow_images=True: giữ ảnh theo sau role=tool và tỉa bớt ảnh cũ chỉ giữ tối đa MAX_IMAGES_PER_TURN ảnh mới nhất
+        oai_vis = model_free.anthropic_to_openai_request({"model": "nvidia/nemotron-3.5-super-vl:free", "messages": msgs}, allow_images=True)
+        kept_imgs = sum(
+            1
+            for m in oai_vis["messages"]
+            if isinstance(m.get("content"), list)
+            for b in m["content"]
+            if isinstance(b, dict) and b.get("type") == "image_url"
+        )
+        self.assertEqual(kept_imgs, model_free.MAX_IMAGES_PER_TURN)
+        # Ảnh ở lượt cuối cùng phải còn nguyên
+        self.assertEqual(oai_vis["messages"][-1]["role"], "user")
+        self.assertEqual(oai_vis["messages"][-1]["content"][1]["image_url"]["url"], "data:image/png;base64,QUJD")
+
+        # allow_images=False (model chỉ nhận text): không phát image_url và có ghi chú rõ
+        oai_txt = model_free.anthropic_to_openai_request({"model": "nvidia/nemotron-3.5-lightning:free", "messages": msgs[:2]}, allow_images=False)
+        self.assertNotIn("image_url", json.dumps(oai_txt))
+        self.assertIn("chỉ hỗ trợ văn bản", oai_txt["messages"][-1]["content"])
+
+    def test_max_tokens_clamp_vision_routing_and_error_extract(self):
+        # Clamp max_tokens theo max_output_tokens của model
+        oai_clamped = model_free.anthropic_to_openai_request(
+            {"model": "liquid/lfm-3-1.7b:free", "max_tokens": 32000, "messages": [{"role": "user", "content": "hi"}]},
+            max_output_tokens=8192,
+        )
+        self.assertEqual(oai_clamped["max_tokens"], 8192)
+
+        # Model routing khi request có ảnh: ưu tiên model có thị giác lên trước model text-only
+        model_free._MODEL_META["nvidia/nemotron-3.5-lightning:free"] = {"vision": False, "max_output_tokens": 65536, "context_length": 1000000}
+        model_free._MODEL_META["nvidia/nemotron-3.5-super-vl:free"] = {"vision": True, "max_output_tokens": 131072, "context_length": 1000000}
+        model_free._MODEL_META["reflection/beam-contributor"] = {"vision": False, "max_output_tokens": 131072, "context_length": 1048576}
+        order = model_free.thu_tu_model(
+            "nvidia/nemotron-3.5-lightning:free",
+            ["nvidia/nemotron-3.5-lightning:free", "reflection/beam-contributor", "nvidia/nemotron-3.5-super-vl:free"],
+            can_anh=True,
+        )
+        self.assertEqual(order[0], "nvidia/nemotron-3.5-super-vl:free")
+
+        # _extract_error_message bung được metadata.raw và detail
+        raw_kilo = json.dumps({
+            "error": {
+                "message": "Provider returned error",
+                "metadata": {"raw": json.dumps({"error": {"message": "Context length exceeded"}})},
+            }
+        })
+        self.assertIn("Context length exceeded", model_free._extract_error_message(raw_kilo, 400))
+        self.assertEqual(model_free._extract_error_message(json.dumps({"detail": "Rejected unsafe upstream"}), 400), "Rejected unsafe upstream")
+
+
+if __name__ == "__main__":
+    unittest.main()

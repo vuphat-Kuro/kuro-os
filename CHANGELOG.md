@@ -1,5 +1,10 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.16] - 2026-12-09
+- **Sửa lỗi `API Error: 400 Bad Request` khi `Model Free` xử lý tệp PDF, ảnh trong `tool_result` và vượt trần `max_tokens`:**
+  - `server/model_free.py`: xử lý an toàn khối `document` (PDF base64/text/binary) trong `tool_result` và `user` (bóc chữ bằng `pypdfium2` + giải mã TCVN3 qua `doc_pdf._chu_trang()`, PDF scan không có chữ trả hướng dẫn mở ảnh PNG `.attachments/pdf_*`, cắt gọn block lạ và giới hạn `tool_result` `MAX_TOOL_RESULT_CHARS = 120_000`); hỗ trợ ảnh trong `tool_result` có tỉa ảnh cũ (`MAX_IMAGES_PER_TURN = 4`, `4 MB`), cache `vision` và `max_completion_tokens` từ danh mục Kilo, ưu tiên model có thị giác khi request có ảnh (`thu_tu_model(..., can_anh=True)`), chặn `max_tokens` theo trần model, bung `error.metadata.raw`/`detail` và ghi log chẩn đoán 4xx.
+  - `tests/test_model_free.py`: bổ sung `PdfDocumentImageAndClampTests` (`15/15` test đạt).
+
 ## [1.9.15] - 2026-12-09
 - **Chặn mở trùng proxy Headroom ở cổng `8787` và tắt sạch khi thoát Kuro:**
   - `server/tiet_kiem.py`: thêm `_cong_dang_mo()` kiểm tra cổng `8787` trước khi mở `headroom.exe` trong `headroom_mo()` để tránh mở trùng và không ghi đè `_headroom["cho_phep"]` khi đã có tiến trình khác giữ cổng; thêm `headroom_tat()`.

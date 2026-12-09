@@ -9,11 +9,12 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import time
 import uuid
-from typing import Any, AsyncIterator
+from typing import Any, AsyncIterator, Callable
 
 import httpx
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -30,15 +31,23 @@ KILO_HEADERS = {
     "X-Title": "Kuro OS",
 }
 
+MAX_DOC_CHARS = 60_000
+MAX_DOC_PAGES = 50
+MAX_TOOL_RESULT_CHARS = 120_000
+MAX_IMAGES_PER_TURN = 4
+MAX_IMAGE_BASE64_BYTES = 4_000_000
+
 CACHE_TTL = 300.0
 _CACHE: dict[str, Any] = {"key": "", "ts": 0.0, "models": [], "error": ""}
 _PROTO_CACHE: dict[str, str] = {}
+_MODEL_META: dict[str, dict[str, Any]] = {}
 
 
 def clear_cache() -> None:
     """Xóa cache danh sách model và bộ nhớ giao thức cổng tuỳ chỉnh."""
     _CACHE.update({"key": "", "ts": 0.0, "models": [], "error": ""})
     _PROTO_CACHE.clear()
+    _MODEL_META.clear()
 
 
 def _join_v1(base: str, suffix: str) -> str:
@@ -94,6 +103,26 @@ def _update_context_cache(models: list[dict[str, Any]]) -> None:
         ctx = _safe_int(m.get("context_length"), 0)
         if mid and ctx > 0:
             config._MODEL_FREE_CONTEXTS[mid] = ctx
+        if mid:
+            _MODEL_META[mid] = {
+                "vision": bool(m.get("vision")),
+                "max_output_tokens": _safe_int(m.get("max_output_tokens"), 0),
+                "context_length": ctx,
+            }
+
+
+def _model_supports_vision(model_id: str) -> bool:
+    key = (model_id or "").strip().lower()
+    meta = _MODEL_META.get(key)
+    if meta is not None and "vision" in meta:
+        return bool(meta["vision"])
+    return any(k in key for k in ("-vl", "omni", "gemma-4", "muse-ember", "particle-1", "openrouter/free"))
+
+
+def _model_max_output(model_id: str) -> int:
+    key = (model_id or "").strip().lower()
+    meta = _MODEL_META.get(key)
+    return int(meta.get("max_output_tokens") or 0) if meta else 0
 
 
 async def list_models(force: bool = False) -> list[dict[str, Any]]:
@@ -125,10 +154,17 @@ async def list_models(force: bool = False) -> list[dict[str, Any]]:
                 seen.add(mid)
                 ten = str(item.get("name") or mid).strip()
                 ctx = _safe_int(item.get("context_length"), 0)
+                arch = item.get("architecture") if isinstance(item.get("architecture"), dict) else {}
+                mods = [str(x).lower() for x in (arch.get("input_modalities") or [])]
+                vision = "image" in mods
+                top = item.get("top_provider") if isinstance(item.get("top_provider"), dict) else {}
+                max_out = _safe_int(top.get("max_completion_tokens") or item.get("max_completion_tokens"), 0)
                 models.append({
                     "id": mid,
                     "ten": ten,
                     "context_length": ctx,
+                    "vision": vision,
+                    "max_output_tokens": max_out,
                     "source": "kilo",
                     "free": True,
                 })
@@ -221,27 +257,138 @@ def _flatten_text_blocks(val: Any) -> str:
     return "\n".join(p for p in parts if p)
 
 
-def _flatten_tool_result_content(val: Any) -> str:
+def _extract_pdf_bytes(raw_bytes: bytes) -> tuple[int, str]:
+    """Trích xuất lớp chữ từ PDF bytes bằng pypdfium2 (tận dụng bộ đổi TCVN3 của doc_pdf nếu có)."""
+    import pypdfium2 as pdfium
+    try:
+        import doc_pdf as _doc_pdf
+    except Exception:
+        _doc_pdf = None
+
+    pdf = pdfium.PdfDocument(raw_bytes)
+    try:
+        total_pages = len(pdf)
+        parts: list[str] = []
+        total_len = 0
+        for i in range(min(total_pages, MAX_DOC_PAGES)):
+            pg = pdf[i]
+            if _doc_pdf is not None:
+                try:
+                    lines = _doc_pdf._chu_trang(pg)
+                    txt = "\n".join(lines).strip()
+                except Exception:
+                    txt = pg.get_textpage().get_text_range().strip()
+            else:
+                txt = pg.get_textpage().get_text_range().strip()
+            if txt:
+                block = f"--- Trang {i + 1} ---\n{txt}"
+                parts.append(block)
+                total_len += len(block)
+                if total_len >= MAX_DOC_CHARS:
+                    break
+        combined = "\n\n".join(parts)
+        if len(combined) > MAX_DOC_CHARS:
+            combined = combined[:MAX_DOC_CHARS]
+        return total_pages, combined.strip()
+    finally:
+        pdf.close()
+
+
+def _extract_document_block(block: dict[str, Any]) -> str:
+    """Chuyển khối Anthropic `document` (PDF/text/binary) thành văn bản gọn, tuyệt đối không đẩy raw base64 vào OpenAI."""
+    src = block.get("source")
+    if not isinstance(src, dict):
+        return "[Tài liệu đính kèm không hợp lệ]"
+    stype = str(src.get("type") or "").lower()
+    media = str(src.get("media_type") or "").lower()
+    data = src.get("data")
+
+    if stype == "text" and isinstance(data, str):
+        if len(data) > MAX_DOC_CHARS:
+            return data[:MAX_DOC_CHARS] + "\n[...đã cắt bớt nội dung tài liệu quá dài...]"
+        return data
+
+    if stype == "base64" and isinstance(data, str):
+        try:
+            raw = base64.b64decode(data, validate=False)
+        except Exception:
+            return f"[Tài liệu {media or 'base64'} không giải mã được]"
+
+        if media == "application/pdf":
+            try:
+                num_pages, txt = _extract_pdf_bytes(raw)
+            except Exception as e:
+                return f"[PDF ({len(raw) / 1048576:.1f} MB): không đọc được nội dung ({type(e).__name__}); cổng Model Free không nhận trực tiếp PDF base64.]"
+            if len(txt) >= 20:
+                note = "\n[...đã cắt bớt vì tài liệu dài...]" if (num_pages > MAX_DOC_PAGES or len(txt) >= MAX_DOC_CHARS) else ""
+                return f"[PDF {num_pages} trang - văn bản trích xuất]\n{txt}{note}"
+            return (
+                f"[PDF scan {num_pages} trang ({len(raw) / 1048576:.1f} MB): không có lớp chữ nhúng và cổng Model Free (OpenAI) "
+                "không nhận trực tiếp khối PDF base64. Hãy mở các ảnh PNG từng trang đã được Kuro tách sẵn trong thư mục "
+                ".attachments/pdf_* (xem đường dẫn ở tin nhắn đầu), hoặc dùng công cụ phong_to_pdf / Python OCR thay vì Read trực tiếp tệp .pdf.]"
+            )
+
+        if media.startswith("text/") or media in ("application/json", "application/xml"):
+            txt = raw.decode("utf-8", errors="replace")
+            if len(txt) > MAX_DOC_CHARS:
+                return txt[:MAX_DOC_CHARS] + "\n[...đã cắt bớt nội dung tài liệu quá dài...]"
+            return txt
+
+        return f"[Tài liệu {media or 'binary'} ({len(raw) / 1024:.0f} KB): cổng Model Free không hỗ trợ gửi trực tiếp dữ liệu nhị phân base64.]"
+
+    return f"[Tài liệu {media or stype or 'unknown'} - không hỗ trợ chuyển trực tiếp qua cổng OpenAI]"
+
+
+def _sanitize_unknown_block(item: Any) -> Any:
+    """Cắt bỏ mọi chuỗi base64/dữ liệu quá dài khỏi block lạ để tránh phình payload gây 400."""
+    if isinstance(item, dict):
+        return {k: _sanitize_unknown_block(v) for k, v in item.items()}
+    if isinstance(item, list):
+        return [_sanitize_unknown_block(x) for x in item]
+    if isinstance(item, str) and len(item) > 2000:
+        return f"<omitted {len(item)} chars>"
+    return item
+
+
+def _cap_tool_text(text: str) -> str:
+    if len(text) > MAX_TOOL_RESULT_CHARS:
+        return text[:MAX_TOOL_RESULT_CHARS] + "\n[...đã cắt bớt nội dung công cụ quá dài để tránh lỗi 400...]"
+    return text
+
+
+def _split_tool_result_content(val: Any) -> tuple[str, list[dict[str, Any]]]:
     if isinstance(val, str):
-        return val
+        return _cap_tool_text(val), []
     if isinstance(val, list):
         out: list[str] = []
+        images: list[dict[str, Any]] = []
         for item in val:
             if isinstance(item, str):
                 out.append(item)
             elif isinstance(item, dict):
-                if item.get("type") == "text" and isinstance(item.get("text"), str):
+                itype = item.get("type")
+                if itype == "text" and isinstance(item.get("text"), str):
                     out.append(item["text"])
-                elif item.get("type") == "image":
-                    out.append("[image]")
+                elif itype == "document":
+                    out.append(_extract_document_block(item))
+                elif itype == "image":
+                    img = _anthropic_image_to_openai(item)
+                    if img:
+                        images.append(img)
+                    out.append("[Ảnh đính kèm từ công cụ]")
                 else:
-                    out.append(json.dumps(item, ensure_ascii=False))
+                    out.append(json.dumps(_sanitize_unknown_block(item), ensure_ascii=False))
             else:
                 out.append(str(item))
-        return "\n".join(out)
+        return _cap_tool_text("\n".join(out)), images
     if val is None:
-        return ""
-    return json.dumps(val, ensure_ascii=False)
+        return "", []
+    return _cap_tool_text(json.dumps(_sanitize_unknown_block(val), ensure_ascii=False)), []
+
+
+def _flatten_tool_result_content(val: Any) -> str:
+    txt, _ = _split_tool_result_content(val)
+    return txt
 
 
 def _anthropic_image_to_openai(block: dict[str, Any]) -> dict[str, Any] | None:
@@ -258,7 +405,33 @@ def _anthropic_image_to_openai(block: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
-def anthropic_to_openai_request(body: dict[str, Any]) -> dict[str, Any]:
+def _prune_old_images(oai_msgs: list[dict[str, Any]]) -> None:
+    """Giữ tối đa MAX_IMAGES_PER_TURN ảnh và MAX_IMAGE_BASE64_BYTES ưu tiên các lượt mới nhất."""
+    kept_count = 0
+    kept_bytes = 0
+    for msg in reversed(oai_msgs):
+        content = msg.get("content")
+        if not isinstance(content, list):
+            continue
+        for i in range(len(content) - 1, -1, -1):
+            b = content[i]
+            if not isinstance(b, dict) or b.get("type") != "image_url":
+                continue
+            url_str = str((b.get("image_url") or {}).get("url") or "")
+            sz = len(url_str)
+            if kept_count < MAX_IMAGES_PER_TURN and (kept_count == 0 or kept_bytes + sz <= MAX_IMAGE_BASE64_BYTES):
+                kept_count += 1
+                kept_bytes += sz
+            else:
+                content[i] = {"type": "text", "text": "[ảnh ở lượt trước đã rút gọn]"}
+
+
+def anthropic_to_openai_request(
+    body: dict[str, Any],
+    *,
+    allow_images: bool = True,
+    max_output_tokens: int = 0,
+) -> dict[str, Any]:
     """Chuyển payload Anthropic `/v1/messages` sang OpenAI `/chat/completions`."""
     model = str(body.get("model") or DEFAULT_MODEL).strip() or DEFAULT_MODEL
     oai_msgs: list[dict[str, Any]] = []
@@ -319,26 +492,52 @@ def anthropic_to_openai_request(body: dict[str, Any]) -> dict[str, Any]:
                     continue
                 btype = b.get("type")
                 if btype == "tool_result":
+                    res_txt, res_imgs = _split_tool_result_content(b.get("content"))
+                    if res_imgs and not allow_images:
+                        res_txt = _cap_tool_text(
+                            res_txt
+                            + "\n[Model hiện tại chỉ hỗ trợ văn bản nên không xem trực tiếp được ảnh; "
+                            "hãy chuyển sang model có thị giác như Nemotron 3.5 Super VL / Gemma 4 31B hoặc dùng OCR/Python]"
+                        )
                     oai_msgs.append({
                         "role": "tool",
                         "tool_call_id": str(b.get("tool_use_id") or ""),
-                        "content": _flatten_tool_result_content(b.get("content")),
+                        "content": res_txt,
                     })
+                    if res_imgs and allow_images:
+                        if not parts:
+                            lead = "Ảnh trả về từ công cụ ở trên:"
+                            texts.append(lead)
+                            parts.append({"type": "text", "text": lead})
+                        parts.extend(res_imgs)
+                        has_image = True
+                elif btype == "document":
+                    doc_txt = _extract_document_block(b)
+                    texts.append(doc_txt)
+                    parts.append({"type": "text", "text": doc_txt})
                 elif btype == "text":
                     t = b.get("text")
                     if isinstance(t, str):
                         texts.append(t)
                         parts.append({"type": "text", "text": t})
                 elif btype == "image":
-                    img = _anthropic_image_to_openai(b)
-                    if img:
-                        has_image = True
-                        parts.append(img)
+                    if allow_images:
+                        img = _anthropic_image_to_openai(b)
+                        if img:
+                            has_image = True
+                            parts.append(img)
+                    else:
+                        txt_note = "[Ảnh đính kèm - model hiện tại chỉ hỗ trợ văn bản]"
+                        texts.append(txt_note)
+                        parts.append({"type": "text", "text": txt_note})
             if parts:
                 if has_image:
                     oai_msgs.append({"role": role, "content": parts})
                 else:
                     oai_msgs.append({"role": role, "content": "\n".join(texts)})
+
+    if allow_images:
+        _prune_old_images(oai_msgs)
 
     out: dict[str, Any] = {
         "model": model,
@@ -346,7 +545,7 @@ def anthropic_to_openai_request(body: dict[str, Any]) -> dict[str, Any]:
         "stream": bool(body.get("stream")),
     }
     if isinstance(body.get("max_tokens"), int) and body["max_tokens"] > 0:
-        out["max_tokens"] = body["max_tokens"]
+        out["max_tokens"] = min(body["max_tokens"], max_output_tokens) if max_output_tokens > 0 else body["max_tokens"]
     for k in ("temperature", "top_p"):
         if body.get(k) is not None:
             out[k] = body[k]
@@ -472,12 +671,32 @@ def _extract_error_message(raw_text: str, status_code: int) -> str:
         j = json.loads(raw_text)
         if isinstance(j, dict):
             err = j.get("error")
-            if isinstance(err, dict) and err.get("message"):
-                return str(err["message"])
-            if isinstance(err, str) and err:
-                return err
-            if j.get("message"):
-                return str(j["message"])
+            base_msg = ""
+            raw_detail = ""
+            if isinstance(err, dict):
+                base_msg = str(err.get("message") or "").strip()
+                raw_meta = (err.get("metadata") or {}).get("raw") if isinstance(err.get("metadata"), dict) else None
+                if isinstance(raw_meta, str) and raw_meta.strip():
+                    try:
+                        inner = json.loads(raw_meta)
+                        if isinstance(inner, dict):
+                            ie = inner.get("error")
+                            raw_detail = str(
+                                (ie.get("message") if isinstance(ie, dict) else ie)
+                                or inner.get("message")
+                                or inner.get("detail")
+                                or ""
+                            ).strip()
+                    except ValueError:
+                        raw_detail = raw_meta.strip()[:200]
+            elif isinstance(err, str) and err.strip():
+                base_msg = err.strip()
+            if not base_msg:
+                base_msg = str(j.get("message") or j.get("detail") or "").strip()
+            if base_msg and raw_detail and raw_detail not in base_msg:
+                return f"{base_msg}: {raw_detail}"[:400]
+            if raw_detail or base_msg:
+                return (raw_detail or base_msg)[:400]
     except ValueError:
         pass
     txt = (raw_text or "").strip()
@@ -826,7 +1045,25 @@ def _ghi_toc_do(model: str, ttft: float | None = None, loi: bool = False) -> Non
         pass
 
 
-def thu_tu_model(chon: str, ds: list[str]) -> list[str]:
+def _body_has_images(body: dict[str, Any]) -> bool:
+    for msg in body.get("messages") or []:
+        if not isinstance(msg, dict):
+            continue
+        content = msg.get("content")
+        if not isinstance(content, list):
+            continue
+        for b in content:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "image":
+                return True
+            if b.get("type") == "tool_result" and isinstance(b.get("content"), list):
+                if any(isinstance(x, dict) and x.get("type") == "image" for x in b["content"]):
+                    return True
+    return False
+
+
+def thu_tu_model(chon: str, ds: list[str], *, can_anh: bool = False) -> list[str]:
     """Model người dùng chọn đứng đầu (trừ khi vừa lỗi), sau là dự phòng: ưu tiên chất lượng rồi tốc độ đã đo."""
     _nap_toc_do()
     now = time.time()
@@ -834,6 +1071,14 @@ def thu_tu_model(chon: str, ds: list[str]) -> list[str]:
     def diem(m: str) -> float:   # giây chữ đầu ước lượng + phạt khi không nằm trong nhóm ưu tiên
         return _TD.get(m, {}).get("ttft", 8.0) + (0 if m in UU_TIEN else 6.0)
     du_phong = sorted((m for m in ds if m != chon and not any(k in m for k in KHONG_DU_PHONG) and not nghi(m)), key=diem)
+    if can_anh:
+        du_anh = [m for m in du_phong if _model_supports_vision(m)]
+        du_khac = [m for m in du_phong if not _model_supports_vision(m)]
+        if _model_supports_vision(chon) and not nghi(chon):
+            return [chon] + du_anh + du_khac
+        if du_anh:
+            return du_anh + ([chon] if not nghi(chon) else []) + du_khac
+        return ([chon] + du_phong) if not nghi(chon) else (du_phong[:1] + [chon] + du_phong[1:])
     return ([chon] + du_phong) if not nghi(chon) else (du_phong[:1] + [chon] + du_phong[1:])
 
 
@@ -861,14 +1106,27 @@ def _co_noi_dung(line: str) -> bool | None:
     return bool(d.get("content") or d.get("reasoning_content") or d.get("reasoning") or d.get("tool_calls"))
 
 
-async def _thu(client: httpx.AsyncClient, endpoint: str, headers: dict, oai_body: dict, model: str):
+async def _thu(
+    client: httpx.AsyncClient,
+    endpoint: str,
+    headers: dict,
+    oai_body: dict,
+    model: str,
+    tao_body: Callable[[str], dict[str, Any]] | None = None,
+):
     """Mở luồng tới một model, chờ tới dòng có nội dung đầu tiên. Trả (model, resp, các dòng đã đọc, iterator, giây)."""
     t, resp = time.monotonic(), None
+    payload = tao_body(model) if tao_body else {**oai_body, "model": model}
     try:
-        resp = await client.send(client.build_request("POST", endpoint, json={**oai_body, "model": model}, headers=headers),
-                                 stream=True)
+        resp = await client.send(client.build_request("POST", endpoint, json=payload, headers=headers), stream=True)
         if resp.status_code >= 400:
-            raise _LoiCong(resp.status_code, (await resp.aread()).decode("utf-8", errors="replace"))
+            raw_err = (await resp.aread()).decode("utf-8", errors="replace")
+            try:
+                p_bytes = len(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            except Exception:
+                p_bytes = 0
+            print(f"[model-free] HTTP {resp.status_code} model={model} bytes={p_bytes}: {_extract_error_message(raw_err, resp.status_code)[:220]}")
+            raise _LoiCong(resp.status_code, raw_err)
         it, dem, json_tho = resp.aiter_lines(), [], False
         async for line in it:
             dem.append(line)
@@ -888,14 +1146,14 @@ async def _thu(client: httpx.AsyncClient, endpoint: str, headers: dict, oai_body
 
 
 async def _dua(client: httpx.AsyncClient, endpoint: str, headers: dict, oai_body: dict, ds: list[str], hedge: float,
-               hedge_dau: float | None = None):
+               hedge_dau: float | None = None, tao_body: Callable[[str], dict[str, Any]] | None = None):
     """hedge_dau: chờ bao lâu mới chạy model thứ hai (mặc định = hedge); 0 = chạy song song ngay."""
     cho, dang, loi_cuoi, t0 = list(ds), {}, None, time.monotonic()
     cho_lan_dau = hedge if hedge_dau is None else hedge_dau
 
     def mo() -> None:
         m = cho.pop(0)
-        dang[asyncio.create_task(_thu(client, endpoint, headers, oai_body, m))] = (m, time.monotonic())
+        dang[asyncio.create_task(_thu(client, endpoint, headers, oai_body, m, tao_body=tao_body))] = (m, time.monotonic())
 
     mo()
     try:
@@ -948,18 +1206,38 @@ async def _dua(client: httpx.AsyncClient, endpoint: str, headers: dict, oai_body
 async def _luong_tu_chuyen(client: httpx.AsyncClient, endpoint: str, headers: dict, oai_body: dict,
                            req_model: str, body: dict) -> Response:
     doi = che_do_tu_chuyen() == "doi"
+    has_images = _body_has_images(body)
     # giu: các lượt dự phòng là CHÍNH model đã chọn (hàng đợi miễn phí mỗi lượt một khác); doi: model khác
-    ds = thu_tu_model(req_model, [x["id"] for x in await list_models()]) if doi else [req_model] * (SONG_SONG_TOI_DA + 1)
+    ds = (
+        thu_tu_model(req_model, [x["id"] for x in await list_models()], can_anh=has_images)
+        if doi
+        else [req_model] * (SONG_SONG_TOI_DA + 1)
+    )
     hedge = min(15.0, 5.0 + estimate_tokens(body) / 10000)   # lời nhắc dài cần thêm thời gian đọc trước khi ra chữ
     # đã đo được model chọn chậm gấp đôi model dự phòng tốt nhất: chạy song song ngay, khỏi chờ hedge mỗi lần gọi
     t_chon, t_du = (_TD.get(m, {}).get("ttft") for m in (ds + [""])[:2])
     hedge_dau = 0.0 if doi and t_chon and t_du and t_chon >= max(2 * t_du, 8.0) else None
+
+    built_cache: dict[tuple[bool, int], dict[str, Any]] = {}
+
+    def tao_body(m: str) -> dict[str, Any]:
+        allow_img = _model_supports_vision(m)
+        max_out = _model_max_output(m)
+        key_b = (allow_img, max_out)
+        base_b = built_cache.get(key_b)
+        if base_b is None:
+            base_b = anthropic_to_openai_request(body, allow_images=allow_img, max_output_tokens=max_out)
+            built_cache[key_b] = base_b
+        return {**base_b, "model": m}
+
     try:
-        model, resp, dem, it, _ = await _dua(client, endpoint, headers, oai_body, ds, hedge, hedge_dau)
+        model, resp, dem, it, _ = await _dua(client, endpoint, headers, oai_body, ds, hedge, hedge_dau, tao_body=tao_body)
     except _LoiCong as e:
         await client.aclose()
+        emsg = _extract_error_message(e.raw, e.status)
+        print(f"[model-free] failover failed HTTP {e.status} model={req_model}: {emsg[:220]}")
         return JSONResponse(status_code=e.status, content=_anthropic_error_payload(
-            _error_type_for_status(e.status), _extract_error_message(e.raw, e.status)))
+            _error_type_for_status(e.status), emsg))
 
     async def noi() -> AsyncIterator[str]:
         for line in dem:
@@ -1009,7 +1287,14 @@ async def handle_messages(body: dict[str, Any]) -> Response:
         if direct is not None:
             return direct
 
-    oai_body = anthropic_to_openai_request(body)
+    if mode == "kilo":
+        oai_body = anthropic_to_openai_request(
+            body,
+            allow_images=_model_supports_vision(req_model),
+            max_output_tokens=_model_max_output(req_model),
+        )
+    else:
+        oai_body = anthropic_to_openai_request(body, allow_images=True)
     endpoint = _join_v1(base, "chat/completions")
     stream = bool(oai_body.get("stream"))
 
@@ -1044,9 +1329,11 @@ async def handle_messages(body: dict[str, Any]) -> Response:
             status = resp.status_code
             await resp.aclose()
             await client.aclose()
+            emsg = _extract_error_message(raw_err, status)
+            print(f"[model-free] HTTP {status} model={req_model} endpoint={endpoint}: {emsg[:220]}")
             return JSONResponse(
                 status_code=status,
-                content=_anthropic_error_payload(_error_type_for_status(status), _extract_error_message(raw_err, status)),
+                content=_anthropic_error_payload(_error_type_for_status(status), emsg),
             )
 
         async def _stream_out() -> AsyncIterator[bytes]:
@@ -1062,9 +1349,11 @@ async def handle_messages(body: dict[str, Any]) -> Response:
     try:
         resp = await client.post(endpoint, json=oai_body, headers=headers)
         if resp.status_code >= 400:
+            emsg = _extract_error_message(resp.text, resp.status_code)
+            print(f"[model-free] HTTP {resp.status_code} model={req_model} endpoint={endpoint}: {emsg[:220]}")
             return JSONResponse(
                 status_code=resp.status_code,
-                content=_anthropic_error_payload(_error_type_for_status(resp.status_code), _extract_error_message(resp.text, resp.status_code)),
+                content=_anthropic_error_payload(_error_type_for_status(resp.status_code), emsg),
             )
         data = resp.json()
         return JSONResponse(status_code=200, content=openai_to_anthropic_response(data, req_model))
