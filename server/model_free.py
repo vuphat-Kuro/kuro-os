@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import time
@@ -778,6 +779,195 @@ async def _try_custom_anthropic(base: str, key: str, body: dict[str, Any]) -> Re
     return Response(content=raw, status_code=status, media_type=media)
 
 
+# ---------- Tự chuyển model khi chậm (chỉ cổng Kilo) ----------
+# Model miễn phí lúc 1 s, lúc 45 s mới ra chữ đầu, hay bị 429. Đua xuất phát lệch: model người dùng chọn chạy trước,
+# quá HEDGE giây chưa ra chữ thì chạy thêm model dự phòng song song, ai ra chữ trước thì thắng, còn lại bị đóng.
+# Chỉ đổi TRƯỚC chữ đầu tiên: đã ra chữ thì không đổi giữa chừng (không lặp, không trộn câu trả lời).
+TOC_DO_FILE = config.STATE / "model-free-toc-do.json"
+HAN_TONG_S = 75.0            # quá hạn mà chưa model nào ra chữ: báo lỗi
+SONG_SONG_TOI_DA = 3
+NGHI_KHI_LOI_S = 180.0       # model vừa 429/5xx/quá chậm: tạm không dùng làm dự phòng
+# shortcut: chất lượng xếp theo danh sách ghi tay (Kilo không cho điểm chất lượng), đổi khi danh sách free đổi
+# hoặc khi có bộ chấm điểm. Model lớn/mạnh trước; model nhỏ và bộ định tuyến không dùng làm dự phòng.
+UU_TIEN = ("nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-super-vl:free", "meta/muse-ember-1.1:free",
+           "google/gemma-4-31b-it:free", "reflection/beam-contributor")
+KHONG_DU_PHONG = ("1.7b", "nano", "scaledown/", "kilo-auto/", "openrouter/free")
+_TD: dict[str, dict[str, float]] = {}   # model -> {"ttft": giây chữ đầu (trung bình trượt), "loi": lúc lỗi gần nhất}
+
+
+def tu_chuyen_bat() -> bool:
+    return os.getenv("KURO_MODEL_FREE_TU_CHUYEN", "1").strip() != "0"
+
+
+def _nap_toc_do() -> None:
+    if not _TD:
+        try:
+            _TD.update(json.loads(TOC_DO_FILE.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+
+
+def _ghi_toc_do(model: str, ttft: float | None = None, loi: bool = False) -> None:
+    d = _TD.setdefault(model, {})
+    if ttft is not None:
+        d["ttft"] = round(ttft if "ttft" not in d else 0.6 * d["ttft"] + 0.4 * ttft, 2)
+    if loi:
+        d["loi"] = time.time()
+    try:
+        TOC_DO_FILE.write_text(json.dumps(_TD, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def thu_tu_model(chon: str, ds: list[str]) -> list[str]:
+    """Model người dùng chọn đứng đầu (trừ khi vừa lỗi), sau là dự phòng: ưu tiên chất lượng rồi tốc độ đã đo."""
+    _nap_toc_do()
+    now = time.time()
+    nghi = lambda m: now - _TD.get(m, {}).get("loi", 0) < NGHI_KHI_LOI_S
+    def diem(m: str) -> float:   # giây chữ đầu ước lượng + phạt khi không nằm trong nhóm ưu tiên
+        return _TD.get(m, {}).get("ttft", 8.0) + (0 if m in UU_TIEN else 6.0)
+    du_phong = sorted((m for m in ds if m != chon and not any(k in m for k in KHONG_DU_PHONG) and not nghi(m)), key=diem)
+    return ([chon] + du_phong) if not nghi(chon) else (du_phong[:1] + [chon] + du_phong[1:])
+
+
+class _LoiCong(Exception):
+    def __init__(self, status: int, raw: str):
+        super().__init__(raw)
+        self.status, self.raw = status, raw
+
+
+def _co_noi_dung(line: str) -> bool | None:
+    """Dòng SSE có chữ/suy nghĩ/gọi công cụ -> True; báo lỗi trong luồng -> None (coi như hỏng); khác -> False."""
+    s = line.strip()
+    if not s.startswith("data:") or s[5:].strip() == "[DONE]":
+        return False
+    try:
+        ch = json.loads(s[5:].strip())
+    except ValueError:
+        return False
+    if not isinstance(ch, dict):
+        return False
+    if ch.get("error"):
+        return None
+    c = (ch.get("choices") or [{}])[0] or {}
+    d = c.get("delta") if isinstance(c.get("delta"), dict) else {}
+    return bool(d.get("content") or d.get("reasoning_content") or d.get("reasoning") or d.get("tool_calls"))
+
+
+async def _thu(client: httpx.AsyncClient, endpoint: str, headers: dict, oai_body: dict, model: str):
+    """Mở luồng tới một model, chờ tới dòng có nội dung đầu tiên. Trả (model, resp, các dòng đã đọc, iterator, giây)."""
+    t, resp = time.monotonic(), None
+    try:
+        resp = await client.send(client.build_request("POST", endpoint, json={**oai_body, "model": model}, headers=headers),
+                                 stream=True)
+        if resp.status_code >= 400:
+            raise _LoiCong(resp.status_code, (await resp.aread()).decode("utf-8", errors="replace"))
+        it, dem, json_tho = resp.aiter_lines(), [], False
+        async for line in it:
+            dem.append(line)
+            co = _co_noi_dung(line)
+            if co is None:
+                raise _LoiCong(502, line)
+            if co:
+                return model, resp, dem, it, time.monotonic() - t
+            json_tho = json_tho or (line.strip().startswith("{"))
+        if json_tho:   # cổng trả một khối JSON thay vì SSE: để bộ chuyển đổi xử lý như cũ
+            return model, resp, dem, it, time.monotonic() - t
+        raise _LoiCong(502, f"{model} trả luồng rỗng")
+    except BaseException:
+        if resp is not None:
+            await resp.aclose()
+        raise
+
+
+async def _dua(client: httpx.AsyncClient, endpoint: str, headers: dict, oai_body: dict, ds: list[str], hedge: float,
+               hedge_dau: float | None = None):
+    """hedge_dau: chờ bao lâu mới chạy model thứ hai (mặc định = hedge); 0 = chạy song song ngay."""
+    cho, dang, loi_cuoi, t0 = list(ds), {}, None, time.monotonic()
+    cho_lan_dau = hedge if hedge_dau is None else hedge_dau
+
+    def mo() -> None:
+        m = cho.pop(0)
+        dang[asyncio.create_task(_thu(client, endpoint, headers, oai_body, m))] = (m, time.monotonic())
+
+    mo()
+    try:
+        while dang or cho:
+            if not dang:
+                mo()
+            con = HAN_TONG_S - (time.monotonic() - t0)
+            if con <= 0:
+                break
+            them = bool(cho) and len(dang) < SONG_SONG_TOI_DA
+            cho_s, cho_lan_dau = (cho_lan_dau, hedge) if cho_lan_dau is not None else (hedge, None)
+            xong, _ = await asyncio.wait(dang, timeout=min(cho_s, con) if them else con, return_when=asyncio.FIRST_COMPLETED)
+            if not xong:
+                for m, bd in dang.values():   # chậm: ghi nhận để lần sau xếp xuống (bỏ lần chạy song song ngay, 0 s)
+                    if time.monotonic() - bd > 0.1:
+                        _ghi_toc_do(m, ttft=time.monotonic() - bd)
+                if them:
+                    mo()
+                continue
+            thang = None
+            for task in xong:
+                m, _ = dang.pop(task)
+                try:
+                    kq = task.result()
+                except _LoiCong as e:
+                    loi_cuoi = e
+                    _ghi_toc_do(m, loi=e.status == 429 or e.status >= 500)
+                    continue
+                except httpx.HTTPError as e:
+                    loi_cuoi = _LoiCong(502, f"Lỗi kết nối tới {m}: {e}")
+                    _ghi_toc_do(m, loi=True)
+                    continue
+                if thang is None:
+                    thang = kq
+                else:
+                    await kq[1].aclose()
+            if thang:
+                _ghi_toc_do(thang[0], ttft=thang[4])
+                return thang
+            if cho and len(dang) < SONG_SONG_TOI_DA:   # có model hỏng: thay ngay, không chờ
+                mo()
+    finally:
+        for task in dang:
+            task.cancel()
+    raise loi_cuoi or _LoiCong(504, f"Chưa model miễn phí nào trả lời sau {HAN_TONG_S:.0f} giây.")
+
+
+async def _luong_tu_chuyen(client: httpx.AsyncClient, endpoint: str, headers: dict, oai_body: dict,
+                           req_model: str, body: dict) -> Response:
+    ds = thu_tu_model(req_model, [x["id"] for x in await list_models()])
+    hedge = min(15.0, 5.0 + estimate_tokens(body) / 10000)   # lời nhắc dài cần thêm thời gian đọc trước khi ra chữ
+    # đã đo được model chọn chậm gấp đôi model dự phòng tốt nhất: chạy song song ngay, khỏi chờ hedge mỗi lần gọi
+    t_chon, t_du = (_TD.get(m, {}).get("ttft") for m in (ds + [""])[:2])
+    hedge_dau = 0.0 if t_chon and t_du and t_chon >= max(2 * t_du, 8.0) else None
+    try:
+        model, resp, dem, it, _ = await _dua(client, endpoint, headers, oai_body, ds, hedge, hedge_dau)
+    except _LoiCong as e:
+        await client.aclose()
+        return JSONResponse(status_code=e.status, content=_anthropic_error_payload(
+            _error_type_for_status(e.status), _extract_error_message(e.raw, e.status)))
+
+    async def noi() -> AsyncIterator[str]:
+        for line in dem:
+            yield line
+        async for line in it:
+            yield line
+
+    async def _stream_out() -> AsyncIterator[bytes]:
+        try:
+            async for chunk in stream_openai_to_anthropic(noi(), req_model):
+                yield chunk.encode("utf-8")
+        finally:
+            await resp.aclose()
+            await client.aclose()
+
+    return StreamingResponse(_stream_out(), status_code=200, media_type="text/event-stream",
+                             headers={"x-kuro-model-free": model})
+
+
 async def handle_messages(body: dict[str, Any]) -> Response:
     """Điểm vào thống nhất cho POST `/api/model-free/v1/messages`."""
     req_model = str(body.get("model") or DEFAULT_MODEL).strip() or DEFAULT_MODEL
@@ -811,6 +1001,9 @@ async def handle_messages(body: dict[str, Any]) -> Response:
 
     timeout = httpx.Timeout(connect=15.0, read=300.0, write=30.0, pool=15.0)
     client = httpx.AsyncClient(timeout=timeout, follow_redirects=(mode == "custom"))
+
+    if stream and mode == "kilo" and tu_chuyen_bat():
+        return await _luong_tu_chuyen(client, endpoint, headers, oai_body, req_model, body)
 
     if stream:
         try:

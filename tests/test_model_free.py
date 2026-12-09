@@ -407,3 +407,63 @@ class ProtocolTranslationUnitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TuChuyenModel(unittest.TestCase):
+    """Tự chuyển model khi chậm: model chọn chậm/429 thì model dự phòng ra chữ trước thắng; đã ra chữ thì không đổi."""
+
+    def _chay(self, kich_ban, ds, hedge=0.3):
+        import httpx
+
+        def sse(txt):
+            return ("data: " + json.dumps({"choices": [{"delta": {"content": txt}}]}) + "\n\ndata: [DONE]\n\n").encode()
+
+        async def handler(req):
+            m = json.loads(req.content)["model"]
+            kieu, tre = kich_ban[m]
+            if kieu == "429":
+                return httpx.Response(429, json={"error": {"message": "quá tải"}})
+            await asyncio.sleep(tre)
+            return httpx.Response(200, content=sse(f"chào từ {m}"), headers={"content-type": "text/event-stream"})
+
+        async def chay():
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+                m, resp, dem, it, giay = await model_free._dua(c, "http://x/v1/chat/completions", {}, {"stream": True}, ds, hedge)
+                await resp.aclose()
+                return m, "".join(dem)
+
+        return asyncio.run(chay())
+
+    def setUp(self):
+        self._td = dict(model_free._TD)
+        model_free._TD.clear()
+        self._f = model_free.TOC_DO_FILE
+        model_free.TOC_DO_FILE = Path(tempfile.mkdtemp()) / "toc-do.json"
+
+    def tearDown(self):
+        model_free._TD.clear()
+        model_free._TD.update(self._td)
+        model_free.TOC_DO_FILE = self._f
+
+    def test_cham_thi_du_phong_thang(self):
+        m, chu = self._chay({"a": ("ok", 2.0), "b": ("ok", 0.05)}, ["a", "b"])
+        self.assertEqual(m, "b")
+        self.assertIn(json.dumps("chào từ b")[1:-1], chu)   # luồng giữ nguyên JSON đã mã hoá
+        self.assertGreater(model_free._TD["a"]["ttft"], 0.2)   # model chậm bị ghi nhận để lần sau xếp xuống
+
+    def test_nhanh_thi_giu_model_chon(self):
+        m, _ = self._chay({"a": ("ok", 0.05), "b": ("ok", 0.05)}, ["a", "b"])
+        self.assertEqual(m, "a")   # model người dùng chọn ra chữ kịp thì không chạy dự phòng
+
+    def test_429_doi_ngay(self):
+        m, _ = self._chay({"a": ("429", 0), "b": ("ok", 0.05)}, ["a", "b"], hedge=30)
+        self.assertEqual(m, "b")   # không phải chờ hết hedge
+        self.assertIn("loi", model_free._TD["a"])
+        # model vừa lỗi: lần sau không đứng đầu, model ưu tiên chất lượng đứng trước model lạ
+        ds = model_free.thu_tu_model("a", ["a", "x/la:free", "nvidia/nemotron-3.5-super-vl:free", "liquid/lfm-3-1.7b:free"])
+        self.assertEqual(ds[:2], ["nvidia/nemotron-3.5-super-vl:free", "a"])
+        self.assertNotIn("liquid/lfm-3-1.7b:free", ds)   # model quá nhỏ không làm dự phòng
+
+    def test_tat_ca_hong(self):
+        with self.assertRaises(model_free._LoiCong):
+            self._chay({"a": ("429", 0), "b": ("429", 0)}, ["a", "b"])
