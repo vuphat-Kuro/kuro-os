@@ -467,3 +467,52 @@ class TuChuyenModel(unittest.TestCase):
     def test_tat_ca_hong(self):
         with self.assertRaises(model_free._LoiCong):
             self._chay({"a": ("429", 0), "b": ("429", 0)}, ["a", "b"])
+
+
+class GiuModel(unittest.TestCase):
+    """Chế độ giu (mặc định): chỉ gọi model đã chọn; chậm thì thêm yêu cầu song song cùng model, 429 thì thử lại."""
+
+    def test_che_do(self):
+        for v, kq in (("", "doi"), ("giu", "giu"), ("1", "doi"), ("doi", "doi"), ("0", "0")):
+            with mock.patch.dict(os.environ, {"KURO_MODEL_FREE_TU_CHUYEN": v}):
+                self.assertEqual(model_free.che_do_tu_chuyen(), kq)
+
+    def test_429_roi_cham_van_cung_model(self):
+        import httpx
+        goi = []
+
+        async def handler(req):
+            goi.append(json.loads(req.content)["model"])
+            n = len(goi)
+            if n == 1:
+                return httpx.Response(429, json={"error": {"message": "quá tải"}})
+            await asyncio.sleep(3.0 if n == 2 else 0.05)   # lượt 2 kẹt hàng đợi, lượt 3 nhanh
+            body = "data: " + json.dumps({"choices": [{"delta": {"content": f"lượt {n}"}}]}) + "\n\ndata: [DONE]\n\n"
+            return httpx.Response(200, content=body.encode(), headers={"content-type": "text/event-stream"})
+
+        async def chay():
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+                m, resp, dem, it, _ = await model_free._dua(c, "http://x/v1/chat/completions", {}, {"stream": True},
+                                                            ["a"] * 4, hedge=0.3)
+                await resp.aclose()
+                return m, "".join(dem)
+
+        with mock.patch.object(model_free, "TOC_DO_FILE", Path(tempfile.mkdtemp()) / "t.json"):
+            m, chu = asyncio.run(chay())
+        self.assertEqual(m, "a")
+        self.assertEqual(set(goi), {"a"})                     # không nhảy sang model khác
+        self.assertIn(json.dumps("lượt 3")[1:-1], chu)       # lượt song song nhanh hơn thắng
+
+
+class ChiModelMienPhi(unittest.TestCase):
+    """Chọn nhóm Model Free thì không bao giờ gọi model Claude/trả phí qua cổng Kilo."""
+
+    def test_doi_ten_ngoai_danh_sach(self):
+        ds = [{"id": "kilo-auto/free"}, {"id": "nvidia/nemotron-3.5-super-vl:free"}]
+        with mock.patch.object(model_free, "list_models", mock.AsyncMock(return_value=ds)):
+            chay = lambda ten: asyncio.run(model_free.model_mien_phi(ten))
+            self.assertEqual(chay("nvidia/nemotron-3.5-super-vl:free"), "nvidia/nemotron-3.5-super-vl:free")
+            with mock.patch.dict(os.environ, {config.model_key("model_free"): "nvidia/nemotron-3.5-super-vl:free"}):
+                self.assertEqual(chay("claude-sonnet-4-5"), "nvidia/nemotron-3.5-super-vl:free")   # việc nền của Claude Code
+            with mock.patch.dict(os.environ, {config.model_key("model_free"): "anthropic/claude-opus-4"}):
+                self.assertEqual(chay("claude-haiku-4-5"), "kilo-auto/free")   # model đã chọn không miễn phí: về mặc định

@@ -795,8 +795,15 @@ KHONG_DU_PHONG = ("1.7b", "nano", "scaledown/", "kilo-auto/", "openrouter/free")
 _TD: dict[str, dict[str, float]] = {}   # model -> {"ttft": giây chữ đầu (trung bình trượt), "loi": lúc lỗi gần nhất}
 
 
+def che_do_tu_chuyen() -> str:
+    """doi (mặc định): đảo giữa các model MIỄN PHÍ của Kilo (không bao giờ sang model trả phí/Claude);
+    giu: chỉ model đã chọn, chậm thì gửi thêm yêu cầu song song tới chính model đó; 0: tắt (đi thẳng như cũ)."""
+    v = os.getenv("KURO_MODEL_FREE_TU_CHUYEN", "doi").strip().lower()
+    return {"giu": "giu", "0": "0", "tat": "0"}.get(v, "doi")
+
+
 def tu_chuyen_bat() -> bool:
-    return os.getenv("KURO_MODEL_FREE_TU_CHUYEN", "1").strip() != "0"
+    return che_do_tu_chuyen() != "0"
 
 
 def _nap_toc_do() -> None:
@@ -929,6 +936,8 @@ async def _dua(client: httpx.AsyncClient, endpoint: str, headers: dict, oai_body
                 _ghi_toc_do(thang[0], ttft=thang[4])
                 return thang
             if cho and len(dang) < SONG_SONG_TOI_DA:   # có model hỏng: thay ngay, không chờ
+                if isinstance(loi_cuoi, _LoiCong) and loi_cuoi.status == 429 and cho[0] == m:
+                    await asyncio.sleep(2.0)   # cùng model vừa 429: chờ chút rồi thử lại, khỏi dội liên tục
                 mo()
     finally:
         for task in dang:
@@ -938,11 +947,13 @@ async def _dua(client: httpx.AsyncClient, endpoint: str, headers: dict, oai_body
 
 async def _luong_tu_chuyen(client: httpx.AsyncClient, endpoint: str, headers: dict, oai_body: dict,
                            req_model: str, body: dict) -> Response:
-    ds = thu_tu_model(req_model, [x["id"] for x in await list_models()])
+    doi = che_do_tu_chuyen() == "doi"
+    # giu: các lượt dự phòng là CHÍNH model đã chọn (hàng đợi miễn phí mỗi lượt một khác); doi: model khác
+    ds = thu_tu_model(req_model, [x["id"] for x in await list_models()]) if doi else [req_model] * (SONG_SONG_TOI_DA + 1)
     hedge = min(15.0, 5.0 + estimate_tokens(body) / 10000)   # lời nhắc dài cần thêm thời gian đọc trước khi ra chữ
     # đã đo được model chọn chậm gấp đôi model dự phòng tốt nhất: chạy song song ngay, khỏi chờ hedge mỗi lần gọi
     t_chon, t_du = (_TD.get(m, {}).get("ttft") for m in (ds + [""])[:2])
-    hedge_dau = 0.0 if t_chon and t_du and t_chon >= max(2 * t_du, 8.0) else None
+    hedge_dau = 0.0 if doi and t_chon and t_du and t_chon >= max(2 * t_du, 8.0) else None
     try:
         model, resp, dem, it, _ = await _dua(client, endpoint, headers, oai_body, ds, hedge, hedge_dau)
     except _LoiCong as e:
@@ -968,6 +979,16 @@ async def _luong_tu_chuyen(client: httpx.AsyncClient, endpoint: str, headers: di
                              headers={"x-kuro-model-free": model})
 
 
+async def model_mien_phi(ten: str) -> str:
+    """Cổng Kilo còn bán cả model trả phí (Claude, GPT...). Claude Code tự gọi tên claude-sonnet/haiku khi người dùng
+    để "Model mặc định" hoặc cho việc nền: đổi mọi tên ngoài danh sách miễn phí về model miễn phí đã chọn."""
+    ds = {x["id"] for x in await list_models()}
+    if ten in ds or (not ds and ten.endswith(":free")):   # không tải được danh sách: vẫn giữ tên miễn phí người dùng chọn
+        return ten
+    chon = (os.getenv(config.model_key("model_free"), "") or "").strip()
+    return chon if chon in ds else DEFAULT_MODEL
+
+
 async def handle_messages(body: dict[str, Any]) -> Response:
     """Điểm vào thống nhất cho POST `/api/model-free/v1/messages`."""
     req_model = str(body.get("model") or DEFAULT_MODEL).strip() or DEFAULT_MODEL
@@ -979,6 +1000,9 @@ async def handle_messages(body: dict[str, Any]) -> Response:
 
     info = upstream_info()
     mode, base, key = info["mode"], info["base"], info["key"]
+    if mode == "kilo":
+        req_model = await model_mien_phi(req_model)
+        body = {**body, "model": req_model}
 
     if mode == "custom" and _PROTO_CACHE.get(base) != "openai":
         direct = await _try_custom_anthropic(base, key, body)
