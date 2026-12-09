@@ -3424,7 +3424,10 @@ $("f").onsubmit = async (e) => {
           const r = await fetch("/api/giao-viec/nguoi-nhan");
           if (r.ok) {
             const d = await r.json();
-            if (Array.isArray(d.nguoi_nhan) && d.nguoi_nhan.length) {
+            if (Array.isArray(d.danh_ba) && d.danh_ba.length) {
+              const items = d.danh_ba.map((x) => x.ghi_chu ? `**${x.thu_muc}** (${x.ghi_chu})` : `**${x.thu_muc}**`);
+              dsTin = `\n\nĐồng nghiệp sẵn sàng nhận việc: ${items.join(", ")}.`;
+            } else if (Array.isArray(d.nguoi_nhan) && d.nguoi_nhan.length) {
               dsTin = `\n\nĐồng nghiệp sẵn sàng nhận việc: **${d.nguoi_nhan.join("**, **")}**.`;
             }
           }

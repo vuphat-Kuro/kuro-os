@@ -1,5 +1,12 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.14] - 2026-12-09
+- **Đồng nhất tên thư mục chuẩn dùng `_` cho cả `99_TEMP\` và `99_TEMP\00_CHUYEN_VIEC\` + danh bạ `DANH_BA.md`:**
+  - `server/giao_viec.py`, `server/main.py`, `server/engine.py`, `dashboard/app.js?v=100`, `dashboard/index.html`: `ten_thu_muc()` đổi sang không dấu nối bằng dấu gạch dưới `_` (vd `Nghia_Kieu`, `Hoang_Quoc_Viet`); `dang_ky()` và `kiem_tra()` tự tạo đồng thời `00_CHUYEN_VIEC\<Ten_Chuan>\`, `99_TEMP\<Ten_Chuan>\` và đồng bộ bảng `00_CHUYEN_VIEC\DANH_BA.md` (giữ nguyên biệt danh và vai trò đã điền tay).
+  - `_khop_nguoi_nhan()` và `phan_tich_chuyen()` đọc thêm tên Kuro, `Tên gọi khác` và `Mã máy` từ `DANH_BA.md`, đồng thời hiển thị kèm `Vai trò / Ghi chú` khi báo trùng tên hoặc liệt kê đồng nghiệp ở `/chuyen` và `GET /api/giao-viec/nguoi-nhan`. `system_append()` nhắc rõ thư mục làm việc chuẩn theo tên Kuro trong `99_TEMP`.
+- **Cập nhật 4 agent chuẩn PKTTC, skill & đặc tả:** đồng bộ quy tắc lưu nháp `99_TEMP\<Ten_Kuro>\` (chưa khai tên mới dùng `<COMPUTERNAME>`) trong `agents/ky-su-boc-bang-nguyen-tu.md`, `agents/ky-su-ke-hoach.md`, `agents/soan-thao-cong-van.md`, `agents/xac-nhan-thanh-quyet-toan.md`, `agents/quy-trinh/*.archify.md`, `skills/soan-thao-cong-van/SKILL.md` và `specs/010-chuyen-viec/spec.md`.
+- **Kiểm thử:** cập nhật `tests/test_core.py` lớp `GiaoViec` kiểm tra tạo song song 2 thư mục, giữ ghi chú/biệt danh khi đồng bộ `DANH_BA.md`, khớp biệt danh/mã máy và không lẫn `DANH_BA.md` vào phiếu (`91/91` test đạt cùng `tests/test_agent_workflow.py`).
+
 ## [1.9.13] - 2026-12-08
 - **Plugin tích hợp sẵn `Model Free` (`goi/model-free/goi.json`):**
   - Cài/gỡ bằng một nút trong **Cài đặt -> Plugins**; khi cài sẽ tự hiện tab **`Model Free`** ngay cạnh nút **`Codex`** trong bảng chọn model và tự ẩn khi gỡ (`server/config.py`, `server/goi.py`, `goi/README.md`).

@@ -495,15 +495,20 @@ async def giao_viec_kiem_tra():
 
 @app.get("/api/giao-viec/nguoi-nhan", dependencies=[Depends(local_only)])
 async def giao_viec_nguoi_nhan():
-    """Danh sách đồng nghiệp có thể nhận việc trên 00_CHUYEN_VIEC."""
+    """Danh sách đồng nghiệp có thể nhận việc trên 00_CHUYEN_VIEC (kèm vai trò/biệt danh từ DANH_BA.md)."""
     def _lay():
         me = giao_viec.ten_toi()
+        goc = giao_viec.thu_muc()
         tat_ca = giao_viec.danh_sach_nguoi_nhan()
+        db = giao_viec.doc_danh_ba(goc) if tat_ca else {}
+        nn = [x for x in tat_ca if not giao_viec.cung_nguoi(me, x)]
         return {
             "ok": bool(me) and bool(tat_ca or giao_viec.KET_NOI.get("ok")),
             "toi": me,
-            "nguoi_nhan": [x for x in tat_ca if not giao_viec.cung_nguoi(me, x)],
+            "thu_muc_lam_viec": str(giao_viec.thu_muc_lam_viec() or ""),
+            "nguoi_nhan": nn,
             "tat_ca": tat_ca,
+            "danh_ba": [db.get(x, {"thu_muc": x, "ten_kuro": x.replace("_", " "), "biet_danh": [], "ma_may": "", "ghi_chu": ""}) for x in nn],
         }
     return await asyncio.to_thread(_lay)
 

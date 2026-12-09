@@ -22,13 +22,14 @@ from pathlib import Path
 import config
 
 MAC_DINH_DIR = r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA\99_TEMP\00_CHUYEN_VIEC"
+DANH_BA_FILE = "DANH_BA.md"
 TRANG_THAI = {"cho_kiem": "Chờ kiểm", "dang_kiem": "Đang kiểm", "duyet": "Duyệt", "tra_lai": "Trả lại"}
 TOI_DA_CHEP = 200 * 1024 * 1024
 DANH_XUNG = {"anh", "chi", "em", "co", "chu", "bac", "ong", "ba", "a", "c", "e", "sep", "thay"}
 DA_BAO = config.STATE / "giao-viec-da-bao.json"
 DESC = ("CHUYỂN VIỆC cho đồng nghiệp kiểm qua ổ X (phiếu chỉ chứa đường dẫn tệp). hanh_dong: "
-        "danh_sach (liệt kê đúng tên thư mục đồng nghiệp trên 00_CHUYEN_VIEC để không chuyển nhầm người) | "
-        "gui (tieu_de, nguoi_nhan: đúng tên đồng nghiệp không phải mình, khớp thư mục trong 00_CHUYEN_VIEC, tep: danh sách đường dẫn tệp kết quả, tom_tat, can_kiem) | "
+        "danh_sach (liệt kê đúng tên thư mục chuẩn dùng dấu _ và danh bạ DANH_BA.md trên 00_CHUYEN_VIEC để không chuyển nhầm người) | "
+        "gui (tieu_de, nguoi_nhan: đúng tên đồng nghiệp không phải mình, khớp thư mục/danh bạ trong 00_CHUYEN_VIEC, tep: danh sách đường dẫn tệp kết quả, tom_tat, can_kiem) | "
         "xem (hộp việc của tôi) | cap_nhat (id, trang_thai: dang_kiem|duyet|tra_lai, ghi_chu - chỉ người nhận) | "
         "gui_lai (id, ghi_chu - người gửi sửa xong gửi lại). Kiểm phiếu: đọc tệp phiếu + từng tệp trong mục Tệp, kiểm theo "
         "skill ngành, rồi cap_nhat duyet hoặc tra_lai kèm ghi chú cụ thể.")
@@ -67,10 +68,18 @@ def chuan_ten(s: str) -> str:
 
 
 def ten_thu_muc(ten: str) -> str:
-    """Tên thư mục của một người: đúng tên đã khai, bỏ dấu ("Kiều Linh Nghĩa" -> "Kieu Linh Nghia")."""
+    """Tên thư mục chuẩn của một người: không dấu, nối từ bằng '_' ("Nghĩa Kiều" -> "Nghia_Kieu")."""
     s = unicodedata.normalize("NFD", (ten or "").replace("đ", "d").replace("Đ", "D"))
     s = "".join(c for c in s if unicodedata.category(c) != "Mn")
-    return " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", s).split()).strip(". ")
+    return "_".join(re.findall(r"[A-Za-z0-9]+", s))
+
+
+def thu_muc_lam_viec(ten: str | None = None) -> Path | None:
+    """Thư mục nháp/làm việc đồng nhất trong 99_TEMP\\<Ten_Chuan>\\ (fallback COMPUTERNAME nếu chưa khai tên)."""
+    ten_chuan = ten_thu_muc((ten if ten is not None else ten_toi()) or os.getenv("COMPUTERNAME", ""))
+    if not ten_chuan:
+        return None
+    return thu_muc().parent / ten_chuan
 
 
 def cung_nguoi(a: str, b: str) -> bool:
@@ -150,14 +159,141 @@ def _can_thu_muc(tao: bool = False) -> Path:
     return d
 
 
+def _tach_cot_md(line: str) -> list[str]:
+    raw = line.strip()
+    if raw.startswith("|"):
+        raw = raw[1:]
+    if raw.endswith("|"):
+        raw = raw[:-1]
+    return [c.replace("\\|", "|").strip() for c in re.split(r"(?<!\\)\|", raw)]
+
+
+def doc_danh_ba(d: Path) -> dict[str, dict]:
+    """Đọc bảng danh bạ từ 00_CHUYEN_VIEC\\DANH_BA.md; trả về {thu_muc: info}."""
+    f = d / DANH_BA_FILE
+    if not f.is_file():
+        return {}
+    try:
+        lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return {}
+    out: dict[str, dict] = {}
+    for line in lines:
+        s = line.strip()
+        if not s.startswith("|"):
+            continue
+        cols = _tach_cot_md(s)
+        if len(cols) < 2:
+            continue
+        c0 = cols[0]
+        if not c0 or c0.lower().startswith("thư mục") or set(c0) <= set("-: "):
+            continue
+        cols += [""] * (6 - len(cols))
+        bd = [x.strip() for x in re.split(r"[,;]+", cols[2]) if x.strip()]
+        out[c0] = {
+            "thu_muc": c0,
+            "ten_kuro": cols[1],
+            "biet_danh": bd,
+            "ma_may": cols[3],
+            "ghi_chu": cols[4],
+            "cap_nhat": cols[5],
+        }
+    return out
+
+
+def _o_md(val: str) -> str:
+    return " ".join(str(val or "").split()).replace("|", "\\|")
+
+
+def cap_nhat_danh_ba(d: Path, ten_chuan: str = "", ten_kuro: str = "", ma_may: str = "",
+                     biet_danh: list[str] | None = None, ghi_chu: str = "") -> Path:
+    """Đồng bộ 00_CHUYEN_VIEC\\DANH_BA.md với các thư mục hiện có; giữ nguyên biệt danh & ghi chú đã điền tay."""
+    db = doc_danh_ba(d)
+    for fn in danh_sach_nguoi_nhan(d):
+        db.setdefault(fn, {
+            "thu_muc": fn,
+            "ten_kuro": fn.replace("_", " "),
+            "biet_danh": [],
+            "ma_may": "",
+            "ghi_chu": "",
+            "cap_nhat": "",
+        })
+    if ten_chuan:
+        cur = db.get(ten_chuan) or {
+            "thu_muc": ten_chuan,
+            "ten_kuro": "",
+            "biet_danh": [],
+            "ma_may": "",
+            "ghi_chu": "",
+            "cap_nhat": "",
+        }
+        if (ten_kuro or "").strip():
+            cur["ten_kuro"] = ten_kuro.strip()
+        elif not cur.get("ten_kuro"):
+            cur["ten_kuro"] = ten_chuan.replace("_", " ")
+        if (ma_may or "").strip():
+            cur["ma_may"] = ma_may.strip()
+        merged_bd: list[str] = []
+        seen_bd: set[str] = set()
+        for item in [*(cur.get("biet_danh") or []), *(biet_danh or [])]:
+            t = str(item or "").strip()
+            k = chuan_ten(t)
+            if t and k not in seen_bd:
+                seen_bd.add(k)
+                merged_bd.append(t)
+        cur["biet_danh"] = merged_bd
+        if (ghi_chu or "").strip():
+            cur["ghi_chu"] = ghi_chu.strip()
+        cur["cap_nhat"] = datetime.now().strftime("%Y-%m-%d")
+        db[ten_chuan] = cur
+
+    header = [
+        "# DANH BẠ CHUYỂN VIỆC & THƯ MỤC LÀM VIỆC (`99_TEMP`)",
+        "",
+        "- Mỗi người dùng **một tên thư mục chuẩn duy nhất** (không dấu, nối bằng `_`) cho cả `99_TEMP\\<Ten_Chuan>\\` (thư mục làm việc/nháp) và `99_TEMP\\00_CHUYEN_VIEC\\<Ten_Chuan>\\` (hộp chuyển việc).",
+        "- Kuro tự thêm/cập nhật dòng của máy mình khi khai **Tên của bạn** hoặc bấm **Kiểm tra kết nối**. Có thể sửa tay cột `Tên gọi khác` (cách nhau bằng dấu phẩy) và `Vai trò / Ghi chú`; Kuro luôn giữ nguyên các nội dung bạn đã điền.",
+        "",
+        "| Thư mục chuẩn | Tên trong Kuro | Tên gọi khác | Mã máy | Vai trò / Ghi chú | Cập nhật |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    rows = []
+    for key in sorted(db):
+        r = db[key]
+        rows.append(
+            "| " + " | ".join([
+                _o_md(r.get("thu_muc") or key),
+                _o_md(r.get("ten_kuro") or ""),
+                _o_md(", ".join(r.get("biet_danh") or [])),
+                _o_md(r.get("ma_may") or ""),
+                _o_md(r.get("ghi_chu") or ""),
+                _o_md(r.get("cap_nhat") or ""),
+            ]) + " |"
+        )
+    out_path = d / DANH_BA_FILE
+    out_path.write_text("\n".join(header + rows) + "\n", encoding="utf-8")
+    return out_path
+
+
 def dang_ky() -> Path | None:
-    """Tạo thư mục của người dùng máy này trong 00_CHUYEN_VIEC. Chưa khai tên / ổ X chưa nối -> None."""
+    """Tạo thư mục chuẩn trong 00_CHUYEN_VIEC, đồng bộ thư mục làm việc trong 99_TEMP và DANH_BA.md."""
     ten = ten_thu_muc(ten_toi())
     if not ten:
         return None
     try:
         p = _can_thu_muc(tao=True) / ten
         p.mkdir(exist_ok=True)
+        work = p.parent.parent / ten
+        if not config.la_kho_mang(work):
+            work.mkdir(exist_ok=True)
+        try:
+            cap_nhat_danh_ba(
+                p.parent,
+                ten_chuan=ten,
+                ten_kuro=ten_toi(),
+                ma_may=os.getenv("COMPUTERNAME", "").strip(),
+            )
+        except OSError:
+            pass
         return p
     except (LoiGiaoViec, OSError):
         return None
@@ -181,19 +317,31 @@ def danh_sach_nguoi_nhan(d: Path | None = None) -> list[str]:
 
 
 def kiem_tra() -> dict:
-    """Kiểm vào được ổ X chưa; được thì tạo thư mục tên mình. Gọi lúc mở Kuro, lưu tên, bấm nút Kiểm tra kết nối."""
+    """Kiểm vào được ổ X chưa; được thì tạo thư mục chuẩn tên mình. Gọi lúc mở Kuro, lưu tên, bấm nút Kiểm tra kết nối."""
     if not ten_thu_muc(ten_toi()):
-        KET_NOI.update(ok=False, tin="Chưa lưu Tên của bạn.", nguoi_nhan=[])
+        KET_NOI.update(ok=False, tin="Chưa lưu Tên của bạn.", nguoi_nhan=[], thu_muc_lam_viec="")
     elif p := dang_ky():
-        KET_NOI.update(ok=True, tin=f"Đã kết nối: {p}", nguoi_nhan=danh_sach_nguoi_nhan(p.parent))
+        work = p.parent.parent / p.name
+        KET_NOI.update(
+            ok=True,
+            tin=f"Đã kết nối: {p} (nháp: {work})",
+            nguoi_nhan=danh_sach_nguoi_nhan(p.parent),
+            thu_muc_lam_viec=str(work),
+        )
     else:
-        KET_NOI.update(ok=False, tin=f"Chưa vào được {thu_muc()} (máy chưa nối mạng công ty / ổ X).", nguoi_nhan=[])
+        KET_NOI.update(ok=False, tin=f"Chưa vào được {thu_muc()} (máy chưa nối mạng công ty / ổ X).", nguoi_nhan=[], thu_muc_lam_viec="")
     KET_NOI["luc"] = _bay_gio()
     return dict(KET_NOI)
 
 
-def _khop_nguoi_nhan(ten: str, ds: list[str], yeu_cau_tu_cuoi: bool = False) -> list[str]:
-    """Khớp tên nhập vào với danh sách thư mục người nhận theo 3 bậc ưu tiên."""
+def _mo_ta_nguoi(x: str, db: dict[str, dict] | None) -> str:
+    gc = ((db or {}).get(x) or {}).get("ghi_chu", "").strip()
+    return f"{x} ({gc})" if gc else x
+
+
+def _khop_nguoi_nhan(ten: str, ds: list[str], yeu_cau_tu_cuoi: bool = False,
+                     danh_ba: dict[str, dict] | None = None) -> list[str]:
+    """Khớp tên nhập vào với danh sách thư mục + danh bạ DANH_BA.md theo 3 bậc ưu tiên."""
     k = chuan_ten(ten)
     if not k:
         return []
@@ -203,43 +351,64 @@ def _khop_nguoi_nhan(ten: str, ds: list[str], yeu_cau_tu_cuoi: bool = False) -> 
         cuoi_raw = (ten or "").strip().split()[-1]
         last_norm = unicodedata.normalize("NFD", cuoi_raw.lower().replace("đ", "d"))
         last_norm = "".join(c for c in last_norm if unicodedata.category(c) != "Mn")
-        last_tu = re.sub(r"[^a-z0-9]+$", "", last_norm)
-        if not last_tu or not re.fullmatch(r"[a-z0-9]+", last_tu):
+        last_norm = re.sub(r"[^a-z0-9]+$", "", last_norm)
+        last_parts = re.findall(r"[a-z0-9]+", last_norm)
+        if not last_parts or not re.fullmatch(r"[a-z0-9]+(?:[_-][a-z0-9]+)*", last_norm):
             return []
-    dung = [x for x in ds if chuan_ten(x) == k]
-    if dung:
-        return dung
-    dung = [
-        x for x in ds
-        if set(k_tu) <= set(chuan_ten(x).split())
-        and (not yeu_cau_tu_cuoi or last_tu in chuan_ten(x).split())
-    ]
+        last_tu = last_parts[-1]
+
+    def _aliases(x: str) -> tuple[list[str], list[str]]:
+        info = (danh_ba or {}).get(x) or {}
+        als = [x]
+        if info.get("ten_kuro"):
+            als.append(info["ten_kuro"])
+        als.extend(info.get("biet_danh") or [])
+        exact = list(als)
+        if info.get("ma_may"):
+            exact.append(info["ma_may"])
+        return als, exact
+
+    dung = [x for x in ds if any(chuan_ten(a) == k for a in _aliases(x)[1])]
     if dung:
         return dung
     dung = []
     for x in ds:
-        f_tu = chuan_ten(x).split()
-        if (len(f_tu) >= 2 and set(f_tu) <= set(k_tu)
-                and k_tu[0] in f_tu and k_tu[-1] in f_tu
-                and (not yeu_cau_tu_cuoi or last_tu in f_tu)):
-            dung.append(x)
+        for a in _aliases(x)[0]:
+            a_tu = chuan_ten(a).split()
+            if a_tu and set(k_tu) <= set(a_tu) and (not yeu_cau_tu_cuoi or last_tu in a_tu):
+                dung.append(x)
+                break
+    if dung:
+        return dung
+    dung = []
+    for x in ds:
+        for a in _aliases(x)[0]:
+            f_tu = chuan_ten(a).split()
+            if (len(f_tu) >= 2 and set(f_tu) <= set(k_tu)
+                    and k_tu[0] in f_tu and k_tu[-1] in f_tu
+                    and (not yeu_cau_tu_cuoi or last_tu in f_tu)):
+                dung.append(x)
+                break
     return dung
 
 
 def _nguoi_nhan(ten: str, d: Path) -> str:
-    """Người nhận -> tên thư mục của họ: khớp đủ tên, không thì khớp các chữ đã gõ ("anh Nghĩa" -> "Nghia Kieu")."""
+    """Người nhận -> tên thư mục chuẩn: khớp tên/biệt danh/mã máy trong DANH_BA.md."""
     ds = danh_sach_nguoi_nhan(d)
-    dung = _khop_nguoi_nhan(ten, ds, yeu_cau_tu_cuoi=False)
+    db = doc_danh_ba(d)
+    dung = _khop_nguoi_nhan(ten, ds, yeu_cau_tu_cuoi=False, danh_ba=db)
     if len(dung) == 1:
         return dung[0]
     if dung:
-        raise LoiGiaoViec(f"'{ten}' khớp nhiều người: {', '.join(sorted(dung))}. Ghi rõ họ tên hơn.")
-    raise LoiGiaoViec(f"Chưa có người nhận '{ten}' trong {d}. Đang có: {', '.join(ds) or '(chưa ai)'}. "
+        mo_ta = ", ".join(_mo_ta_nguoi(x, db) for x in sorted(dung))
+        raise LoiGiaoViec(f"'{ten}' khớp nhiều người: {mo_ta}. Ghi rõ họ tên hơn.")
+    co = ", ".join(_mo_ta_nguoi(x, db) for x in ds)
+    raise LoiGiaoViec(f"Chưa có người nhận '{ten}' trong {d}. Đang có: {co or '(chưa ai)'}. "
                       "Người nhận cần mở Kuro và điền Tên của bạn trong ⚙ Cài đặt khi máy đã nối ổ X.")
 
 
-def phan_tich_chuyen(arg: str, ds: list[str] | None = None) -> dict:
-    """Tách phần sau lệnh /chuyen thành (nguoi_nhan, noi_dung) khớp đúng thư mục người nhận trên ổ X."""
+def phan_tich_chuyen(arg: str, ds: list[str] | None = None, danh_ba: dict[str, dict] | None = None) -> dict:
+    """Tách phần sau lệnh /chuyen thành (nguoi_nhan, noi_dung) khớp đúng thư mục & danh bạ trên ổ X."""
     me = ten_toi()
     if not me:
         return {"ok": False, "ly_do": "chua_khai_ten",
@@ -250,17 +419,21 @@ def phan_tich_chuyen(arg: str, ds: list[str] | None = None) -> dict:
         except LoiGiaoViec as e:
             return {"ok": False, "ly_do": "ket_noi", "loi": str(e)}
         ds = danh_sach_nguoi_nhan(goc)
+        if danh_ba is None:
+            danh_ba = doc_danh_ba(goc)
     else:
         ds = sorted(ds)
+    db = danh_ba or {}
     dong_nghiep = [x for x in ds if not cung_nguoi(me, x)]
+    ds_hien = ", ".join(_mo_ta_nguoi(x, db) for x in dong_nghiep)
     tokens = list(re.finditer(r"\S+", arg or ""))
     if not tokens:
         return {"ok": False, "ly_do": "thieu_ten", "danh_sach": dong_nghiep,
-                "loi": f"Chưa có tên người nhận. Đồng nghiệp sẵn sàng: {', '.join(dong_nghiep) or '(chưa có)'}."}
+                "loi": f"Chưa có tên người nhận. Đồng nghiệp sẵn sàng: {ds_hien or '(chưa có)'}."}
     trung = []
     for n in range(min(6, len(tokens)), 0, -1):
         cand = " ".join(tok.group(0) for tok in tokens[:n])
-        dung = _khop_nguoi_nhan(cand, ds, yeu_cau_tu_cuoi=True)
+        dung = _khop_nguoi_nhan(cand, ds, yeu_cau_tu_cuoi=True, danh_ba=db)
         if len(dung) == 1:
             matched = dung[0]
             noi_dung = (arg or "")[tokens[n - 1].end():].lstrip(" \t:,-–—").strip()
@@ -268,19 +441,20 @@ def phan_tich_chuyen(arg: str, ds: list[str] | None = None) -> dict:
                 return {
                     "ok": False, "ly_do": "tu_gui", "nguoi_nhan": matched, "danh_sach": dong_nghiep,
                     "loi": (f"Bạn đang chọn chuyển cho chính mình ({matched}). Vui lòng chọn đúng đồng nghiệp nhận việc. "
-                            f"Đang có: {', '.join(dong_nghiep) or '(chưa có đồng nghiệp nào khác)'}."),
+                            f"Đang có: {ds_hien or '(chưa có đồng nghiệp nào khác)'}."),
                 }
             return {"ok": True, "nguoi_nhan": matched, "noi_dung": noi_dung, "tu_khop": cand}
         if len(dung) > 1 and not trung:
             trung = dung
     if trung:
+        trung_hien = ", ".join(_mo_ta_nguoi(x, db) for x in trung)
         return {
             "ok": False, "ly_do": "nhieu", "ung_vien": trung, "danh_sach": dong_nghiep,
-            "loi": f"Tên người nhận khớp nhiều người: {', '.join(trung)}. Vui lòng ghi rõ họ tên hơn.",
+            "loi": f"Tên người nhận khớp nhiều người: {trung_hien}. Vui lòng ghi rõ họ tên hơn.",
         }
     return {
         "ok": False, "ly_do": "khong_thay", "danh_sach": dong_nghiep,
-        "loi": (f"Không thấy người nhận phù hợp trên ổ X. Đang có: {', '.join(dong_nghiep) or '(chưa có)'}. "
+        "loi": (f"Không thấy người nhận phù hợp trên ổ X. Đang có: {ds_hien or '(chưa có)'}. "
                 "Người nhận cần mở Kuro và điền 'Tên của bạn' trong ⚙ Cài đặt khi đã nối mạng công ty."),
     }
 
@@ -439,11 +613,16 @@ def tra_loi(hanh_dong: str, **kw) -> str:
     try:
         if hanh_dong == "danh_sach":
             me = ten_toi()
-            tat_ca = danh_sach_nguoi_nhan(_can_thu_muc())
+            goc = _can_thu_muc()
+            tat_ca = danh_sach_nguoi_nhan(goc)
+            db = doc_danh_ba(goc)
+            nn = [x for x in tat_ca if not cung_nguoi(me, x)]
             return json.dumps({
                 "toi": me,
-                "nguoi_nhan": [x for x in tat_ca if not cung_nguoi(me, x)],
+                "thu_muc_lam_viec": str(thu_muc_lam_viec() or ""),
+                "nguoi_nhan": nn,
                 "tat_ca": tat_ca,
+                "danh_ba": [db.get(x, {"thu_muc": x, "ten_kuro": x.replace("_", " "), "biet_danh": [], "ma_may": "", "ghi_chu": ""}) for x in nn],
             }, ensure_ascii=False, indent=1)
         if hanh_dong == "gui":
             kq = gui(kw.get("tieu_de", ""), kw.get("nguoi_nhan", ""), kw.get("tep") or [], kw.get("tom_tat", ""), kw.get("can_kiem", ""))

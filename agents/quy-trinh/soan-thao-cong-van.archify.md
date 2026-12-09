@@ -46,7 +46,7 @@ Agent soạn thảo và xuất bản công văn, tờ trình của Phòng KT-TC 
 | s_vb_3 | Hỏi gộp phần thiếu | Nếu thiếu nơi nhận, trích yếu, căn cứ hoặc số liệu, hỏi gộp một lần; chỗ chưa có đánh dấu `[CẦN BỔ SUNG: ...]`. | wf-van-ban | hoi_gop |
 | s_vb_4 | Nhân bản mẫu chuẩn | Gọi `build_bm03a_document` hoặc `van_ban_engine.py clone` để giữ nguyên logo, lề, cỡ chữ, bảng ký và khối Ý kiến Lãnh đạo. | wf-van-ban | dung_mau |
 | s_vb_5 | Chạy kiem_tra_form.py | Đối chiếu tự động từng chi tiết thể thức với mẫu duyệt. Nếu còn dòng `LỖI`, sửa và dựng lại cho tới khi sạch lỗi. | wf-van-ban | kiem_form |
-| s_vb_6 | Xuất DOCX vào 99_TEMP | Lưu bản thảo `NHAP_*.docx` vào `<NGHIA>\99_TEMP\<COMPUTERNAME>\SOAN_THAO_CONG_VAN\<MaDuAn>\`, không tự xuất PDF. | wf-van-ban | luu_nhap_vb |
+| s_vb_6 | Xuất DOCX vào 99_TEMP | Lưu bản thảo `NHAP_*.docx` vào `<NGHIA>\99_TEMP\<Ten_Kuro>\SOAN_THAO_CONG_VAN\<MaDuAn>\`, không tự xuất PDF. | wf-van-ban | luu_nhap_vb |
 | s_vb_7 | Chuyển kho 04_CONG_VAN | Chỉ khi anh ra lệnh duyệt, chuyển bản chính thức vào `04_CONG_VAN_VA_TRAO_DOI\02_Cong_van_di_va_To_trinh\` và ghi `.db`. | wf-van-ban | luu_chinh_thuc |
 
 ## Cần chuẩn bị gì và nhận về sản phẩm nào? {#dau-vao-ra}
@@ -54,7 +54,7 @@ Agent soạn thảo và xuất bản công văn, tờ trình của Phòng KT-TC 
 | Giai đoạn | Nội dung / Hồ sơ | Vị trí lưu trữ |
 | --- | --- | --- |
 | Đầu vào chuẩn bị | Trích yếu, nơi nhận, căn cứ nội bộ/kỹ thuật, số liệu kèm phụ lục | Tài liệu nguồn hoặc trích xuất từ `.db` văn bản trước |
-| Bản thảo chờ duyệt | Tệp Word `NHAP_*.docx` đã qua kiểm tra `kiem_tra_form.py` {good:Chỉ xuất .docx} | `<NGHIA>\99_TEMP\<COMPUTERNAME>\SOAN_THAO_CONG_VAN\<MaDuAn>\` |
+| Bản thảo chờ duyệt | Tệp Word `NHAP_*.docx` đã qua kiểm tra `kiem_tra_form.py` {good:Chỉ xuất .docx} | `<NGHIA>\99_TEMP\<Ten_Kuro>\SOAN_THAO_CONG_VAN\<MaDuAn>\` |
 | Văn bản ban hành | Tệp gốc đã duyệt phát hành vào hồ sơ dự án | `<NGHIA>\04_KHO_DU_AN\<MaDuAn>\04_CONG_VAN_VA_TRAO_DOI\02_Cong_van_di_va_To_trinh\` |
 | Nhật ký theo dõi | Siêu dữ liệu số văn bản, ngày, trích yếu, người ký để tra cứu lần sau | `<NGHIA>\05_DU_LIEU_SO_NGUYEN_TU\03_DU_LIEU_CHINH_THUC\<MaDuAn>\DB\soan_thao_cong_van.db` |
 

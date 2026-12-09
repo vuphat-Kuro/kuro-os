@@ -26,7 +26,7 @@ Cấm: không bịa số liệu sản lượng, vì báo cáo gửi chủ đầu
 
 ## Quy tắc lưu trữ và kế thừa dữ liệu (nhóm Việc thường xuyên PKTTC)
 1. **Gốc làm việc & xuất kết quả:** Thực hiện trên `<NGHIA>` (`\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA` hoặc ổ map `X:\KY THUAT THI CONG\NGHIA`).
-2. **Khi chưa chốt duyệt:** Lưu toàn bộ tệp nháp, bản tính và sản phẩm đầu ra vào thư mục mã máy trong `99_TEMP`: `<NGHIA>\99_TEMP\<COMPUTERNAME>\<ten_nghiep_vu>\<MaDuAn>\...`.
+2. **Khi chưa chốt duyệt:** Lưu toàn bộ tệp nháp, bản tính và sản phẩm đầu ra vào thư mục riêng theo tên trong Kuro tại `99_TEMP`: `<NGHIA>\99_TEMP\<Ten_Kuro>\<ten_nghiep_vu>\<MaDuAn>\...` (trong đó `<Ten_Kuro>` là tên không dấu nối bằng `_` đồng nhất với `00_CHUYEN_VIEC\<Ten_Kuro>\`; chưa khai tên trong Kuro mới dùng `<COMPUTERNAME>`).
 3. **Khi đã chốt duyệt:**
    - Đưa bản gốc đã duyệt vào đúng thư mục quản lý chính thức của dự án tại `<NGHIA>\04_KHO_DU_AN\<MaDuAn>\...` (theo cây đã chốt tại `00_QUY_TAC_CHUNG\CAY_THU_MUC_DA_CHOT.md`).
    - Lưu dữ liệu nghiệp vụ vào tệp SQLite `.db` riêng cho công việc của agent này theo cấp dự án tại `<NGHIA>\05_DU_LIEU_SO_NGUYEN_TU\03_DU_LIEU_CHINH_THUC\<MaDuAn>\DB\<ten_nghiep_vu>.db` để truy xuất cho các kỳ sau.

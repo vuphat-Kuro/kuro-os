@@ -60,7 +60,7 @@ Agent bóc hồ sơ thiết kế (`TKKT`, `BVTC`) thành bảng dữ liệu nguy
 | Đầu vào chuẩn bị | Hồ sơ thiết kế `TKKT`/`BVTC`, bill đối chiếu, phạm vi Phương Thành | Kho dự án hoặc thư mục anh chỉ định {good:Chỉ đọc} |
 | Lô bóc chờ duyệt | `PHIEU_NOP_LO_BOC.md`, `BAO_CAO_7_BUOC.md`, `du_lieu_lo.db`, `EXCEL` | `02_VUNG_TAM_CHO_DUYET\CHO_DUYET\<MaDuAn>\<LoTheoMaMay>\` |
 | Đề xuất mở rộng trường | Tệp đề xuất trường mới theo mã máy không ghi đè máy khác | `01_YEU_CAU_TRUONG_CHUAN\02_DE_XUAT_TU_CAC_MAY\CHO_TONG_HOP\DXT_*.md` |
-| Nháp cục bộ khác | Tệp trung gian, bản tính thử khi chưa chốt duyệt | `<NGHIA>\99_TEMP\<COMPUTERNAME>\<ten_nghiep_vu>\<MaDuAn>\` |
+| Nháp cục bộ khác | Tệp trung gian, bản tính thử khi chưa chốt duyệt | `<NGHIA>\99_TEMP\<Ten_Kuro>\<ten_nghiep_vu>\<MaDuAn>\` |
 | Dữ liệu chính thức | CSDL nguyên tử theo dự án để các agent khác truy xuất {good:Đã kiểm duyệt} | `05_DU_LIEU_SO_NGUYEN_TU\03_DU_LIEU_CHINH_THUC\<MaDuAn>\DB\` |
 
 ## Ranh giới quyền hạn và nguyên tắc bắt buộc {#ranh-gioi}

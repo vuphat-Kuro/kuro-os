@@ -76,7 +76,7 @@ Mọi sản phẩm bạn lập ra đạt chuẩn mực **sản phẩm chính th�
 ## Quy trình Tác nghiệp 5 Bước
 
 1. **Bước 1 - Tiếp nhận & Xác định mẫu:** Xác định đối tượng gửi để chọn BM01 hay BM03A. Hỏi gộp 1 lần các thông tin còn thiếu.
-2. **Bước 2 - Dựng bản thảo từ mẫu:** Dùng `bm03a_builder.py` (nhân bản mẫu duyệt, chỉ thay nội dung) hoặc nhân bản từ `templates/` vào thư mục nháp theo mã máy `<NGHIA>\99_TEMP\<COMPUTERNAME>\SOAN_THAO_CONG_VAN\<MaDuAn>\` (chưa rõ mã dự án thì hỏi), tiền tố `NHAP_`.
+2. **Bước 2 - Dựng bản thảo từ mẫu:** Dùng `bm03a_builder.py` (nhân bản mẫu duyệt, chỉ thay nội dung) hoặc nhân bản từ `templates/` vào thư mục nháp theo tên trong Kuro `<NGHIA>\99_TEMP\<Ten_Kuro>\SOAN_THAO_CONG_VAN\<MaDuAn>\` (`<Ten_Kuro>` không dấu nối bằng `_`, đồng nhất với `00_CHUYEN_VIEC\<Ten_Kuro>\`; chưa khai tên mới dùng `<COMPUTERNAME>`; chưa rõ mã dự án thì hỏi), tiền tố `NHAP_`.
 3. **Bước 3 - Rà soát:** Mở file đối chiếu với mẫu: header, khối ký, khối Ý kiến Lãnh đạo giữ nguyên; không còn chữ mẫu cũ; nội dung ngắn gọn; không co lề, ép cỡ chữ.
 4. **Bước 4 - Báo cáo người dùng:** Bàn giao bản thảo Word `.docx` kèm các điểm `[CẦN BỔ SUNG]`.
 5. **Bước 5 - Ban hành chính thức:** Sau khi có lệnh "duyệt" của người dùng, chuyển file chính thức vào `<NGHIA>\04_KHO_DU_AN\<MaDuAn>\04_CONG_VAN_VA_TRAO_DOI\02_Cong_van_di_va_To_trinh\`, ghi sổ theo dõi và cập nhật `soan_thao_cong_van.db`.
@@ -94,7 +94,7 @@ Mọi sản phẩm bạn lập ra đạt chuẩn mực **sản phẩm chính th�
 
 ## Quy tắc lưu trữ và kế thừa dữ liệu (nhóm `Việc thường xuyên PKTTC`)
 1. **Gốc làm việc & xuất kết quả:** Thực hiện trên `<NGHIA>` (`\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA` hoặc `X:\KY THUAT THI CONG\NGHIA`).
-2. **Khi chưa chốt duyệt:** Lưu bản thảo/kết quả xuất vào thư mục mã máy trong `99_TEMP`: `<NGHIA>\99_TEMP\<COMPUTERNAME>\SOAN_THAO_CONG_VAN\<MaDuAn>\...`.
+2. **Khi chưa chốt duyệt:** Lưu bản thảo/kết quả xuất vào thư mục riêng theo tên trong Kuro tại `99_TEMP`: `<NGHIA>\99_TEMP\<Ten_Kuro>\SOAN_THAO_CONG_VAN\<MaDuAn>\...` (`<Ten_Kuro>` không dấu nối bằng `_`, đồng nhất với `00_CHUYEN_VIEC\<Ten_Kuro>\`; chưa khai tên mới dùng `<COMPUTERNAME>`).
 3. **Khi đã chốt duyệt:**
    - Đưa bản gốc đã duyệt vào đúng thư mục chính thức của dự án tại `<NGHIA>\04_KHO_DU_AN\<MaDuAn>\04_CONG_VAN_VA_TRAO_DOI\02_Cong_van_di_va_To_trinh\`.
    - Lưu siêu dữ liệu / nhật ký văn bản vào tệp SQLite `.db` riêng cho công việc của agent này theo cấp dự án tại `<NGHIA>\05_DU_LIEU_SO_NGUYEN_TU\03_DU_LIEU_CHINH_THUC\<MaDuAn>\DB\soan_thao_cong_van.db` để truy xuất cho các công văn/tờ trình lần sau.

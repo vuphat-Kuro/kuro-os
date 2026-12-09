@@ -50,14 +50,14 @@ Agent soát và lập hồ sơ xác nhận khối lượng thanh toán, quyết 
 | s_xn_5 | Ghi cau-hoi.md | Thiếu BVTC, thiếu phiếu kỳ trước, lệch BĐH hoặc thiếu biên bản định mức đổ bê tông thì dừng hỏi anh trước khi lập nháp. | wf-xnkl | ghi_cau_hoi |
 | s_xn_6 | Dựng nháp Excel | Copy `MAU_XNKL_KTTC.xlsx`, điền `TTC`, `1.XNKL`, `4.DGTD`; quyết toán thêm `2.VTC (QT)`, `KL_NGUYEN_TU`, `TINH_BO_SUNG_VTC` và `3.VTLC (QT)`. | wf-xnkl | dung_nhap_xlsx |
 | s_xn_7 | Kiểm 3 lớp + ảnh | Chạy `kiem_tra_bo_cuc.py`, `kiem_tra_san_pham.py`, `tinh_lai_excel.py` qua Excel COM rồi xuất ảnh PNG kiểm tra cắt chữ và chữ ký. | wf-xnkl | kiem_3_lop |
-| s_xn_8 | Đưa 04_KHO và chốt .db | Nháp đạt lưu ở `99_TEMP\<COMPUTERNAME>\XNKL_THANH_QUYET_TOAN\`; khi anh chốt mới chuyển `04_KHO_DU_AN` và cập nhật `xnkl_thanh_quyet_toan.db`. | wf-xnkl | luu_duyet_xnkl |
+| s_xn_8 | Đưa 04_KHO và chốt .db | Nháp đạt lưu ở `99_TEMP\<Ten_Kuro>\XNKL_THANH_QUYET_TOAN\`; khi anh chốt mới chuyển `04_KHO_DU_AN` và cập nhật `xnkl_thanh_quyet_toan.db`. | wf-xnkl | luu_duyet_xnkl |
 
 ## Cần chuẩn bị gì và nhận về sản phẩm nào? {#dau-vao-ra}
 
 | Giai đoạn | Nội dung / Hồ sơ | Vị trí lưu trữ |
 | --- | --- | --- |
 | Đầu vào bắt buộc | `ma_du_an`, `ten_doi`, `loai` (`dot`/`qt`), `so_dot`, tệp scan đối chiếu BĐH | Kèm hồ sơ BĐH và DB nguyên tử chính thức của dự án |
-| Nháp giao người soát | `NHAP_*.xlsx`, `ket-qua.json` (`status: dat`), ảnh in thử PNG, `cau-hoi.md` | `<NGHIA>\99_TEMP\<COMPUTERNAME>\XNKL_THANH_QUYET_TOAN\<MaDuAn>\<doi>\<dot>\` |
+| Nháp giao người soát | `NHAP_*.xlsx`, `ket-qua.json` (`status: dat`), ảnh in thử PNG, `cau-hoi.md` | `<NGHIA>\99_TEMP\<Ten_Kuro>\XNKL_THANH_QUYET_TOAN\<MaDuAn>\<doi>\<dot>\` |
 | Hồ sơ đã chốt duyệt | Bản Excel gốc dùng tiếp cho các đợt sau {good:Mở tiếp từ đợt trước} | `<NGHIA>\04_KHO_DU_AN\<MaDuAn>\11_THAU_PHU_VA_DOI_GIAO_KHOAN\03_...` hoặc `04_...` |
 | CSDL kế thừa đợt sau | Khối lượng lũy kế, tiến độ và vật tư đã chốt duyệt | `<NGHIA>\05_DU_LIEU_SO_NGUYEN_TU\03_DU_LIEU_CHINH_THUC\<MaDuAn>\DB\xnkl_thanh_quyet_toan.db` |
 

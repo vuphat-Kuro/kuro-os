@@ -264,17 +264,19 @@ class GiaoViec(unittest.TestCase):
         self.assertIn("Chưa có người nhận", gv.tra_loi("gui", tieu_de="x", nguoi_nhan="Nghĩa", tep=[str(self.tep)]))
         self.assertTrue((gv.thu_muc() / "Phat").is_dir())                  # người gửi tự có thư mục tên không dấu
         self.la("Nghĩa Kiều")
-        self.assertEqual(gv.dang_ky(), gv.thu_muc() / "Nghia Kieu")        # khai tên -> thư mục tên không dấu
+        self.assertEqual(gv.dang_ky(), gv.thu_muc() / "Nghia_Kieu")        # khai tên -> thư mục chuẩn dùng '_'
+        self.assertTrue((gv.thu_muc().parent / "Nghia_Kieu").is_dir())     # đồng nhất thư mục làm việc cùng cấp 99_TEMP
+        self.assertTrue((gv.thu_muc() / gv.DANH_BA_FILE).is_file())        # tự lập danh bạ DANH_BA.md
         self.assertTrue(gv.kiem_tra()["ok"])                                # nút Kiểm tra kết nối
         self.la("Phát")
         kq = gv.gui("XNKL gói G4.8 T11", "anh Nghĩa", [str(self.tep)], "Đã bóc 12 hạng mục", "Đơn giá mục 5")
-        self.assertEqual(Path(kq["path"]).parent.name, "Nghia Kieu")      # "anh Nghĩa" khớp thư mục "Nghia Kieu"
+        self.assertEqual(Path(kq["path"]).parent.name, "Nghia_Kieu")      # "anh Nghĩa" khớp thư mục "Nghia_Kieu"
         self.assertEqual(len(kq["da_chep"]), 1)                           # tệp trên máy -> chép lên thư mục chung
         self.assertTrue(Path(kq["tep"][0]).is_file())
         self.assertEqual(Path(kq["tep"][0]).parent, Path(kq["path"]).parent / kq["id"])
-        (gv.thu_muc() / "Nghia Tran").mkdir()
+        (gv.thu_muc() / "Nghia_Tran").mkdir()
         self.assertIn("khớp nhiều người", gv.tra_loi("gui", tieu_de="x", nguoi_nhan="Nghĩa", tep=[str(self.tep)]))
-        (gv.thu_muc() / "Nghia Tran").rmdir()
+        (gv.thu_muc() / "Nghia_Tran").rmdir()
         self.la("Nghĩa Kiều")
         su = gv.quet()
         self.assertEqual([(x["loai"], x["ai"]) for x in su], [("moi", "Phát")])
@@ -308,45 +310,84 @@ class GiaoViec(unittest.TestCase):
 
     def test_phan_tich_va_chan_chuyen_nham(self):
         gv = self.gv
-        ds = ["Hoang Quoc Viet", "Nghia Kieu", "Nguyen Van A", "Nguyen Van B"]
+        ds = ["Hoang_Quoc_Viet", "Nghia_Kieu", "Nguyen_Van_A", "Nguyen_Van_B"]
         self.la("Nghĩa Kiều")
 
         # Tách đúng tên 3 chữ và giữ trọn nội dung chuyển
         kq = gv.phan_tich_chuyen("Hoàng Quốc Việt thực hiện hồ sơ quyết toán Habico gói MRLT", ds=ds)
         self.assertTrue(kq["ok"])
-        self.assertEqual(kq["nguoi_nhan"], "Hoang Quoc Viet")
+        self.assertEqual(kq["nguoi_nhan"], "Hoang_Quoc_Viet")
         self.assertEqual(kq["noi_dung"], "thực hiện hồ sơ quyết toán Habico gói MRLT")
 
         # Tách đúng khi có danh xưng và dấu hai chấm
         kq2 = gv.phan_tich_chuyen("anh Hoàng Quốc Việt: soát đơn giá mục 5", ds=ds)
         self.assertTrue(kq2["ok"])
-        self.assertEqual(kq2["nguoi_nhan"], "Hoang Quoc Viet")
+        self.assertEqual(kq2["nguoi_nhan"], "Hoang_Quoc_Viet")
         self.assertEqual(kq2["noi_dung"], "soát đơn giá mục 5")
 
         # Phân biệt người cùng họ khi gõ đủ họ tên vs gõ thiếu gây trùng
         kq3 = gv.phan_tich_chuyen("Nguyen Van A soát giúp", ds=ds)
         self.assertTrue(kq3["ok"])
-        self.assertEqual(kq3["nguoi_nhan"], "Nguyen Van A")
+        self.assertEqual(kq3["nguoi_nhan"], "Nguyen_Van_A")
         self.assertEqual(kq3["noi_dung"], "soát giúp")
 
-        kq4 = gv.phan_tich_chuyen("Nguyen soát giúp", ds=ds)
+        db_trung = {
+            "Nguyen_Van_A": {"thu_muc": "Nguyen_Van_A", "ten_kuro": "Nguyen Van A", "biet_danh": [], "ma_may": "", "ghi_chu": "Cầu"},
+            "Nguyen_Van_B": {"thu_muc": "Nguyen_Van_B", "ten_kuro": "Nguyen Van B", "biet_danh": [], "ma_may": "", "ghi_chu": "Đường"},
+        }
+        kq4 = gv.phan_tich_chuyen("Nguyen soát giúp", ds=ds, danh_ba=db_trung)
         self.assertFalse(kq4["ok"])
         self.assertEqual(kq4["ly_do"], "nhieu")
+        self.assertIn("Cầu", kq4["loi"])
+        self.assertIn("Đường", kq4["loi"])
 
         # Chặn tự gửi cho chính mình (kể cả khi gõ tên ngược/đầy đủ)
         kq5 = gv.phan_tich_chuyen("anh Kiều Linh Nghĩa soát mục 5", ds=ds)
         self.assertFalse(kq5["ok"])
         self.assertEqual(kq5["ly_do"], "tu_gui")
 
-        # Kiểm tra hành động danh_sach và gui với tep là str đơn + chặn tự gửi ở backend
+        # Kiểm tra danh bạ DANH_BA.md: giữ ghi chú/biệt danh khi đăng ký lại, khớp theo biệt danh/mã máy, không lẫn vào phiếu
         gv.dang_ky()
-        (gv.thu_muc() / "Hoang Quoc Viet").mkdir(exist_ok=True)
+        (gv.thu_muc() / "Hoang_Quoc_Viet").mkdir(exist_ok=True)
+        gv.cap_nhat_danh_ba(
+            gv.thu_muc(),
+            ten_chuan="Hoang_Quoc_Viet",
+            ten_kuro="Hoang Quoc Viet",
+            ma_may="PC-VIET",
+            biet_danh=["Hoàng Quốc Việt", "Việt"],
+            ghi_chu="Phòng KT-TC",
+        )
+        gv.cap_nhat_danh_ba(
+            gv.thu_muc(),
+            ten_chuan="Nghia_Kieu",
+            ten_kuro="Nghia Kieu",
+            ma_may="NGHIAKIEU",
+            biet_danh=["Kiều Linh Nghĩa", "Phó phòng"],
+            ghi_chu="Phó phòng KT-TC",
+        )
+        gv.dang_ky()   # chạy lại không làm mất biệt danh & ghi chú đã lưu
+        db_doc = gv.doc_danh_ba(gv.thu_muc())
+        self.assertEqual(db_doc["Hoang_Quoc_Viet"]["ghi_chu"], "Phòng KT-TC")
+        self.assertIn("Phó phòng", db_doc["Nghia_Kieu"]["biet_danh"])
+
+        # Khớp theo biệt danh và mã máy khi ở góc nhìn người gửi khác
+        self.la("Phát")
+        self.assertEqual(gv.phan_tich_chuyen("Phó phòng xem giúp")["nguoi_nhan"], "Nghia_Kieu")
+        self.assertEqual(gv.phan_tich_chuyen("NGHIAKIEU xem lại")["nguoi_nhan"], "Nghia_Kieu")
+        self.assertEqual(gv.phan_tich_chuyen("PC-VIET: soát mục 5")["nguoi_nhan"], "Hoang_Quoc_Viet")
+
+        # DANH_BA.md không bị xem()/quet() đọc thành phiếu
+        self.assertEqual(gv.xem()["gui_den_toi"], [])
+        self.assertEqual(gv.quet(), [])
+
+        self.la("Nghĩa Kiều")
         ds_json = json.loads(gv.tra_loi("danh_sach"))
-        self.assertEqual(ds_json["nguoi_nhan"], ["Hoang Quoc Viet"])
+        self.assertEqual(ds_json["nguoi_nhan"], ["Hoang_Quoc_Viet"])
+        self.assertEqual(Path(ds_json["thu_muc_lam_viec"]).name, "Nghia_Kieu")
         self.assertIn("Không thể tự chuyển việc cho chính mình", gv.tra_loi(
             "gui", tieu_de="x", nguoi_nhan="Kiều Linh Nghĩa", tep=str(self.tep)))
-        gui_ok = gv.tra_loi("gui", tieu_de="KT Habico", nguoi_nhan="Hoang Quoc Viet", tep=str(self.tep))
-        self.assertIn("cho Hoang Quoc Viet", gui_ok)
+        gui_ok = gv.tra_loi("gui", tieu_de="KT Habico", nguoi_nhan="Hoang_Quoc_Viet", tep=str(self.tep))
+        self.assertIn("cho Hoang_Quoc_Viet", gui_ok)
 
 
 class BoNao(unittest.TestCase):

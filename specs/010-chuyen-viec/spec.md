@@ -68,3 +68,9 @@ chuyển đường dẫn nên AI bên nhận chỉ mở đúng tệp cần kiể
 - Phiếu nằm trong thư mục người nhận, tệp chép kèm ở `<người nhận>\<mã phiếu>\`. Người nhận phải có thư mục:
   "anh Nghĩa" khớp `Nghia Kieu`; không khớp ai hoặc khớp nhiều người thì từ chối, liệt kê tên đang có.
 - `KURO_TEN` cũng là danh tính người dùng: Kuro gọi theo tên này (system prompt), trừ khi người dùng yêu cầu khác.
+
+## Điều chỉnh 09/12/2026 (đồng nhất tên thư mục chuẩn có dấu `_` + danh bạ `DANH_BA.md`)
+
+- Chuẩn đặt tên thư mục cho cả `99_TEMP\<Ten_Chuan>\` và `99_TEMP\00_CHUYEN_VIEC\<Ten_Chuan>\`: không dấu, nối từ bằng dấu gạch dưới `_` (vd `Nghia_Kieu`, `Hoang_Quoc_Viet`) để tránh lỗi khoảng trắng trên đường dẫn/Markdown và giữ tách từ khi khớp người nhận.
+- Khi khai tên hoặc kiểm tra kết nối, Kuro tạo đồng thời `00_CHUYEN_VIEC\<Ten_Chuan>\`, `99_TEMP\<Ten_Chuan>\` và đồng bộ bảng danh bạ `00_CHUYEN_VIEC\DANH_BA.md` (giữ nguyên biệt danh và vai trò người dùng đã điền tay).
+- Khớp người nhận đọc thêm tên trong Kuro, `Tên gọi khác` và `Mã máy` từ `DANH_BA.md`, đồng thời hiển thị kèm `Vai trò / Ghi chú` khi báo trùng tên hoặc liệt kê đồng nghiệp.

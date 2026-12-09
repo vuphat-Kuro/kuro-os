@@ -30,6 +30,7 @@ import doc_pdf
 import tien_do
 import bo_nao
 import dinh_tuyen
+import giao_viec
 import config
 import goi
 import store
@@ -419,7 +420,11 @@ def system_append(gio: bool = True) -> str:
                 t = "## Ký ức\nKuro tự nạp ký ức liên quan vào câu hỏi (<ky_uc_lien_quan>); cần thêm thì gọi tra_nao."
             parts.append(t)
     if ten := os.getenv("KURO_TEN", "").strip():   # tên khai trong Cài đặt: Kuro biết ai đang dùng, gọi theo tên
-        parts.append(f"Người đang dùng Kuro: {ten}. Gọi người dùng theo tên này, trừ khi họ yêu cầu cách xưng hô khác.")
+        ten_tm = giao_viec.ten_thu_muc(ten)
+        parts.append(
+            f"Người đang dùng Kuro: {ten}. Gọi người dùng theo tên này, trừ khi họ yêu cầu cách xưng hô khác. "
+            f"Tên thư mục chuẩn trên ổ chung NGHIA (cả `99_TEMP\\{ten_tm}\\` và `99_TEMP\\00_CHUYEN_VIEC\\{ten_tm}\\`) là `{ten_tm}`."
+        )
     if gio:
         parts.append(gio_may())
     return "\n\n".join(parts)

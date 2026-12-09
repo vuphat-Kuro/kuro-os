@@ -28,7 +28,7 @@ Agent lập và kiểm soát tiến độ thi công (`CPM`), báo cáo sản lư
 | tinh_evm | Phân tích EVM (SPI, CPI) | backend | phan_tich |
 | kiem_cham | Dự án chậm đường găng? | security | bu_tien_do |
 | de_xuat_bu | Tách nguyên nhân và biện pháp bù | backend | bu_tien_do |
-| luu_nhap | Lưu nháp vào 99_TEMP theo mã máy | database | bu_tien_do |
+| luu_nhap | Lưu nháp vào 99_TEMP theo tên Kuro | database | bu_tien_do |
 | chot_duyet | Đưa kho chính và cập nhật .db | frontend | bu_tien_do |
 | mo_nguon > du_so_lieu | Nhắc rõ nguồn | |
 | du_so_lieu > hoi_hien_truong | Thiếu | security |
@@ -48,7 +48,7 @@ Agent lập và kiểm soát tiến độ thi công (`CPM`), báo cáo sản lư
 | s_kh_4 | Tổng hợp sản lượng và S-curve | Lập bảng kế hoạch, thực hiện theo kỳ và giá trị lũy kế bằng công thức Excel sẵn cho kỳ sau nhập tiếp. | wf-ke-hoach | bao_cao_sl |
 | s_kh_5 | Phân tích EVM (SPI, CPI) | Tính `PV`, `EV`, `AC`, `CV`, `SV`, `CPI`, `SPI` từ khối lượng đã nghiệm thu và diễn giải rủi ro đường găng bằng lời. | wf-ke-hoach | tinh_evm |
 | s_kh_6 | Tách nguyên nhân và biện pháp bù | Phân tách lỗi chủ quan và khách quan; đề xuất tăng ca, tăng mũi hoặc chồng lấn kèm chi phí và rủi ro phát sinh. | wf-ke-hoach | de_xuat_bu |
-| s_kh_7 | Lưu nháp vào 99_TEMP theo mã máy | Toàn bộ tệp nháp, bản tính và báo cáo chờ duyệt lưu tại `<NGHIA>\99_TEMP\<COMPUTERNAME>\<ten_nghiep_vu>\<MaDuAn>\`. | wf-ke-hoach | luu_nhap |
+| s_kh_7 | Lưu nháp vào 99_TEMP theo tên Kuro | Toàn bộ tệp nháp, bản tính và báo cáo chờ duyệt lưu tại `<NGHIA>\99_TEMP\<Ten_Kuro>\<ten_nghiep_vu>\<MaDuAn>\` (đồng nhất với `00_CHUYEN_VIEC\<Ten_Kuro>\`). | wf-ke-hoach | luu_nhap |
 | s_kh_8 | Đưa kho chính và cập nhật .db | Khi anh chốt duyệt, chuyển bản gốc vào `04_KHO_DU_AN\<MaDuAn>\` và cập nhật tệp `.db` riêng cho các kỳ sau. | wf-ke-hoach | chot_duyet |
 
 ## Cần chuẩn bị gì và nhận về sản phẩm nào? {#dau-vao-ra}
@@ -56,7 +56,7 @@ Agent lập và kiểm soát tiến độ thi công (`CPM`), báo cáo sản lư
 | Giai đoạn | Nội dung / Hồ sơ | Vị trí lưu trữ |
 | --- | --- | --- |
 | Đầu vào hiện trường | Khối lượng nghiệm thu, tiến độ cơ sở, nhật ký nhân lực thiết bị | Dữ liệu kỳ trước lấy từ `.db` đã chốt {good:Ưu tiên} |
-| Nháp và bản tính | Tóm tắt 3-5 dòng đầu ra, bảng Excel `.xlsx`, biểu đồ S-curve và EVM | `<NGHIA>\99_TEMP\<COMPUTERNAME>\<ten_nghiep_vu>\<MaDuAn>\` |
+| Nháp và bản tính | Tóm tắt 3-5 dòng đầu ra, bảng Excel `.xlsx`, biểu đồ S-curve và EVM | `<NGHIA>\99_TEMP\<Ten_Kuro>\<ten_nghiep_vu>\<MaDuAn>\` |
 | Bản gốc đã duyệt | Báo cáo tháng hoặc bảng tiến độ chính thức gửi Chủ đầu tư | `<NGHIA>\04_KHO_DU_AN\<MaDuAn>\` (theo cây thư mục chuẩn) |
 | Cơ sở dữ liệu kỳ sau | Dữ liệu lũy kế sản lượng và mốc tiến độ để truy xuất tự động | `<NGHIA>\05_DU_LIEU_SO_NGUYEN_TU\03_DU_LIEU_CHINH_THUC\<MaDuAn>\DB\<ten_nghiep_vu>.db` |
 

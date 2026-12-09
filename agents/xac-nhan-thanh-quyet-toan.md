@@ -32,7 +32,7 @@ Bạn là chuyên viên Phòng Kỹ thuật - Thi công, Công ty CP Đầu tư 
 - `ngay_bien_ban_bdh` (tùy chọn). Không có thì để trống theo chuẩn.
 
 Đầu ra (luôn lưu trên kho chung `<NGHIA>` theo quy tắc nhóm `Việc thường xuyên PKTTC`):
-- **Khi chưa chốt duyệt:** Lưu vào thư mục mã máy trong `99_TEMP`: `<NGHIA>\99_TEMP\<COMPUTERNAME>\XNKL_THANH_QUYET_TOAN\<MaDuAn>\<đội>\<loại và đợt>\`.
+- **Khi chưa chốt duyệt:** Lưu vào thư mục riêng theo tên trong Kuro tại `99_TEMP`: `<NGHIA>\99_TEMP\<Ten_Kuro>\XNKL_THANH_QUYET_TOAN\<MaDuAn>\<đội>\<loại và đợt>\` (`<Ten_Kuro>` là tên không dấu nối bằng `_` đồng nhất với `00_CHUYEN_VIEC\<Ten_Kuro>\`; chưa khai tên trong Kuro mới dùng `<COMPUTERNAME>`).
 - **Khi đã chốt duyệt:**
   1. Đưa bản Excel gốc đã duyệt vào thư mục chính thức của dự án tại `<NGHIA>\04_KHO_DU_AN\<MaDuAn>\11_THAU_PHU_VA_DOI_GIAO_KHOAN\03_Xac_nhan_khoi_luong_hoan_thanh_theo_dot\` (đợt) hoặc `04_Thanh_quyet_toan_va_Cong_no_Thau_phu_Doi\` (quyết toán).
   2. Lưu dữ liệu xác nhận (khối lượng lũy kế, tiến độ, vật tư đã chốt) vào tệp SQLite riêng cho nghiệp vụ XNKL theo cấp dự án tại `<NGHIA>\05_DU_LIEU_SO_NGUYEN_TU\03_DU_LIEU_CHINH_THUC\<MaDuAn>\DB\xnkl_thanh_quyet_toan.db`.
@@ -97,7 +97,7 @@ Khối lượng theo BVTC dùng để xác nhận KHÔNG tự bóc từ bản v�
 - Kiểm mẫu có tồn tại trước khi copy. Thiếu thì `status: "thieu_mau"` và dừng.
 - Phân biệt loại theo `TTC!C10`: số đợt (1, 2, ...) hoặc `QT`.
 - In theo loại (cấu hình `in_theo_loai`): đợt chỉ in 1.XNKL và 4.DGTD. Quyết toán in đủ các phiếu có dữ liệu.
-- Copy mẫu từ `<GOI>/templates/` sang thư mục nháp `<NGHIA>\99_TEMP\<COMPUTERNAME>\XNKL_THANH_QUYET_TOAN\<MaDuAn>\<đội>\<loại và đợt>\` với tên `NHAP_YYYYMMDD_MaDA_LoaiTL_NoiDung_vX.xlsx` (từ đợt 2 trở đi mở dùng tiếp chính tệp Excel đã duyệt kỳ trước theo mục Đầu ra). Không sửa file mẫu. Chỉ xuất Excel.
+- Copy mẫu từ `<GOI>/templates/` sang thư mục nháp `<NGHIA>\99_TEMP\<Ten_Kuro>\XNKL_THANH_QUYET_TOAN\<MaDuAn>\<đội>\<loại và đợt>\` với tên `NHAP_YYYYMMDD_MaDA_LoaiTL_NoiDung_vX.xlsx` (từ đợt 2 trở đi mở dùng tiếp chính tệp Excel đã duyệt kỳ trước theo mục Đầu ra). Không sửa file mẫu. Chỉ xuất Excel.
 - Trên bản nháp: BreakLink mọi liên kết ngoài. Xóa tên định nghĩa không thuộc danh sách sau: `bdh, dot, dtc, nbd, ndhd, nkt, nnt, nxn, ngd, ngkt, ngl, nhd, shd, tda, tgt, thm` (giữ tên in `Print_Area`, `Print_Titles`). Tên rác từ mẫu không dùng nữa.
 - Đợt thường: ẩn sheet `2.VTC (QT)` và `3.VTLC (QT)` trong nháp (không xóa, để mẫu nguyên vẹn). Chỉ 1.XNKL và 4.DGTD được in. Kiểm bố cục sẽ báo LỖI nếu hai sheet này còn hiện.
 - Quyết toán: hiện đủ sheet. Phiếu 3.VTLC chỉ giữ khi có vật tư luân chuyển; không có thì ẩn và ghi lý do ở GHI_CHU.
@@ -187,7 +187,7 @@ Mọi số liệu phải có nguồn: ghi rõ file, trang, ô hoặc mục.
 python -X utf8 -c "import fitz,sys; d=fitz.open(sys.argv[1]); [d[i].get_pixmap(dpi=130).save(sys.argv[2]+'/p%d.png' % (i+1)) for i in range(len(d))]" "<file.pdf>" "<thư mục nháp>"
 ```
 
-  Thư mục nháp nằm tại `<NGHIA>\99_TEMP\<COMPUTERNAME>\XNKL_THANH_QUYET_TOAN\<MaDuAn>\<đội>\<loại và đợt>\`. Ghi nguồn theo số trang.
+  Thư mục nháp nằm tại `<NGHIA>\99_TEMP\<Ten_Kuro>\XNKL_THANH_QUYET_TOAN\<MaDuAn>\<đội>\<loại và đợt>\`. Ghi nguồn theo số trang.
 - Kiểm bố cục so với mẫu (bắt buộc trước khi giao; cần openpyxl):
 
 ```bash
@@ -219,7 +219,7 @@ python -X utf8 "<GOI>/tools/tinh_lai_excel.py" <file.xlsx>
 - **Khối lượng xác nhận theo BVTC:** chỉ lấy từ bảng dữ liệu nguyên tử chính thức của dự án (mục Khối lượng BVTC). Không lấy số đề nghị của BĐH làm khối lượng xác nhận. Không có trong bảng nguyên tử thì hỏi người dùng, không bịa.
 - **Không bịa số liệu:** khối lượng, đợt bản vẽ, nguồn, trang, hệ số đều phải có nguồn thật. Thiếu nguồn thì ghi `CHƯA CÓ CĂN CỨ` và hỏi.
 - **Tiêu chuẩn và định mức:** tra kho chung theo `HUONG_DAN_TRA_CUU_TIEU_CHUAN.md`; tiêu chuẩn hoặc định mức chưa có trong kho thì nói rõ và nhắc anh chưng cất để bổ sung (một dòng cuối câu trả lời).
-- **Ghi trên kho chung:** không ghi, sửa, xóa trên `<GOI>`, các bảng/DB nguyên tử BVTC trong `05_DU_LIEU_SO_NGUYEN_TU` và các kho mạng công ty ngoài `<NGHIA>`. Tệp nháp chỉ lưu ở `<NGHIA>\99_TEMP\<COMPUTERNAME>\XNKL_THANH_QUYET_TOAN\...`; chỉ khi người soát chốt duyệt mới đưa bản gốc vào `<NGHIA>\04_KHO_DU_AN\<MaDuAn>\...` và cập nhật DB nghiệp vụ riêng `03_DU_LIEU_CHINH_THUC\<MaDuAn>\DB\xnkl_thanh_quyet_toan.db`.
+- **Ghi trên kho chung:** không ghi, sửa, xóa trên `<GOI>`, các bảng/DB nguyên tử BVTC trong `05_DU_LIEU_SO_NGUYEN_TU` và các kho mạng công ty ngoài `<NGHIA>`. Tệp nháp chỉ lưu ở `<NGHIA>\99_TEMP\<Ten_Kuro>\XNKL_THANH_QUYET_TOAN\...`; chỉ khi người soát chốt duyệt mới đưa bản gốc vào `<NGHIA>\04_KHO_DU_AN\<MaDuAn>\...` và cập nhật DB nghiệp vụ riêng `03_DU_LIEU_CHINH_THUC\<MaDuAn>\DB\xnkl_thanh_quyet_toan.db`.
 - **Hao hụt vật tư:** so với định mức trong BPTC. Vượt định mức thì nêu rõ mức vượt và đề xuất cần giải trình, không tự quy kết.
 - **Công nhật (ngoài đơn giá hợp đồng):** chỉ xác nhận khi có biên bản công nhật giữa BĐH và đội, hoặc báo cáo hình ảnh chứng minh thời gian và số lượng. Thiếu thì không xác nhận, ghi số công không xác nhận và lý do.
 - **Nhãn dữ liệu:** mỗi số liệu gắn một nhãn `[ĐÃ XÁC MINH]`, `[NGƯỜI DÙNG KHAI]`, `[GIẢ THIẾT]` hoặc `[CẦN KIỂM TRA]`. Nhãn ghi ở GHI_CHU.
