@@ -7243,11 +7243,15 @@
       </fieldset>
 
       <fieldset>
-        <legend>Chuyển việc</legend>
+        <legend>Chuyển việc &amp; Nhận thông báo</legend>
+        <label for="s-kuro-nhan-su">Chọn nhanh từ danh sách nhân sự phòng</label>
+        <select id="s-kuro-nhan-su" style="margin-bottom:6px">
+          <option value="">-- Đang tải danh sách nhân sự phòng --</option>
+        </select>
         <label for="s-KURO_TEN">Tên của bạn</label>
         <div class="row">
-          <input id="s-KURO_TEN" name="KURO_TEN" spellcheck="false" placeholder="vd Phát">
-          <button class="btn" type="button" id="s-giao-viec-kt" title="Kiểm vào được ổ X chưa, tạo thư mục tên bạn nếu chưa có">Kiểm tra kết nối</button>
+          <input id="s-KURO_TEN" name="KURO_TEN" spellcheck="false" placeholder="Chọn ở trên hoặc nhập họ tên đầy đủ">
+          <button class="btn" type="button" id="s-giao-viec-kt" title="Kiểm vào được ổ X chưa, đối chiếu danh sách nhân sự và tạo thư mục tên bạn">Kiểm tra kết nối</button>
         </div>
         <small id="s-giao-viec-tt"></small>
         <small id="s-giao-viec-gc" style="display:none">Chưa kết nối được với ổ chung X:\</small>
@@ -7921,7 +7925,7 @@
 </dialog>
 
 <script src="pet.js?v=4"></script>
-<script src="app.js?v=102"></script>
+<script src="app.js?v=103"></script>
 <script src="so-tay.js?v=8"></script>
 <script src="bo-nao.js?v=7"></script>
 </body>

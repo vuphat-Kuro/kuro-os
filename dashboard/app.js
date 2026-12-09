@@ -4123,6 +4123,28 @@ async function openSettings() {
   window._providers = r.providers;
   modelTheoAi = r.model_theo_ai || {};
   fetch("/api/giao-viec/ket-noi").then((x) => x.json()).then(hienKetNoiGiaoViec).catch(() => {});
+  fetch("/api/giao-viec/nhan-su").then((x) => x.json()).then((res) => {
+    const selNs = $("s-kuro-nhan-su");
+    if (!selNs) return;
+    const ds = Array.isArray(res.ds) ? res.ds : [];
+    selNs.replaceChildren(new Option(ds.length ? `-- Chọn nhân sự phòng (${ds.length} người) --` : "-- Không tải được danh sách (nhập tay bên dưới) --", ""));
+    ds.forEach((n) => {
+      const lbl = `${n.ho_ten}${n.ma_nv ? " (" + n.ma_nv + ")" : ""} - ${n.chuc_danh || ""} [${n.thu_muc_kuro}]`;
+      const opt = new Option(lbl, n.ho_ten);
+      opt.dataset.thuMuc = n.thu_muc_kuro;
+      selNs.appendChild(opt);
+    });
+    const ht = res.hien_tai && res.hien_tai.nhan_su;
+    if (ht && ht.ho_ten) selNs.value = ht.ho_ten;
+    selNs.onchange = () => {
+      if (!selNs.value) return;
+      const inp = $("s-KURO_TEN");
+      if (inp) inp.value = selNs.value;
+      const opt = selNs.selectedOptions[0];
+      const tm = opt ? (opt.dataset.thuMuc || "") : "";
+      hienKetNoiGiaoViec({ ok: true, tin: `Đã chọn: ${selNs.value} -> thư mục chuẩn: ${tm} (bấm Lưu để áp dụng)` });
+    };
+  }).catch(() => {});
 
   const sel = $("s-KURO_PROVIDER");
   sel.replaceChildren(

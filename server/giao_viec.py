@@ -278,13 +278,119 @@ def cap_nhat_danh_ba(d: Path, ten_chuan: str = "", ten_kuro: str = "", ma_may: s
     return out_path
 
 
+def tep_nhan_su(d: Path | None = None) -> Path:
+    """Đường dẫn NHAN_SU_KTTC.csv trong 00_QUY_TAC_CHUNG\\NHAN_SU_PHONG_KTTC (suy tương đối từ 00_CHUYEN_VIEC)."""
+    base = d if d is not None else thu_muc()
+    return base.parent.parent / "00_QUY_TAC_CHUNG" / "NHAN_SU_PHONG_KTTC" / "NHAN_SU_KTTC.csv"
+
+
+def doc_nhan_su(d: Path | None = None) -> list[dict]:
+    """Đọc danh sách nhân sự phòng KT-TC từ NHAN_SU_KTTC.csv (bỏ người đã nghỉ việc)."""
+    import csv
+    f = tep_nhan_su(d)
+    if not vao_duoc(f.parent) or not f.is_file():
+        return []
+    out = []
+    try:
+        with f.open("r", encoding="utf-8-sig", newline="") as fp:
+            for r in csv.DictReader(fp):
+                tm = (r.get("thu_muc_kuro") or "").strip()
+                ht = (r.get("ho_ten") or "").strip()
+                tt = (r.get("trang_thai") or "DANG_LAM").strip().upper()
+                if not tm or not ht or tt == "NGHI_VIEC":
+                    continue
+                out.append({
+                    "ma_nv": (r.get("ma_nv") or "").strip(),
+                    "thu_muc_kuro": tm,
+                    "ho_ten": ht,
+                    "chuc_danh": (r.get("chuc_danh") or "").strip(),
+                    "to_chuyen_mon": (r.get("to_chuyen_mon") or "").strip(),
+                    "trang_thai": tt,
+                })
+    except OSError:
+        return []
+    return out
+
+
+def anh_xa_nhan_su(ten_nhap: str, d: Path | None = None) -> dict:
+    """Đối chiếu tên nhập trong Cài đặt (KURO_TEN) với NHAN_SU_KTTC.csv theo 3 bậc."""
+    raw = (ten_nhap or "").strip()
+    if not raw:
+        return {"trang_thai": "rong", "nhan_su": None, "ung_vien": [], "thu_muc_chuan": "", "thong_bao": "Chưa nhập Tên của bạn."}
+    ds = doc_nhan_su(d)
+    if not ds:
+        tm = ten_thu_muc(raw)
+        return {"trang_thai": "khong_co_ds", "nhan_su": None, "ung_vien": [], "thu_muc_chuan": tm, "thong_bao": ""}
+    raw_up = raw.upper()
+    k = chuan_ten(raw)
+    k_tu = k.split()
+
+    # Bac 1: Khop chinh xac ma_nv hoac thu_muc_kuro
+    for r in ds:
+        if (r["ma_nv"] and r["ma_nv"].upper() == raw_up) or chuan_ten(r["thu_muc_kuro"]) == k:
+            return {
+                "trang_thai": "khop", "nhan_su": r, "ung_vien": [r], "thu_muc_chuan": r["thu_muc_kuro"],
+                "thong_bao": f"Đã xác nhận: {r['ho_ten']} ({r['ma_nv']} - {r['chuc_danh']}) -> thư mục {r['thu_muc_kuro']}",
+            }
+    # Bac 2: Khop chinh xac ho_ten khong dau
+    for r in ds:
+        if chuan_ten(r["ho_ten"]) == k:
+            return {
+                "trang_thai": "khop", "nhan_su": r, "ung_vien": [r], "thu_muc_chuan": r["thu_muc_kuro"],
+                "thong_bao": f"Đã xác nhận: {r['ho_ten']} ({r['ma_nv']} - {r['chuc_danh']}) -> thư mục {r['thu_muc_kuro']}",
+            }
+    # Bac 3: Khop tap tu (ho tro dao ho ten nhu 'Nghia Kieu' hoac ten ngan)
+    cands = []
+    if k_tu:
+        for r in ds:
+            ht_tu = set(chuan_ten(r["ho_ten"]).split())
+            tm_tu = set(chuan_ten(r["thu_muc_kuro"]).split())
+            if set(k_tu) <= ht_tu or set(k_tu) <= tm_tu:
+                cands.append(r)
+    if len(cands) == 1:
+        r = cands[0]
+        return {
+            "trang_thai": "khop", "nhan_su": r, "ung_vien": cands, "thu_muc_chuan": r["thu_muc_kuro"],
+            "thong_bao": f"Đã xác nhận: {r['ho_ten']} ({r['ma_nv']} - {r['chuc_danh']}) -> thư mục {r['thu_muc_kuro']}",
+        }
+    if len(cands) > 1:
+        names = ", ".join(f"{c['ho_ten']} ({c['ma_nv']})" for c in cands[:5])
+        return {
+            "trang_thai": "trung", "nhan_su": None, "ung_vien": cands, "thu_muc_chuan": "",
+            "thong_bao": f"Tên '{raw}' trùng {len(cands)} người trong phòng: {names}. Vui lòng chọn đúng tên trong danh sách.",
+        }
+    tm = ten_thu_muc(raw)
+    return {
+        "trang_thai": "ngoai_ds", "nhan_su": None, "ung_vien": [], "thu_muc_chuan": tm,
+        "thong_bao": f"'{raw}' chưa có trong NHAN_SU_KTTC.csv (đang dùng thư mục {tm}).",
+    }
+
+
+def ten_thu_muc_cua_toi(d: Path | None = None) -> str:
+    """Trả thư mục chuẩn của người dùng hiện tại, ưu tiên ánh xạ từ NHAN_SU_KTTC.csv."""
+    me = ten_toi()
+    if not me:
+        return ""
+    ax = anh_xa_nhan_su(me, d)
+    if ax["trang_thai"] == "trung":
+        return ""
+    return ax["thu_muc_chuan"] or ten_thu_muc(me)
+
+
 def dang_ky() -> Path | None:
-    """Tạo thư mục chuẩn trong 00_CHUYEN_VIEC, đồng bộ thư mục làm việc trong 99_TEMP và DANH_BA.md."""
-    ten = ten_thu_muc(ten_toi())
-    if not ten:
+    """Tạo thư mục chuẩn trong 00_CHUYEN_VIEC, 00_THONG_BAO, đồng bộ 99_TEMP và DANH_BA.md."""
+    me = ten_toi()
+    if not ten_thu_muc(me):
         return None
     try:
-        p = _can_thu_muc(tao=True) / ten
+        goc = _can_thu_muc(tao=True)
+        ax = anh_xa_nhan_su(me, goc)
+        if ax["trang_thai"] == "trung":
+            return None
+        ten = ax["thu_muc_chuan"] or ten_thu_muc(me)
+        if not ten:
+            return None
+        p = goc / ten
         p.mkdir(exist_ok=True)
         work = p.parent.parent / ten
         if not config.la_kho_mang(work):
@@ -292,12 +398,17 @@ def dang_ky() -> Path | None:
         tb_dir = thu_muc_thong_bao(p.parent) / ten
         if not config.la_kho_mang(tb_dir):
             tb_dir.mkdir(parents=True, exist_ok=True)
+        ns = ax.get("nhan_su") or {}
+        biet_danh = [ns["ho_ten"]] if ns.get("ho_ten") else None
+        ghi_chu = f"{ns.get('chuc_danh', '')} - {ns.get('to_chuyen_mon', '')}".strip(" -") if ns else ""
         try:
             cap_nhat_danh_ba(
                 p.parent,
                 ten_chuan=ten,
                 ten_kuro=ten_toi(),
                 ma_may=os.getenv("COMPUTERNAME", "").strip(),
+                biet_danh=biet_danh,
+                ghi_chu=ghi_chu,
             )
         except OSError:
             pass
@@ -324,19 +435,26 @@ def danh_sach_nguoi_nhan(d: Path | None = None) -> list[str]:
 
 
 def kiem_tra() -> dict:
-    """Kiểm vào được ổ X chưa; được thì tạo thư mục chuẩn tên mình. Gọi lúc mở Kuro, lưu tên, bấm nút Kiểm tra kết nối."""
-    if not ten_thu_muc(ten_toi()):
-        KET_NOI.update(ok=False, tin="Chưa lưu Tên của bạn.", nguoi_nhan=[], thu_muc_lam_viec="")
-    elif p := dang_ky():
-        work = p.parent.parent / p.name
-        KET_NOI.update(
-            ok=True,
-            tin=f"Đã kết nối: {p} (nháp: {work})",
-            nguoi_nhan=danh_sach_nguoi_nhan(p.parent),
-            thu_muc_lam_viec=str(work),
-        )
+    """Kiểm vào được ổ X chưa; đối chiếu NHAN_SU_KTTC.csv và tạo thư mục chuẩn tên mình."""
+    me = ten_toi()
+    if not ten_thu_muc(me):
+        KET_NOI.update(ok=False, tin="Chưa lưu Tên của bạn.", nguoi_nhan=[], thu_muc_lam_viec="", nhan_su_khop=None)
     else:
-        KET_NOI.update(ok=False, tin=f"Chưa vào được {thu_muc()} (máy chưa nối mạng công ty / ổ X).", nguoi_nhan=[], thu_muc_lam_viec="")
+        ax = anh_xa_nhan_su(me)
+        if ax["trang_thai"] == "trung":
+            KET_NOI.update(ok=False, tin=ax["thong_bao"], nguoi_nhan=[], thu_muc_lam_viec="", nhan_su_khop=ax)
+        elif p := dang_ky():
+            work = p.parent.parent / p.name
+            msg = ax["thong_bao"] if ax["thong_bao"] else f"Đã kết nối: {p} (nháp: {work})"
+            KET_NOI.update(
+                ok=True,
+                tin=msg,
+                nguoi_nhan=danh_sach_nguoi_nhan(p.parent),
+                thu_muc_lam_viec=str(work),
+                nhan_su_khop=ax,
+            )
+        else:
+            KET_NOI.update(ok=False, tin=f"Chưa vào được {thu_muc()} (máy chưa nối mạng công ty / ổ X).", nguoi_nhan=[], thu_muc_lam_viec="", nhan_su_khop=ax)
     KET_NOI["luc"] = _bay_gio()
     return dict(KET_NOI)
 
@@ -627,7 +745,7 @@ def quet_thong_bao() -> list[dict]:
     - Lần quét đầu tiên sau khi mở Kuro: nếu phiếu có nhac_khi_mo: true và cập nhật trong ngày hôm nay thì báo lại 1 lần."""
     global _TB_KHOI_DONG_DA_BAO
     me = ten_toi()
-    ten = ten_thu_muc(me)
+    ten = ten_thu_muc_cua_toi()
     if not me or not ten:
         return []
     tb_root = thu_muc_thong_bao()
@@ -744,7 +862,7 @@ def danh_sach_thong_bao(toi_da: int = 100) -> dict:
     rows = _doc_lich_su_tb()
     seen_paths = {r.get("path") for r in rows if r.get("path")}
     me = ten_toi()
-    ten = ten_thu_muc(me)
+    ten = ten_thu_muc_cua_toi()
     if me and ten:
         tb_root = thu_muc_thong_bao()
         if vao_duoc(tb_root):

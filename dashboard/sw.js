@@ -1,5 +1,5 @@
 // Kuro OS Service Worker (PWA)
-const CACHE_NAME = "kuro-os-v51";
+const CACHE_NAME = "kuro-os-v52";
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();

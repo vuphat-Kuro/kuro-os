@@ -542,6 +542,17 @@ async def giao_viec_nguoi_nhan():
     return await asyncio.to_thread(_lay)
 
 
+@app.get("/api/giao-viec/nhan-su", dependencies=[Depends(local_only)])
+async def giao_viec_nhan_su():
+    """Danh sách nhân sự Phòng KT-TC (từ NHAN_SU_KTTC.csv) và kết quả nhận diện KURO_TEN hiện tại."""
+    def _lay():
+        return {
+            "ds": giao_viec.doc_nhan_su(),
+            "hien_tai": giao_viec.anh_xa_nhan_su(giao_viec.ten_toi()),
+        }
+    return await asyncio.to_thread(_lay)
+
+
 @app.post("/api/giao-viec/phan-tich", dependencies=[Depends(local_only)])
 async def giao_viec_phan_tich(body: dict):
     """Tách người nhận và nội dung chuyển từ lệnh /chuyen <arg> theo danh sách thư mục thực tế."""

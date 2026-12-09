@@ -85,3 +85,37 @@ def test_lich_su_va_chi_tiet_thong_bao(tmp_path, monkeypatch):
     giao_viec.ghi_lich_su_thong_bao({"loai": "nhac", "tieu_de": "Nhac BCSL", "noi_dung": "Lap BCSL thang 12"})
     assert giao_viec.danh_sach_thong_bao()["chua_doc"] == 1
     assert giao_viec.danh_dau_da_doc("all") == 0
+
+
+def test_anh_xa_nhan_su_va_chong_trung_ten(tmp_path, monkeypatch):
+    # Cau truc gia lap <NGHIA>/99_TEMP/00_CHUYEN_VIEC va <NGHIA>/00_QUY_TAC_CHUNG/NHAN_SU_PHONG_KTTC/NHAN_SU_KTTC.csv
+    cv_dir = tmp_path / "99_TEMP" / "00_CHUYEN_VIEC"
+    ns_dir = tmp_path / "00_QUY_TAC_CHUNG" / "NHAN_SU_PHONG_KTTC"
+    cv_dir.mkdir(parents=True)
+    ns_dir.mkdir(parents=True)
+    (ns_dir / "NHAN_SU_KTTC.csv").write_text(
+        "\ufeffma_nv,thu_muc_kuro,ho_ten,chuc_danh,to_chuyen_mon,trang_thai\n"
+        "PT1166,Nghia_Kieu,Kiều Linh Nghĩa,PHO_PHONG,LANH_DAO_PHONG,DANG_LAM\n"
+        "PT2572,Nguyen_Cong_Dong,Nguyễn Công Đông,TRUONG_NHOM,NHOM_KHAO_SAT,DANG_LAM\n"
+        "PT2936,Le_Van_Dong,Lê Văn Đông,CHUYEN_VIEN,NHOM_DU_AN,DANG_LAM\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("KURO_GIAO_VIEC_DIR", str(cv_dir))
+
+    # 1. Khop theo ma_nv, ho_ten co dau, dao ho ten
+    assert giao_viec.anh_xa_nhan_su("PT1166")["thu_muc_chuan"] == "Nghia_Kieu"
+    assert giao_viec.anh_xa_nhan_su("Kiều Linh Nghĩa")["thu_muc_chuan"] == "Nghia_Kieu"
+    assert giao_viec.anh_xa_nhan_su("Nghia Kieu")["thu_muc_chuan"] == "Nghia_Kieu"
+
+    # 2. Ten ngan trung 2 nguoi -> bao trung, KHONG tao thu muc sai
+    res_dup = giao_viec.anh_xa_nhan_su("Đông")
+    assert res_dup["trang_thai"] == "trung" and len(res_dup["ung_vien"]) == 2
+    monkeypatch.setenv("KURO_TEN", "Đông")
+    assert giao_viec.dang_ky() is None
+    assert not (cv_dir / "Dong").exists()
+
+    # 3. Nhap du ho ten -> tu tao dung thu muc chuan trong 00_CHUYEN_VIEC va 00_THONG_BAO
+    monkeypatch.setenv("KURO_TEN", "Kiều Linh Nghĩa")
+    p = giao_viec.dang_ky()
+    assert p is not None and p.name == "Nghia_Kieu"
+    assert (tmp_path / "99_TEMP" / "00_THONG_BAO" / "Nghia_Kieu").is_dir()
