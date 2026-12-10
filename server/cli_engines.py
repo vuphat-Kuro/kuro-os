@@ -431,7 +431,13 @@ async def run(kind: str, prompt: str, resume: str | None, cwd: str | None = None
             if kind == "agy":
                 err_low = st["error"].lower()
                 if "invalid model" in err_low or "not recognized as a known model" in err_low:
-                    _models.pop("agy", None)
+                    _models.pop("agy", None)   # lượt sau hỏi lại agy, model cũ bị loại khỏi phiên
+                    if model and not st["text"]:   # Google đổi tên model (vd bỏ Gemini 4 Neon): chạy lại bằng mặc định
+                        yield {"type": "text", "text": f"_(Model `{model}` không còn trên Antigravity: Kuro chạy lại "
+                                                       "bằng model mặc định của agy. Chọn model mới ở ô chọn model.)_\n\n"}
+                        async for ev in run(kind, prompt, resume, cwd, None, provider, None, mcp_servers):
+                            yield ev
+                        return
             yield {"type": "error", "text": st["error"]}
         final_ev = {"type": "final", "text": "", "claude_id": st["id"]}   # engine gắn tiền tố <id AI>:
         if st["usage"]:

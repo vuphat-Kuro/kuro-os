@@ -583,21 +583,13 @@ async def api_thong_bao_da_doc(body: dict | None = None):
     return {"ok": True, "chua_doc": chua_doc}
 
 
+# Dự phòng khi `agy models` không trả lời kịp; Google đổi tên liên tục (12/2026 đã bỏ Gemini 4 Neon/Carbon, Orchestrator):
+# chỉ ghi các model `agy models` / thông báo lỗi của agy còn liệt kê ngày 10/12/2026.
 DEFAULT_AGY_MODELS = [
-    {"id": "gemini-4-neon-high", "ten": "Gemini 4 Neon (High)"},
-    {"id": "gemini-4-neon-xhigh", "ten": "Gemini 4 Neon (XHigh)"},
-    {"id": "gemini-4-neon-medium", "ten": "Gemini 4 Neon (Medium)"},
-    {"id": "gemini-4-neon-low", "ten": "Gemini 4 Neon (Low)"},
-    {"id": "gemini-4-carbon-medium", "ten": "Gemini 4 Carbon (Medium)"},
-    {"id": "gemini-4-carbon-high", "ten": "Gemini 4 Carbon (High)"},
-    {"id": "gemini-4-carbon-low", "ten": "Gemini 4 Carbon (Low)"},
     {"id": "gemini-4-hydrogen-high", "ten": "Gemini 4 Hydrogen (High)"},
     {"id": "gemini-4-hydrogen-xhigh", "ten": "Gemini 4 Hydrogen (XHigh)"},
     {"id": "gemini-4-hydrogen-medium", "ten": "Gemini 4 Hydrogen (Medium)"},
     {"id": "gemini-4-hydrogen-low", "ten": "Gemini 4 Hydrogen (Low)"},
-    {"id": "gemini-pro-orchestrator-neon", "ten": "Orchestrator (Neon)"},
-    {"id": "gemini-pro-orchestrator", "ten": "Orchestrator (Carbon)"},
-    {"id": "gemini-pro-orchestrator-argon", "ten": "Orchestrator (Argon)"},
     {"id": "claude-opus-5-5-low", "ten": "Claude Opus 5.5 (Low)"},
     {"id": "claude-opus-5-5-medium", "ten": "Claude Opus 5.5 (Medium)"},
     {"id": "claude-opus-5-5-high", "ten": "Claude Opus 5.5 (High)"},
