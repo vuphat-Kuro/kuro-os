@@ -1,5 +1,13 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.0] - 2026-12-11
+- **Mở được tệp từ bảng thông báo và sửa lỗi đường dẫn UNC bị markdown cắt đôi:**
+  - `dashboard/app.js`: giữ nguyên văn đường dẫn Windows/UNC bằng thẻ tạm `@@KP<n>@@` trước khi qua `marked` rồi trả lại sau khi dựng HTML (`_PATH_GUARD_RE`, `_escHtmlText`). Trước đây markdown coi `\\` là dấu `\` được thoát nên `\\may-chu\thu-muc\tep.xlsx` ra HTML chỉ còn một gạch, hết là đường dẫn UNC và chỉ nửa sau bị nhận thành nút mở tệp cụt. Đường dẫn trong \` \` vẫn giữ nguyên như cũ.
+  - `dashboard/app.js`: `_INLINE_WIN_FILE_RE` cho phép dấu cách trong thân đường dẫn (`\\may-chu\Public\KY THUAT THI CONG\...`), dừng lười ngay tại đuôi tệp đã biết nên không nuốt chữ phía sau, giới hạn 240 ký tự.
+  - `dashboard/app.js`: bấm đường dẫn trong nội dung **Trung tâm & Lịch sử thông báo** mở thẳng tệp bằng Windows (`tb-detail-content`). Mở thẳng thay vì bảng tùy chọn như khung chat vì popover `position:fixed` bị `<dialog>` modal che.
+  - `dashboard/index.html`: khung chi tiết thông báo cuộn cả hai chiều nên thanh trượt ngang luôn nằm ở đáy khung nhìn; bảng `width:max-content`, ô `white-space:nowrap` để tên file không bị bẻ xuống nhiều dòng.
+  - **Giao diện:** `dashboard/app.js?v=107`, `dashboard/sw.js` (`kuro-os-v56`).
+
 ## [1.9.18] - 2026-12-11
 - **Soát toàn bộ mã nguồn, sửa 101 lỗi tiềm ẩn và giảm đốt token** (commit `420dff2`):
   - **Giảm token:** hội thoại nghỉ quá 60 phút mà ngữ cảnh trên `KURO_NGHI_LAM_MOI_TOKEN` (mặc định 40000, `0` = tắt) thì Kuro mở hội thoại mới, chỉ mang 8 tin gần nhất; PDF và ký ức đã gửi trong hội thoại đang nối không gửi lại mỗi câu; Model Free và Ollama (không có bộ nhớ đệm) không còn công cụ Agent; nút "Tự học ngay" không chạy trùng vòng tự học nền; thống kê token tính đúng giá ghi đệm 1 giờ (x2) và tách nguồn "Thử nghiệm".

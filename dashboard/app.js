@@ -70,7 +70,9 @@ const _KNOWN_EXT_PATTERN = Object.keys(KURO_FILE_META).join("|");
 const _WIN_ABS_PATH_RE = /^[A-Za-z]:[\\/][^\r\n<>|"*?]+$/;
 const _UNC_PATH_RE = /^\\\\[^\\\s<>|"*?]+\\[^\r\n<>|"*?]+$/;
 const _REL_FILE_RE = new RegExp(`^(?:[\\w.\\-\\/\\\\\\u00C0-\\u1EF9 ]*[\\/\\\\])?[\\w.\\-\\u00C0-\\u1EF9][\\w.\\-\\u00C0-\\u1EF9 ]*\\.(${_KNOWN_EXT_PATTERN})$`, "i");
-const _INLINE_WIN_FILE_RE = new RegExp(`((?:[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\\\s<>|"*?]+\\\\)[^\\s<>|"*?(),;'"\`]+\\.(?:${_KNOWN_EXT_PATTERN}))`, "gi");
+// Cho phép dấu cách trong thân đường dẫn (vd \\may-chu\Public\KY THUAT THI CONG\...\tep.xlsx): dừng lười ngay tại
+// đuôi tệp đã biết nên không nuốt chữ phía sau. Giới hạn 240 ký tự để câu thiếu đuôi không bị gom cả đoạn.
+const _INLINE_WIN_FILE_RE = new RegExp(`((?:[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\\\s<>|"*?]+\\\\)[^\\r\\n<>|"*?(),;'"\`]{1,240}?\\.(?:${_KNOWN_EXT_PATTERN}))(?![\\w])`, "gi");
 // Tệp tương đối viết thẳng trong văn bản (vd 04_Gold_Views/BCSL/x.xlsx, hay chỉ BAO_CAO.md): không có khoảng trắng, đuôi đã biết.
 // Máy chủ tự tìm đường dẫn thật (resolve_open_target), nên chỉ cần nhận ra tên tệp. Không bắt khi đứng sau "/", ":" (URL) hay chữ.
 const _VN = "\u00C0-\u1EF9";
@@ -346,9 +348,21 @@ function normalizeMarkdownFileLinks(text) {
 // Công thức LaTeX ($...$, $$...$$, \(...\), \[...\]) dựng bằng KaTeX trước khi qua marked, để marked không ăn mất
 // dấu "\" và "_". Khối code giữ nguyên. "$" phải sát chữ hai đầu và không theo sau là số, để "$5 và $10" không bị nhận nhầm.
 const MATH_RE = /(```[\s\S]*?```|`[^`\n]*`)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?=\S)([^$\n]+?)(?<=\S)\$(?!\d)/g;
+// Markdown coi "\\" là dấu "\" được thoát nên "\\may-chu\thu-muc" vào marked ra "\may-chu\thu-muc" (mất 1 gạch,
+// hết là đường dẫn UNC). Giữ nguyên văn đường dẫn Windows/UNC bằng thẻ tạm @@KP<n>@@ rồi trả lại sau marked.
+const _PATH_GUARD_RE = new RegExp(`(\`\`\`[\\s\\S]*?\`\`\`|\`[^\`\\n]*\`)|${_INLINE_WIN_FILE_RE.source}`, "gi");
+const _escHtmlText = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
 const md = (t) => {
   const math = [];
-  const src = normalizeMarkdownFileLinks(t || "").replace(MATH_RE, (m, code, d1, d2, i1, i2) => {
+  const paths = [];
+  const src = normalizeMarkdownFileLinks(t || "")
+    .replace(_PATH_GUARD_RE, (m, code, p) => {
+      if (code || !p) return m;
+      paths.push(p);
+      return `@@KP${paths.length - 1}@@`;
+    })
+    .replace(MATH_RE, (m, code, d1, d2, i1, i2) => {
     if (code || typeof katex === "undefined") return m;
     try {
       math.push(katex.renderToString(d1 ?? d2 ?? i1 ?? i2, { displayMode: (d1 ?? d2) != null, throwOnError: false }));
@@ -356,7 +370,10 @@ const md = (t) => {
     return `@@KM${math.length - 1}@@`;
   });
   const safeHtml = DOMPurify.sanitize(
-    marked.parse(src).replace(/@@KM(\d+)@@/g, (_, i) => math[i]),
+    marked
+      .parse(src)
+      .replace(/@@KM(\d+)@@/g, (_, i) => math[i])
+      .replace(/@@KP(\d+)@@/g, (_, i) => _escHtmlText(paths[i])),
     { ALLOWED_URI_REGEXP: KURO_ALLOWED_URI_RE }
   );
   return enhanceFilePathsInHtml(safeHtml);
@@ -8551,6 +8568,20 @@ window.__petThongBao = function(ds) {
     }
     const btnOpen = $("btn-tb-open-file");
     if (btnOpen) btnOpen.addEventListener("click", () => { if (_activeItem && _activeItem.path) openFileNative(_activeItem.path); });
+    // Bấm đường dẫn trong nội dung thông báo -> mở thẳng tệp bằng Windows.
+    // shortcut: mở thẳng thay vì bảng tùy chọn như khung chat, vì popover position:fixed bị <dialog> modal che;
+    // khi nào cần "Mở bằng phần mềm khác" ngay trong bảng thông báo thì phải đưa popover vào trong dialog.
+    const detailEl = $("tb-detail-content");
+    if (detailEl) {
+      detailEl.addEventListener("click", (e) => {
+        const link = e.target && e.target.closest ? e.target.closest(".kuro-file-link") : null;
+        if (!link) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const fp = link.getAttribute("data-file-path");
+        if (fp) openFileNative(fp);
+      });
+    }
     const btnAsk = $("btn-tb-ask-kuro");
     if (btnAsk) {
       btnAsk.addEventListener("click", () => {
