@@ -1,5 +1,12 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.9.18] - 2026-12-11
+- **Soát toàn bộ mã nguồn, sửa 101 lỗi tiềm ẩn và giảm đốt token** (commit `420dff2`):
+  - **Giảm token:** hội thoại nghỉ quá 60 phút mà ngữ cảnh trên `KURO_NGHI_LAM_MOI_TOKEN` (mặc định 40000, `0` = tắt) thì Kuro mở hội thoại mới, chỉ mang 8 tin gần nhất; PDF và ký ức đã gửi trong hội thoại đang nối không gửi lại mỗi câu; Model Free và Ollama (không có bộ nhớ đệm) không còn công cụ Agent; nút "Tự học ngay" không chạy trùng vòng tự học nền; thống kê token tính đúng giá ghi đệm 1 giờ (x2) và tách nguồn "Thử nghiệm".
+  - **Sửa lỗi:** `tinh_python` chạy có hạn giờ, dự án trên ổ mạng thì ghi tạm vào `state`; kết quả kiểm tra ổ mạng được nhớ tạm 60 giây; `KURO_CLI_IM_LANG_S` (mặc định 1800) dừng CLI Codex/agy bị treo; các lỗi biên, mã hóa, đua tranh và xử lý lỗi còn thiếu ở `engine`, `main`, `model_free`, `scheduler`, `giao_viec`, `updater`, `workspace_rules` và giao diện.
+  - **Giao diện:** `dashboard/app.js?v=104`, `so-tay.js?v=9`, `bo-nao.js?v=8`.
+  - **Kiểm thử:** thêm 5 tệp `tests/test_soat_*.py`; 218 test đều qua (trước: 145 test, 2 hỏng).
+
 ## [1.9.17] - 2026-12-09
 - **Kênh thông báo tự động `00_THONG_BAO` tách riêng & Trung tâm Lịch sử thông báo của Kuro Pet:**
   - `server/giao_viec.py`: bổ sung `thu_muc_thong_bao()`, `quet_thong_bao()` quét kênh `99_TEMP\00_THONG_BAO\<Ten_Chuan>\*.md` (tự tạo thư mục trong `dang_ky()`, chống spam theo `mtime_ns`, hỗ trợ `nhac_khi_mo: true` báo 1 lần khi mở Kuro trong ngày); lưu lịch sử cục bộ `state/lich-su-thong-bao.jsonl` (tối đa 200 mục) với `ghi_lich_su_thong_bao()`, `danh_sach_thong_bao()`, `chi_tiet_thong_bao()` và `danh_dau_da_doc()`.
