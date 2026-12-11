@@ -287,27 +287,33 @@ def tep_nhan_su(d: Path | None = None) -> Path:
 def doc_nhan_su(d: Path | None = None) -> list[dict]:
     """Đọc danh sách nhân sự phòng KT-TC từ NHAN_SU_KTTC.csv (bỏ người đã nghỉ việc)."""
     import csv
+    import io
     f = tep_nhan_su(d)
     if not vao_duoc(f.parent) or not f.is_file():
         return []
     out = []
     try:
-        with f.open("r", encoding="utf-8-sig", newline="") as fp:
-            for r in csv.DictReader(fp):
-                tm = (r.get("thu_muc_kuro") or "").strip()
-                ht = (r.get("ho_ten") or "").strip()
-                tt = (r.get("trang_thai") or "DANG_LAM").strip().upper()
-                if not tm or not ht or tt == "NGHI_VIEC":
-                    continue
-                out.append({
-                    "ma_nv": (r.get("ma_nv") or "").strip(),
-                    "thu_muc_kuro": tm,
-                    "ho_ten": ht,
-                    "chuc_danh": (r.get("chuc_danh") or "").strip(),
-                    "to_chuyen_mon": (r.get("to_chuyen_mon") or "").strip(),
-                    "trang_thai": tt,
-                })
-    except OSError:
+        raw = f.read_bytes()
+        try:
+            txt = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:   # Excel lưu "CSV (Comma delimited)" = bảng mã ANSI cp1258 (dấu tổ hợp)
+            txt = unicodedata.normalize("NFC", raw.decode("cp1258", errors="replace"))
+        dau = txt.split("\n", 1)[0]   # Excel vùng Việt Nam lưu dấu phân cách ';'
+        for r in csv.DictReader(io.StringIO(txt, newline=""), delimiter=";" if dau.count(";") > dau.count(",") else ","):
+            tm = (r.get("thu_muc_kuro") or "").strip()
+            ht = (r.get("ho_ten") or "").strip()
+            tt = (r.get("trang_thai") or "DANG_LAM").strip().upper()
+            if not tm or not ht or tt == "NGHI_VIEC":
+                continue
+            out.append({
+                "ma_nv": (r.get("ma_nv") or "").strip(),
+                "thu_muc_kuro": tm,
+                "ho_ten": ht,
+                "chuc_danh": (r.get("chuc_danh") or "").strip(),
+                "to_chuyen_mon": (r.get("to_chuyen_mon") or "").strip(),
+                "trang_thai": tt,
+            })
+    except (OSError, csv.Error):
         return []
     return out
 
@@ -332,13 +338,20 @@ def anh_xa_nhan_su(ten_nhap: str, d: Path | None = None) -> dict:
                 "trang_thai": "khop", "nhan_su": r, "ung_vien": [r], "thu_muc_chuan": r["thu_muc_kuro"],
                 "thong_bao": f"Đã xác nhận: {r['ho_ten']} ({r['ma_nv']} - {r['chuc_danh']}) -> thư mục {r['thu_muc_kuro']}",
             }
-    # Bac 2: Khop chinh xac ho_ten khong dau
-    for r in ds:
-        if chuan_ten(r["ho_ten"]) == k:
-            return {
-                "trang_thai": "khop", "nhan_su": r, "ung_vien": [r], "thu_muc_chuan": r["thu_muc_kuro"],
-                "thong_bao": f"Đã xác nhận: {r['ho_ten']} ({r['ma_nv']} - {r['chuc_danh']}) -> thư mục {r['thu_muc_kuro']}",
-            }
+    # Bac 2: Khop chinh xac ho_ten khong dau (2 nguoi trung ho ten bo dau thi bao trung, khong lay nguoi dung truoc)
+    khop = [r for r in ds if chuan_ten(r["ho_ten"]) == k]
+    if len({r["thu_muc_kuro"] for r in khop}) == 1:
+        r = khop[0]
+        return {
+            "trang_thai": "khop", "nhan_su": r, "ung_vien": [r], "thu_muc_chuan": r["thu_muc_kuro"],
+            "thong_bao": f"Đã xác nhận: {r['ho_ten']} ({r['ma_nv']} - {r['chuc_danh']}) -> thư mục {r['thu_muc_kuro']}",
+        }
+    if khop:
+        names = ", ".join(f"{c['ho_ten']} ({c['ma_nv']})" for c in khop[:5])
+        return {
+            "trang_thai": "trung", "nhan_su": None, "ung_vien": khop, "thu_muc_chuan": "",
+            "thong_bao": f"Tên '{raw}' trùng {len(khop)} người trong phòng: {names}. Vui lòng nhập mã nhân viên của bạn.",
+        }
     # Bac 3: Khop tap tu (ho tro dao ho ten nhu 'Nghia Kieu' hoac ten ngan)
     cands = []
     if k_tu:
@@ -375,6 +388,12 @@ def ten_thu_muc_cua_toi(d: Path | None = None) -> str:
     if ax["trang_thai"] == "trung":
         return ""
     return ax["thu_muc_chuan"] or ten_thu_muc(me)
+
+
+def _toi() -> set[str]:
+    """Các dạng tên (đã chuan_ten) chỉ 'tôi': KURO_TEN thô và tên thư mục ánh xạ từ NHAN_SU_KTTC.csv (phiếu ghi
+    nguoi_nhan theo tên thư mục). Đọc CSV trên ổ mạng: gọi MỘT lần mỗi hàm, không gọi trong vòng lặp."""
+    return {chuan_ten(ten_toi()), chuan_ten(ten_thu_muc_cua_toi())} - {""}
 
 
 def dang_ky() -> Path | None:
@@ -549,7 +568,8 @@ def phan_tich_chuyen(arg: str, ds: list[str] | None = None, danh_ba: dict[str, d
     else:
         ds = sorted(ds)
     db = danh_ba or {}
-    dong_nghiep = [x for x in ds if not cung_nguoi(me, x)]
+    toi = _toi()
+    dong_nghiep = [x for x in ds if chuan_ten(x) not in toi]
     ds_hien = ", ".join(_mo_ta_nguoi(x, db) for x in dong_nghiep)
     tokens = list(re.finditer(r"\S+", arg or ""))
     if not tokens:
@@ -562,7 +582,7 @@ def phan_tich_chuyen(arg: str, ds: list[str] | None = None, danh_ba: dict[str, d
         if len(dung) == 1:
             matched = dung[0]
             noi_dung = (arg or "")[tokens[n - 1].end():].lstrip(" \t:,-–—").strip()
-            if cung_nguoi(me, matched):
+            if chuan_ten(matched) in toi:
                 return {
                     "ok": False, "ly_do": "tu_gui", "nguoi_nhan": matched, "danh_sach": dong_nghiep,
                     "loi": (f"Bạn đang chọn chuyển cho chính mình ({matched}). Vui lòng chọn đúng đồng nghiệp nhận việc. "
@@ -612,8 +632,9 @@ def gui(tieu_de: str, nguoi_nhan: str, tep: list, tom_tat: str = "", can_kiem: s
     goc = _can_thu_muc(tao=True)
     dang_ky()   # người gửi cũng có thư mục, để người nhận trả việc / gửi lại được
     nguoi_nhan = _nguoi_nhan(nguoi_nhan, goc)
-    if cung_nguoi(me, nguoi_nhan):
-        dong_nghiep = [x for x in danh_sach_nguoi_nhan(goc) if not cung_nguoi(me, x)]
+    toi = _toi()
+    if chuan_ten(nguoi_nhan) in toi:
+        dong_nghiep = [x for x in danh_sach_nguoi_nhan(goc) if chuan_ten(x) not in toi]
         raise LoiGiaoViec(
             f"Không thể tự chuyển việc cho chính mình ({nguoi_nhan}). Hãy ghi đúng tên đồng nghiệp nhận việc. "
             f"Đang có: {', '.join(dong_nghiep) or '(chưa có đồng nghiệp nào khác)'}."
@@ -654,7 +675,7 @@ def cap_nhat(id_: str, trang_thai: str, ghi_chu: str = "") -> dict:
         raise LoiGiaoViec("trang_thai phải là dang_kiem, duyet hoặc tra_lai.")
     p = _tim(id_)
     fm, than = doc_phieu(p)
-    if not cung_nguoi(me, fm.get("nguoi_nhan", "")):
+    if chuan_ten(fm.get("nguoi_nhan", "")) not in _toi():
         raise LoiGiaoViec(f"Chỉ người nhận ({fm.get('nguoi_nhan')}) mới đổi trạng thái phiếu này.")
     if trang_thai == "tra_lai" and not (ghi_chu or "").strip():
         raise LoiGiaoViec("Trả lại cần ghi chú cụ thể chỗ sai để người gửi sửa.")
@@ -671,7 +692,7 @@ def gui_lai(id_: str, ghi_chu: str = "") -> dict:
     me = _can_ten()
     p = _tim(id_)
     fm, than = doc_phieu(p)
-    if not cung_nguoi(me, fm.get("nguoi_gui", "")):
+    if chuan_ten(fm.get("nguoi_gui", "")) not in _toi():
         raise LoiGiaoViec(f"Chỉ người gửi ({fm.get('nguoi_gui')}) mới gửi lại phiếu này.")
     gio = _bay_gio()
     fm.update(trang_thai="cho_kiem", cap_nhat=gio)
@@ -693,12 +714,13 @@ def _tat_ca(d: Path, toi_da: int = 500) -> list[tuple[Path, dict]]:
 def xem() -> dict:
     me = _can_ten()
     den, di = [], []
+    toi = _toi()
     for p, fm in _tat_ca(_can_thu_muc()):
         x = {"id": fm.get("id"), "tieu_de": fm.get("tieu_de"), "trang_thai": TRANG_THAI.get(fm.get("trang_thai"), fm.get("trang_thai")),
              "nguoi_gui": fm.get("nguoi_gui"), "nguoi_nhan": fm.get("nguoi_nhan"), "cap_nhat": fm.get("cap_nhat"), "path": str(p)}
-        if cung_nguoi(me, fm.get("nguoi_nhan", "")):
+        if chuan_ten(fm.get("nguoi_nhan", "")) in toi:
             den.append(x)
-        elif cung_nguoi(me, fm.get("nguoi_gui", "")):
+        elif chuan_ten(fm.get("nguoi_gui", "")) in toi:
             di.append(x)
     return {"toi": me, "gui_den_toi": den, "toi_da_gui": di}
 
@@ -718,13 +740,14 @@ def quet() -> list[dict]:
         da = {}
     lan_dau = not da
     out = []
+    toi = _toi()
     for p, fm in _tat_ca(d):
         k = f"{fm.get('id')}:{fm.get('trang_thai')}:{p.stat().st_mtime_ns}"   # cap_nhat chỉ tới phút: gửi lại cùng phút bị nuốt
         if k in da:
             continue
         da[k] = 1
         tt = fm.get("trang_thai")
-        nhan, gui_di = cung_nguoi(me, fm.get("nguoi_nhan", "")), cung_nguoi(me, fm.get("nguoi_gui", ""))
+        nhan, gui_di = chuan_ten(fm.get("nguoi_nhan", "")) in toi, chuan_ten(fm.get("nguoi_gui", "")) in toi
         if nhan and tt == "cho_kiem":
             out.append({"loai": "moi", "id": fm.get("id"), "tieu_de": fm.get("tieu_de"), "ai": fm.get("nguoi_gui"), "path": str(p)})
         elif gui_di and tt in ("dang_kiem", "duyet", "tra_lai") and not lan_dau:
@@ -957,7 +980,8 @@ def tra_loi(hanh_dong: str, **kw) -> str:
             goc = _can_thu_muc()
             tat_ca = danh_sach_nguoi_nhan(goc)
             db = doc_danh_ba(goc)
-            nn = [x for x in tat_ca if not cung_nguoi(me, x)]
+            toi = _toi()
+            nn = [x for x in tat_ca if chuan_ten(x) not in toi]
             return json.dumps({
                 "toi": me,
                 "thu_muc_lam_viec": str(thu_muc_lam_viec() or ""),

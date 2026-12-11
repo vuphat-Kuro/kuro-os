@@ -6,6 +6,7 @@ nhật ký não, tự học cuối ngày. Dùng chung chỉ mục của so_tay (
 - Cụm: lan truyền nhãn (label propagation) có thứ tự cố định trên đồ thị liên kết thật + ngầm.
 - Tra cứu: BM25 trên đoạn (tách theo dòng trống/tiêu đề) của memory/ + wiki/, cộng tiêu đề ghi chú nối 1 bước.
 """
+import asyncio
 import json
 import math
 import os
@@ -26,7 +27,9 @@ CHU_TOI_DA = 6000                     # ~1.500 token đoạn nạp vào câu h�
 NGUONG_NAP_NGUYEN = 1500              # MEMORY.md ngắn hơn thì vẫn nạp nguyên (engine.system_append)
 LOAI_KY_UC = ("user", "preference", "business", "decision", "lesson")
 BI_MAT = re.compile(r"sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abpr]-|"
-                    r"BEGIN [A-Z ]*PRIVATE KEY|freellmapi-[A-Za-z0-9]{8,}|(?<![\w/.])[A-Za-z0-9+/_-]{40,}(?![\w/.])")
+                    # nhánh cuối đòi 16 ký tự liền không dấu phân cách: không chặn nhầm tên tệp, mã hồ sơ dài
+                    r"BEGIN [A-Z ]*PRIVATE KEY|freellmapi-[A-Za-z0-9]{8,}|"
+                    r"(?<![\w/.])(?=[A-Za-z0-9+/_-]*?[A-Za-z0-9+]{16})[A-Za-z0-9+/_-]{40,}(?![\w/.])")
 DUNG = set("và của là có cho các những được trong với không một này khi thì để từ theo đã sẽ ra vào lên đến nên như "
            "cũng hay hoặc nếu mà thế rồi vì bị tại sau trước về đó đây ai gì nào the a an of to and in is for on it "
            "md http https www com".split())
@@ -270,12 +273,16 @@ def nap_theo_cau_hoi() -> bool:
     return p.is_file() and len(p.read_text(encoding="utf-8", errors="replace")) >= NGUONG_NAP_NGUYEN
 
 
-def khoi_ky_uc(cau_hoi: str) -> str:
-    """Khối ký ức liên quan nạp vào CÂU HỎI (không vào system prompt) khi MEMORY.md đã lớn. Rỗng nếu không có gì khớp."""
+def khoi_ky_uc(cau_hoi: str, bo_qua: set | None = None) -> str:
+    """Khối ký ức liên quan nạp vào CÂU HỎI (không vào system prompt) khi MEMORY.md đã lớn. Rỗng nếu không có gì khớp.
+    bo_qua: tập (path, đoạn) đã gửi trong hội thoại này; đoạn đã gửi thì không gửi lại, đoạn mới gửi được thêm vào tập."""
     try:
         kq = tra(cau_hoi, n=4, diem_toi_thieu=1.0)
     except (OSError, ValueError, PermissionError):
         return ""
+    if bo_qua is not None:
+        kq = [x for x in kq if (x["path"], x["doan"]) not in bo_qua]
+        bo_qua.update((x["path"], x["doan"]) for x in kq)
     if not kq:
         return ""
     ghi_song("tra", [x["path"] for x in kq], cau=cau_hoi, nguon="tu_nap")
@@ -466,8 +473,16 @@ def ap_dung_tu_hoc(kq: dict, ngay: str) -> dict:
     return {"ky_uc": len(ghi), "bai_hoc": len(bh), "loi": loi}
 
 
+_KHOA_TU_HOC = asyncio.Lock()
+
+
 async def tu_hoc(goi_ai=None, bay_gio: datetime | None = None) -> dict | None:
     """Chạy một lần mỗi ngày. goi_ai(prompt) -> chữ (thử thay được); mặc định gọi AI mặc định của Kuro, Claude dùng haiku."""
+    async with _KHOA_TU_HOC:   # nút "Tự học ngay" bấm trùng vòng nền: lần sau chờ rồi thấy hôm nay đã học, không gọi AI lần hai
+        return await _tu_hoc(goi_ai, bay_gio)
+
+
+async def _tu_hoc(goi_ai, bay_gio: datetime | None) -> dict | None:
     bay_gio = bay_gio or datetime.now()
     ngay = f"{bay_gio:%Y-%m-%d}"
     if trang_thai_tu_hoc().get("ngay") == ngay:
@@ -500,12 +515,6 @@ async def _goi_ai_mac_dinh(prompt: str) -> str:
     import engine   # nhập muộn: engine nhập bo_nao
     prov = config.PROVIDER or "claude"
     model = "haiku" if prov in ("claude", "anthropic") else None
-    chu, cuoi = [], ""
-    async for ev in engine._engine_turn(prompt, None, prov, cwd=str(config.STATE), model=model, thinking="off"):
-        if ev["type"] == "text":
-            chu.append(ev["text"])
-        elif ev["type"] == "final":
-            cuoi = ev.get("text") or ""
-        elif ev["type"] == "error":
-            return ""
-    return "".join(chu) or cuoi
+    # hỏi một lần, không tool, không system prompt Kuro: tự học chỉ cần đọc chữ và trả JSON (lượt agent đủ tốn ~40k token)
+    chu, loi = await engine.mot_lan(prompt, 300, provider=prov, model=model)
+    return "" if loi else chu

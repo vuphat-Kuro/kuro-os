@@ -12,6 +12,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 import time
 import uuid
 from typing import Any, AsyncIterator, Callable
@@ -175,12 +176,14 @@ async def list_models(force: bool = False) -> list[dict[str, Any]]:
             _CACHE.update({"key": cache_key, "ts": now, "models": models, "error": ""})
             return list(models)
         except Exception as e:
-            _CACHE["error"] = f"{type(e).__name__}: {e}"
             if _CACHE["key"] == cache_key and _CACHE["models"]:
-                return list(_CACHE["models"])
-            fallback = [{"id": DEFAULT_MODEL, "ten": "Auto Free (Kilo)", "context_length": 256000, "source": "kilo", "free": True}]
-            _update_context_cache(fallback)
-            return fallback
+                cu = list(_CACHE["models"])
+            else:
+                cu = [{"id": DEFAULT_MODEL, "ten": "Auto Free (Kilo)", "context_length": 256000, "source": "kilo", "free": True}]
+                _update_context_cache(cu)
+            # nhớ kết quả lỗi 60 giây: không để mỗi yêu cầu chờ lại timeout 12 giây khi /models sập
+            _CACHE.update({"key": cache_key, "ts": now - CACHE_TTL + 60, "models": cu, "error": f"{type(e).__name__}: {e}"})
+            return list(cu)
 
     # Cổng tuỳ chỉnh (vd OFM standalone / OpenAI-compatible / Anthropic-compatible)
     headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
@@ -589,10 +592,10 @@ def anthropic_to_openai_request(
 
 
 def map_stop_reason(finish_reason: str | None, has_tool_use: bool = False) -> str:
+    if finish_reason == "length":   # bị cắt giữa lệnh gọi công cụ: tham số JSON cụt, không được báo là tool_use hoàn chỉnh
+        return "max_tokens"
     if finish_reason == "tool_calls" or has_tool_use:
         return "tool_use"
-    if finish_reason == "length":
-        return "max_tokens"
     return "end_turn"
 
 
@@ -713,8 +716,17 @@ def _error_type_for_status(status_code: int) -> str:
     return "invalid_request_error"
 
 
-async def stream_openai_to_anthropic(lines_iter: AsyncIterator[str], model: str) -> AsyncIterator[str]:
-    """Chuyển luồng SSE OpenAI Chat Completions sang chuẩn SSE Anthropic Messages."""
+def _uoc_token_vao(oai_body: dict[str, Any]) -> int:
+    """Ước lượng token vào (4 ký tự/token, bỏ ảnh base64) để dùng khi cổng không trả usage."""
+    try:
+        return len(re.sub(r'data:image/[^"]+', "", json.dumps(oai_body, ensure_ascii=False))) // 4
+    except (TypeError, ValueError):
+        return 0
+
+
+async def stream_openai_to_anthropic(lines_iter: AsyncIterator[str], model: str, input_uoc: int = 0) -> AsyncIterator[str]:
+    """Chuyển luồng SSE OpenAI Chat Completions sang chuẩn SSE Anthropic Messages.
+    input_uoc: số token vào ước lượng, chỉ dùng khi cổng không trả usage (để ngưỡng nén ngữ cảnh vẫn chạm)."""
     msg_id = f"msg_{uuid.uuid4().hex[:20]}"
     eff_model = model or DEFAULT_MODEL
     yield _sse("message_start", {
@@ -851,8 +863,12 @@ async def stream_openai_to_anthropic(lines_iter: AsyncIterator[str], model: str)
             for tc in tc_deltas:
                 if not isinstance(tc, dict):
                     continue
-                oai_idx = int(tc.get("index", 0))
-                fn = tc.get("function") if isinstance(tc.get("function"), dict) else {}
+                try:
+                    oai_idx = int(tc["index"])
+                except (KeyError, TypeError, ValueError):
+                    # cổng không gửi index (hoặc null): có id là lệnh mới, không id là phần nối của lệnh gần nhất
+                    oai_idx = max(tool_blocks, default=-1) + 1 if tc.get("id") else max(tool_blocks, default=0)
+                fn =tc.get("function") if isinstance(tc.get("function"), dict) else {}
                 if oai_idx not in tool_blocks:
                     blk_idx = next_idx
                     next_idx += 1
@@ -920,6 +936,7 @@ async def stream_openai_to_anthropic(lines_iter: AsyncIterator[str], model: str)
     for blk_idx in sorted(open_tool_indices):
         yield _sse("content_block_stop", {"type": "content_block_stop", "index": blk_idx})
 
+    input_tokens = input_tokens or input_uoc
     delta_usage: dict[str, int] = {"output_tokens": output_tokens}
     if input_tokens > 0:
         delta_usage["input_tokens"] = input_tokens
@@ -1207,9 +1224,11 @@ async def _luong_tu_chuyen(client: httpx.AsyncClient, endpoint: str, headers: di
                            req_model: str, body: dict) -> Response:
     doi = che_do_tu_chuyen() == "doi"
     has_images = _body_has_images(body)
+    khoa_san = (_model_supports_vision(req_model), _model_max_output(req_model))   # khoá của oai_body đã dựng, lấy trước await
     # giu: các lượt dự phòng là CHÍNH model đã chọn (hàng đợi miễn phí mỗi lượt một khác); doi: model khác
     ds = (
-        thu_tu_model(req_model, [x["id"] for x in await list_models()], can_anh=has_images)
+        # chặn độ dài: một lời nhắc hỏng (400/quá ngữ cảnh) không bị gửi lần lượt tới cả danh sách model
+        thu_tu_model(req_model, [x["id"] for x in await list_models()], can_anh=has_images)[:SONG_SONG_TOI_DA + 2]
         if doi
         else [req_model] * (SONG_SONG_TOI_DA + 1)
     )
@@ -1218,7 +1237,7 @@ async def _luong_tu_chuyen(client: httpx.AsyncClient, endpoint: str, headers: di
     t_chon, t_du = (_TD.get(m, {}).get("ttft") for m in (ds + [""])[:2])
     hedge_dau = 0.0 if doi and t_chon and t_du and t_chon >= max(2 * t_du, 8.0) else None
 
-    built_cache: dict[tuple[bool, int], dict[str, Any]] = {}
+    built_cache: dict[tuple[bool, int], dict[str, Any]] = {khoa_san: oai_body}   # khỏi chuyển đổi (trích PDF) lần hai
 
     def tao_body(m: str) -> dict[str, Any]:
         allow_img = _model_supports_vision(m)
@@ -1247,7 +1266,7 @@ async def _luong_tu_chuyen(client: httpx.AsyncClient, endpoint: str, headers: di
 
     async def _stream_out() -> AsyncIterator[bytes]:
         try:
-            async for chunk in stream_openai_to_anthropic(noi(), req_model):
+            async for chunk in stream_openai_to_anthropic(noi(), req_model, input_uoc=_uoc_token_vao(oai_body)):
                 yield chunk.encode("utf-8")
         finally:
             await resp.aclose()
@@ -1261,7 +1280,7 @@ async def model_mien_phi(ten: str) -> str:
     """Cổng Kilo còn bán cả model trả phí (Claude, GPT...). Claude Code tự gọi tên claude-sonnet/haiku khi người dùng
     để "Model mặc định" hoặc cho việc nền: đổi mọi tên ngoài danh sách miễn phí về model miễn phí đã chọn."""
     ds = {x["id"] for x in await list_models()}
-    if ten in ds or (not ds and ten.endswith(":free")):   # không tải được danh sách: vẫn giữ tên miễn phí người dùng chọn
+    if ten in ds or (ten.endswith(":free") and _CACHE["error"]):   # không tải được danh sách: vẫn giữ tên miễn phí người dùng chọn
         return ten
     chon = (os.getenv(config.model_key("model_free"), "") or "").strip()
     return chon if chon in ds else DEFAULT_MODEL
@@ -1338,7 +1357,7 @@ async def handle_messages(body: dict[str, Any]) -> Response:
 
         async def _stream_out() -> AsyncIterator[bytes]:
             try:
-                async for chunk in stream_openai_to_anthropic(resp.aiter_lines(), req_model):
+                async for chunk in stream_openai_to_anthropic(resp.aiter_lines(), req_model, input_uoc=_uoc_token_vao(oai_body)):
                     yield chunk.encode("utf-8")
             finally:
                 await resp.aclose()
@@ -1356,6 +1375,10 @@ async def handle_messages(body: dict[str, Any]) -> Response:
                 content=_anthropic_error_payload(_error_type_for_status(resp.status_code), emsg),
             )
         data = resp.json()
+        if not isinstance(data, dict) or (data.get("error") and not data.get("choices")):
+            # HTTP 200 kèm thân lỗi (vd giới hạn tốc độ): báo lỗi, không trả câu trả lời rỗng "thành công"
+            return JSONResponse(status_code=502, content=_anthropic_error_payload(
+                "api_error", _extract_error_message(resp.text, 502)))
         return JSONResponse(status_code=200, content=openai_to_anthropic_response(data, req_model))
     except httpx.HTTPError as e:
         return JSONResponse(

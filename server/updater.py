@@ -197,6 +197,7 @@ def main():
     })
 
     stashed = False
+    da_tat = False   # đã tắt máy chủ cũ mà chưa bật lại: cập nhật hỏng thì khối except phải bật lại
     try:
         # Bước 1: Kéo mã nguồn mới
         if is_git_dirty():
@@ -210,6 +211,12 @@ def main():
             log("git pull --ff-only không thành công, thử git pull thông thường...")
             r_pull2 = run_cmd(["git", "pull", "origin", "main"])
             if r_pull2.returncode != 0:
+                # Dọn merge/rebase dở (dấu <<<<<<< làm lần mở sau Kuro không lên) TRƯỚC, rồi mới trả lại thay đổi cục bộ.
+                run_cmd(["git", "merge", "--abort"])
+                run_cmd(["git", "rebase", "--abort"])
+                if stashed and run_cmd(["git", "stash", "pop"]).returncode != 0:
+                    run_cmd(["git", "reset", "--hard", "HEAD"])
+                    log("Cảnh báo: chưa trả lại được thay đổi cục bộ. Bản của bạn còn trong 'git stash list' (kuro-auto-update), chạy 'git stash pop' để lấy lại.")
                 raise RuntimeError("Không thể kéo mã nguồn mới từ Git. Chi tiết trong update.log.")
 
         if stashed:
@@ -225,8 +232,15 @@ def main():
         req_file = ROOT / "requirements.txt"
         req_tech = ROOT / "requirements-ky-thuat.txt"
         if req_file.exists():
-            r_core = run_cmd([venv_python(), "-m", "pip", "install", "--disable-pip-version-check", "-r", str(req_file)])
-            if r_core.returncode != 0:
+            lenh_pip = [venv_python(), "-m", "pip", "install", "--disable-pip-version-check", "-r", str(req_file)]
+            if run_cmd(lenh_pip).returncode != 0:
+                # Windows: máy chủ cũ còn giữ tệp .pyd nên pip không ghi đè được. Tắt máy chủ rồi thử lại MỘT lần.
+                log("Cài thư viện lỗi, tắt Kuro đang chạy rồi thử lại một lần...")
+                if args.server_pid:
+                    kill_process(args.server_pid)
+                free_port(args.port)
+                da_tat = True
+            if da_tat and run_cmd(lenh_pip).returncode != 0:
                 raise RuntimeError("Cài thư viện cốt lõi (requirements.txt) thất bại. Xem chi tiết trong state/update.log.")
         if req_tech.exists():
             log("Cập nhật các gói thư viện kỹ thuật (requirements-ky-thuat.txt)...")
@@ -241,14 +255,16 @@ def main():
 
         # Bước 3: Khởi động lại Server
         write_state({"phase": "restarting"})
-        log(f"Đang dừng phiên bản cũ (PID: {args.server_pid}, Port: {args.port})...")
-        if args.server_pid:
-            kill_process(args.server_pid)
-        free_port(args.port)
+        if not da_tat:
+            log(f"Đang dừng phiên bản cũ (PID: {args.server_pid}, Port: {args.port})...")
+            if args.server_pid:
+                kill_process(args.server_pid)
+            free_port(args.port)
 
         time.sleep(0.5)
 
         start_kuro_server(args.port)
+        da_tat = False
 
         # Bước 4: Kiểm tra sức khỏe (Health Check - chờ tối đa 45s cho máy yếu sau cập nhật)
         log("Đang kiểm tra khởi động server Kuro...")
@@ -292,6 +308,11 @@ def main():
             "error": err_msg,
             "finished_at": now_str(),
         })
+        if da_tat:   # đã tắt máy chủ để cài thư viện mà cập nhật hỏng: bật lại, không bỏ người dùng với Kuro đã tắt
+            try:
+                start_kuro_server(args.port)
+            except Exception as e2:
+                log(f"Không bật lại được Kuro: {e2}. Mở Kuro bằng biểu tượng trên màn hình.")
 
 
 if __name__ == "__main__":

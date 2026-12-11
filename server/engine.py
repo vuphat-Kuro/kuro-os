@@ -44,7 +44,7 @@ def mcp_from_file() -> dict:
     if not config.MCP_FILE.is_file():
         return {}
     try:
-        return json.loads(config.MCP_FILE.read_text(encoding="utf-8")).get("mcpServers", {})
+        return json.loads(config.MCP_FILE.read_text(encoding="utf-8-sig")).get("mcpServers", {})   # utf-8-sig: Notepad lưu kèm BOM
     except (ValueError, AttributeError) as e:
         print(f"[mcp] state/mcp.json hỏng, bỏ qua: {e}")
         return {}
@@ -249,6 +249,8 @@ Trách nhiệm của bạn là nhận bài toán tổng thể từ kỹ sư hạ
 """
         return meta, body
 
+    if Path(slug).name != slug:   # slug có ../ hoặc dấu \ : không đọc tệp .md ngoài thư mục agents
+        return {}, ""
     for d in (config.BRAIN / "agents", config.ROOT / "agents"):
         p = d / f"{slug}.md"
         if p.is_file():
@@ -443,7 +445,8 @@ KHO_MANG_CAM_XOA = (
 def _kho_mang_cam_xoa_prompt() -> str:
     if not config.KHO_MANG_DUOC_PHEP:
         return KHO_MANG_CAM_XOA
-    bmap = config._o_mang_da_map()
+    _add_dirs_kho_mang()   # làm mới bảng ổ map nhớ tạm (dò thật tối đa 60 s một lần, xem _KHO_MANG_TAM)
+    bmap = _KHO_MANG_TAM["bmap"]
     ds_items = []
     for p in config.KHO_MANG_DUOC_PHEP:
         m = config.doi_unc_sang_o_map(p, bmap)
@@ -470,7 +473,10 @@ async def chan_xoa_kho_mang(inp, tool_use_id, ctx):
     elif ten not in ("Bash", "PowerShell") and not ten.startswith("mcp__kuro__"):
         return {}
     text = "\n".join(str(v) for k, v in vao.items() if k not in ("old_string", "description"))
-    if config.xoa_tren_kho_mang(text):
+    # Lệnh/mã xóa bằng đường dẫn tương đối không nhắc tên kho: soi thêm thư mục đang đứng (cwd) của lượt gọi
+    if config.xoa_tren_kho_mang(text) or (
+            ten in ("Bash", "PowerShell", "mcp__kuro__tinh_python", "mcp__kuro__chay_ma_kho")
+            and config.LENH_XOA.search(text) and config.la_kho_mang(inp.get("cwd") or "")):
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                        "permissionDecisionReason": config.TU_CHOI_XOA_KHO}}
     return {}
@@ -599,9 +605,18 @@ async def thinking_support(provider: str, model: str | None) -> dict:
     }
 
 
+# Dò ổ mạng (realpath từng ổ + isdir trên UNC) mất vài giây khi máy rời mạng công ty, mà mỗi lượt gọi 2-3 lần ngay trên
+# event loop: nhớ tạm 60 s, _engine_turn làm mới ở luồng phụ trước khi dựng prompt.
+# shortcut: ổ mạng vừa map/ngắt được nhận trễ tối đa 60 s; cần nhận ngay thì gán _KHO_MANG_TAM["khoa"] = None.
+_KHO_MANG_TAM: dict = {"han": 0.0, "khoa": None, "bmap": {}, "ds": []}
+
+
 def _add_dirs_kho_mang() -> list[str]:
     """Danh sách thư mục bổ sung cho Claude Code (--add-dir); tự đổi UNC sang ổ map để Claude Code tin cậy cả UNC."""
     raws = [config.DATA_PUBLIC_KTTC] + list(config.KHO_MANG_DUOC_PHEP) + [x for x in os.getenv("KURO_ADD_DIRS", "").split(";") if x.strip()]
+    khoa = (config._o_mang_da_map, raws)   # kèm chính hàm dò: test thay hàm bằng mock thì không đọc nhầm kết quả cũ
+    if _KHO_MANG_TAM["khoa"] == khoa and time.monotonic() < _KHO_MANG_TAM["han"]:
+        return list(_KHO_MANG_TAM["ds"])
     bang_map = config._o_mang_da_map()
     out: list[str] = []
     seen: set[str] = set()
@@ -617,7 +632,8 @@ def _add_dirs_kho_mang() -> list[str]:
         if exists and cand.lower() not in seen:
             seen.add(cand.lower())
             out.append(cand)
-    return out
+    _KHO_MANG_TAM.update(han=time.monotonic() + 60, khoa=khoa, bmap=bang_map, ds=out)
+    return list(out)
 
 
 def _luu_system_prompt_file(text: str) -> Path:
@@ -648,11 +664,13 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
     giu_tich, giu_kuro, can_ctx = dinh_tuyen.cong_cu(dinh_tuyen.NHOM_LUOT.get())
     ctx_mcp, ctx_allowed = tiet_kiem.mcp_claude(shell) if can_ctx else ({}, [])
     plugin_mcp_allowed = goi.mcp_duoc_phep(mcp_nap)
-    allowed = list(dict.fromkeys(config.ALLOWED_TOOLS + ["Agent"] + calc.KHO_TOOLS + ctx_allowed + plugin_mcp_allowed + [f"mcp__{t}" for t in mcp_nap]))
+    # AI không có bộ nhớ đệm (model miễn phí, Ollama): mỗi subagent gửi lại cả system prompt theo giá token mới, nên bỏ tool Agent
+    tool_agent = [] if prov in ("model_free", "ollama") else ["Agent"]
+    allowed = list(dict.fromkeys(config.ALLOWED_TOOLS + tool_agent + calc.KHO_TOOLS + ctx_allowed + plugin_mcp_allowed + [f"mcp__{t}" for t in mcp_nap]))
     if giu_tich is not None:
         allowed = [t for t in allowed if (t.startswith("mcp__kuro__") and t[11:] in giu_kuro)
                    or (t.startswith("mcp__") and not t.startswith("mcp__kuro__")) or t in giu_tich]
-    tich = [t for t in config.ALLOWED_TOOLS if not t.startswith("mcp__")] + (["Skill"] if du_an_co_skill else []) + ["Agent"]
+    tich = [t for t in config.ALLOWED_TOOLS if not t.startswith("mcp__")] + (["Skill"] if du_an_co_skill else []) + tool_agent
     if giu_tich is not None:
         tich = [t for t in tich if t in giu_tich]
     append_text = system_append(gio=False) + extra + ws_note + DOC_TEP_LON + pm_mac_dinh + SKILL_NGANH.format(skills=skill_index()) + tiet_kiem.huong_dan(shell) + mcp_goi_y
@@ -709,7 +727,7 @@ def skill_an() -> set[str]:
     return SKILL_AN | {s.strip() for s in os.getenv("KURO_SKILL_AN", "").split(",") if s.strip()}
 
 
-def skill_index() -> str:
+def skill_index(duong_dan: bool = True) -> str:
     """Danh mục skill cho bộ não không tự nạp .claude/skills: tên, mô tả, đường dẫn để nó tự mở SKILL.md."""
     out = []
     an = skill_an()
@@ -722,7 +740,8 @@ def skill_index() -> str:
         except (IndexError, yaml.YAMLError):
             meta = {}
         desc = str((meta or {}).get("description") or "").replace("\n", " ")[:140]   # 63 skill: 220 ký tự mỗi mô tả tốn ~5k token mỗi lượt
-        out.append(f"- {p.parent.name}: {desc} (file: {p.as_posix()})")   # đường dẫn tuyệt đối: cwd của AI là thư mục dự án, không phải brain
+        # đường dẫn tuyệt đối: cwd của AI là thư mục dự án, không phải brain; bộ não đọc skill bằng tên (doc_skill_nganh) thì bỏ
+        out.append(f"- {p.parent.name}: {desc}" + (f" (file: {p.as_posix()})" if duong_dan else ""))
     return "\n".join(out)
 
 
@@ -814,7 +833,7 @@ def cli_prompt(text: str, first: bool, agent: str = "kuro-core", ws_dir: str | N
         kho_hd = (f"mục lục `{kho.MUC_LUC}` (id, ten, mo_ta tiếng Anh, duong_dan), đọc SKILL.md ở "
                   f"`{config.ROOT}/<duong_dan>`. CHỈ chạy mã của skill có trong `{kho.SO_GOC}`.")
     pm_mac_dinh = goi.cong_cu_mac_dinh_prompt()
-    return (f"<huong_dan_kuro>\n{system_append()}{agent_info}{ws_note}{pm_mac_dinh}\n\n## Skill ngành\n{doc_skill_hd}\n{skill_index()}"
+    return (f"<huong_dan_kuro>\n{system_append()}{agent_info}{ws_note}{pm_mac_dinh}\n\n## Skill ngành\n{doc_skill_hd}\n{skill_index(duong_dan=not kuro_mcp)}"
             f"\n\n## Kho skill (specs/002)\nSkill trên không phủ việc thì tra kho 230 skill (DDC xây dựng, archify, "
             f"anatomy...): {kho_hd} Ghi tên skill và repo đã dùng. Dữ liệu giá CWICR cấm dùng thương mại: báo trước khi dùng.\n\n"
             f"## Tính toán\n{calc_rule}{tiet_kiem.huong_dan(can_shell)}\n</huong_dan_kuro>\n\n"
@@ -957,7 +976,7 @@ def build_handoff_context(messages: list[dict], max_msgs: int = 8, max_chars: in
 async def run_turn(prompt: str, claude_id: str | None = None, agent: str = "kuro-core", cwd: str | None = None,
                    model: str | None = None, provider: str | None = None, conv_ids: dict[str, str] | None = None,
                    handoff_messages: list[dict] | None = None, thinking: str | None = None, lam_moi: int = 0,
-                   tom_tat_cu: str = ""):
+                   tom_tat_cu: str = "", ly_do: str = "chạm ngưỡng"):
     """Sinh sự kiện của một lượt; sự kiện final mang claude_id "<id AI>:<mã>" để lượt sau nối tiếp.
     lam_moi > 0 (token mỗi lần gọi của hội thoại cũ): bỏ hội thoại cũ, mở mới với bàn giao tin gần nhất."""
     cur = provider or config.PROVIDER or "claude"
@@ -980,7 +999,7 @@ async def run_turn(prompt: str, claude_id: str | None = None, agent: str = "kuro
             effective_prompt = block + prompt
             cach = f"bàn giao {n_msgs} tin gần nhất"
         if lam_moi:
-            yield {"type": "text", "text": f"_(Ngữ cảnh đã {lam_moi:,} token, chạm ngưỡng: Kuro nén ngữ cảnh, mở hội thoại "
+            yield {"type": "text", "text": f"_(Ngữ cảnh đã {lam_moi:,} token, {ly_do}: Kuro nén ngữ cảnh, mở hội thoại "
                                            f"mới và {cach}.)_\n\n"}
     elif switched:
         prov_name = config.PROVIDERS.get(cur, {}).get("ten", cur)
@@ -1032,6 +1051,7 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
                        thinking: str | None = None):
     ws_path = cwd or str(active_workspace_dir())
     await tiet_kiem.headroom_kiem()   # proxy Headroom sẵn sàng thì lượt này nén ngữ cảnh qua nó (mọi bộ não trừ agy)
+    await asyncio.to_thread(_add_dirs_kho_mang)   # dò ổ mạng ở luồng phụ: rời mạng công ty không làm đứng mọi phiên
     if kind := cli_kind(cur):
         eff_model = model
         if kind == "agy":
@@ -1042,16 +1062,19 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
         codex_mcp, codex_dung = ({}, [])
         if kind == "codex":
             codex_mcp, _, codex_dung = mcp_cho_luot(prompt, resume, ws_path=ws_path)
-        async for ev in cli_engines.run(kind, cli_prompt(prompt, resume is None, agent=agent, ws_dir=ws_path, key=resume,
-                                                         kuro_mcp=(kind == "codex"), agy_mcp=(kind == "agy")),
-                                        resume, cwd=ws_path, model=eff_model, provider=cur, thinking=thinking,
-                                        mcp_servers=codex_mcp if kind == "codex" else None):
-            if ev["type"] == "final" and ev.get("claude_id"):
-                if resume is None:
-                    _QUY_TAC_DA_GUI[ev["claude_id"]] = _quy_tac(ws_path)   # lượt đầu đã gửi quy tắc trong khối hướng dẫn
-                if kind == "codex" and codex_dung:
-                    ghi_mcp_phien(ev["claude_id"], codex_dung)
-            yield ev
+        try:
+            async for ev in cli_engines.run(kind, cli_prompt(prompt, resume is None, agent=agent, ws_dir=ws_path, key=resume,
+                                                             kuro_mcp=(kind == "codex"), agy_mcp=(kind == "agy")),
+                                            resume, cwd=ws_path, model=eff_model, provider=cur, thinking=thinking,
+                                            mcp_servers=codex_mcp if kind == "codex" else None):
+                if ev["type"] == "final" and ev.get("claude_id"):
+                    if resume is None:
+                        _QUY_TAC_DA_GUI[ev["claude_id"]] = _quy_tac(ws_path)   # lượt đầu đã gửi quy tắc trong khối hướng dẫn
+                    if kind == "codex" and codex_dung:
+                        ghi_mcp_phien(ev["claude_id"], codex_dung)
+                yield ev
+        except Exception as e:   # CLI không mở được, dòng vượt giới hạn, ống vỡ...: báo lỗi như nhánh Claude bên dưới
+            yield {"type": "error", "text": f"{type(e).__name__}: {e}"}
         return
     if app := (config.PROVIDERS.get(cur) or {}).get("may_cuc_bo"):   # FreeLLMAPI, Ollama: báo rõ thay vì lỗi kết nối khó hiểu
         url = config.get_provider_url(cur) or config.PROVIDERS[cur]["url"]
@@ -1149,11 +1172,20 @@ TOM_TAT = ("Kuro sắp NÉN NGỮ CẢNH: hội thoại này sẽ bị bỏ, h�
            "4. Việc còn dở, giả định cần xác minh, bước tiếp theo.")
 
 
-async def tom_tat(provider: str, model: str | None, resume_id: str, ws_path: str, agent: str = "kuro-core") -> str:
-    """AI tóm tắt chính hội thoại đang có (đọc lại từ bộ nhớ đệm nên rẻ); chuỗi rỗng nếu lỗi."""
+async def tom_tat(provider: str, model: str | None, resume_id: str, ws_path: str, agent: str = "kuro-core",
+                  thinking: str | None = None, sid: str | None = None) -> str:
+    """AI tóm tắt chính hội thoại đang có (đọc lại từ bộ nhớ đệm nên rẻ); chuỗi rỗng nếu lỗi.
+    Có `sid` thì chạy với đúng nhóm công cụ ĐÃ CHỐT của phiên, `thinking` là mức của lượt: đổi bộ công cụ hay mức suy
+    nghĩ so với các lượt trước là trượt prompt cache, phải trả giá đọc lại cả hội thoại đúng lúc nó dài nhất."""
     chu, cuoi = [], ""
+    tok = None
+    if sid:
+        nhom = await asyncio.to_thread(dinh_tuyen.nhom_phien, sid, "")   # câu rỗng: lấy nhóm đã chốt, không thêm nhóm
+        if nhom is not None and "kho_skill" not in nhom and agent_dung_kho(agent):
+            nhom = sorted(set(nhom) | {"kho_skill"})
+        tok = dinh_tuyen.NHOM_LUOT.set(nhom)
     try:
-        async for ev in _engine_turn(TOM_TAT, resume_id, provider, agent=agent, cwd=ws_path, model=model, thinking="off"):
+        async for ev in _engine_turn(TOM_TAT, resume_id, provider, agent=agent, cwd=ws_path, model=model, thinking=thinking):
             if ev["type"] == "text":
                 chu.append(ev["text"])
             elif ev["type"] == "final":
@@ -1162,6 +1194,9 @@ async def tom_tat(provider: str, model: str | None, resume_id: str, ws_path: str
                 return ""
     except Exception:
         return ""
+    finally:
+        if tok is not None:
+            dinh_tuyen.NHOM_LUOT.reset(tok)
     return ("".join(chu) or cuoi).strip()
 
 
@@ -1176,7 +1211,8 @@ async def nen_phien(sid: str) -> dict:
         return {"ok": False, "error": "Phiên này chưa có hội thoại với AI nên chưa có gì để nén."}
     model = sess.get("model") or config.get_provider_model(prov) or None
     truoc = await asyncio.to_thread(token_stats.mot_phien, [conv], None, prov, model or "")
-    tt = await tom_tat(prov, model, conv, sess.get("workspace") or str(active_workspace_dir()), sess.get("agent") or "kuro-core")
+    tt = await tom_tat(prov, model, conv, sess.get("workspace") or str(active_workspace_dir()), sess.get("agent") or "kuro-core",
+                       sid=sid)
     if not tt:
         return {"ok": False, "error": "AI chưa tóm tắt được (mất mạng, hết hạn mức hoặc lỗi đăng nhập). Ngữ cảnh giữ nguyên."}
     TOM_TAT_DIR.mkdir(parents=True, exist_ok=True)
@@ -1186,6 +1222,23 @@ async def nen_phien(sid: str) -> dict:
     store.add(sid, "assistant", f"_(Đã nén ngữ cảnh{f' từ {ctx:,} token' if ctx else ''}. Câu hỏi tiếp theo AI bắt đầu "
                                 f"hội thoại mới chỉ với bản tóm tắt dưới đây.)_\n\n{tt}", provider=prov)
     return {"ok": True, "tom_tat": tt, "truoc": ctx}
+
+
+def het_dem(t: dict | None, bay_gio: datetime | None = None) -> bool:
+    """Hội thoại AI đã nghỉ quá 60 phút (bộ nhớ đệm của các hãng hết hạn) mà còn nặng: nối tiếp là trả tiền gửi lại cả
+    khối như token mới (Claude: ghi đệm gấp 2). KURO_NGHI_LAM_MOI_TOKEN = số token từ đó Kuro mở hội thoại mới, 0 = tắt."""
+    try:
+        nguong = int(os.getenv("KURO_NGHI_LAM_MOI_TOKEN", "40000"))
+        if not t or nguong <= 0 or t.get("ctx_cuoi", 0) <= nguong:
+            return False
+        cuoi = datetime.fromisoformat(t["cuoi"].replace("Z", "+00:00"))
+        return ((bay_gio or datetime.now(cuoi.tzinfo)) - cuoi).total_seconds() > 3600
+    except (KeyError, ValueError, TypeError):   # agy không có giờ lần gọi cuối, nhật ký ghi giờ lạ: coi như chưa hết hạn
+        return False
+
+
+_KY_UC_DA_GUI: dict[str, set] = {}   # "sid:provider" -> đoạn ký ức đã gửi trong hội thoại AI đang nối (mất khi khởi động lại: gửi lại, vô hại)
+_PDF_DA_GUI: dict[str, set] = {}     # "sid:provider" -> PDF đã trích chữ vào hội thoại AI đang nối
 
 
 async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspace: str | None = None,
@@ -1222,30 +1275,56 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
         store.add(sid, "assistant", answer, provider=chosen_provider)
         return answer
 
-    prompt = text
-    if doc_pdf.tim_pdf(text):   # PDF thả vào chat hoặc dán đường dẫn: Kuro mở sẵn (ưu tiên PdfCraft nếu đã bật)
-        if emit:
-            ten_mo = "Kuro mở PDF (PdfCraft)" if doc_pdf.pdfcraft_cli() else "Kuro mở PDF"
-            await emit({"type": "tool", "name": ten_mo, "input": {"pdf": [str(p) for p in doc_pdf.tim_pdf(text)]}})
-        prompt += await asyncio.to_thread(doc_pdf.khoi, text, ws_path)
-    if bo_nao.nap_theo_cau_hoi():   # ký ức lớn: nạp đoạn liên quan vào câu hỏi, không nạp cả mục lục (specs/009)
-        prompt += await asyncio.to_thread(bo_nao.khoi_ky_uc, text)
-    if bo_nao.Y_GHI_NHO.search(text):   # Codex thấy ghi_nho mà vẫn chỉ "nói là đã nhớ" (đo 02/12/2026): nhắc ngay trong câu
-        prompt += "\n\n(Kuro: câu này có ý cần ghi nhớ lâu dài - gọi công cụ ghi_nho TRƯỚC khi trả lời, đừng chỉ nói là đã nhớ.)"
-
     # Kuro phải rẻ hơn dùng AI trực tiếp: hội thoại cũ đã quá ngưỡng thì mở mới thay vì đọc lại cả khối mỗi câu
-    lam_moi = 0
+    lam_moi, ly_do = 0, "chạm ngưỡng"
     tep_tt = TOM_TAT_DIR / f"{sid}.md"
     tom_tat_cu = tep_tt.read_text(encoding="utf-8") if tep_tt.is_file() else ""   # người dùng vừa bấm Nén ngữ cảnh
     if not tom_tat_cu and prev_msgs and (cur_id := conv_ids.get(chosen_provider)):
         t = await asyncio.to_thread(token_stats.mot_phien, [cur_id], None, chosen_provider,
                                     chosen_model or config.get_provider_model(chosen_provider))
+        if t is None and cli_kind(chosen_provider) == "agy":
+            # agy không ghi token ra tệp: lấy ngữ cảnh lần gọi cuối mà lượt trước đã lưu vào store
+            ctx = int((store.get_usage(sess, chosen_provider) or {}).get("total_tokens") or 0)
+            t = {"ctx_cuoi": ctx, "vuot": ctx > config.nguong_ngu_canh(
+                chosen_provider, chosen_model or config.get_provider_model(chosen_provider))}
+            if t["vuot"]:
+                try:   # hội thoại mới bắt đầu từ 0: không để số cũ kích nén lại nếu lượt mới không báo token
+                    store.set_usage(sid, chosen_provider, {"total_tokens": 0})
+                except Exception:
+                    pass
         if t and t["vuot"]:
             lam_moi = t["ctx_cuoi"]
             if emit:
                 await emit({"type": "tool", "name": "Kuro nén ngữ cảnh", "input": {"token": lam_moi}})
             # tóm tắt trong chính hội thoại cũ (đọc lại từ bộ nhớ đệm, rẻ) để không mất số liệu đã bóc
-            tom_tat_cu = await tom_tat(chosen_provider, chosen_model or None, cur_id, ws_path, agent)
+            tom_tat_cu = await tom_tat(chosen_provider, chosen_model or None, cur_id, ws_path, agent, thinking=thinking, sid=sid)
+            if tom_tat_cu:
+                # Lưu ngay và bỏ hội thoại cũ: lượt mới mà lỗi (mất mạng, hết hạn mức) thì lượt sau dùng lại bản này,
+                # không phải trả tiền tóm tắt lại cả hội thoại dài thêm lần nữa
+                TOM_TAT_DIR.mkdir(parents=True, exist_ok=True)
+                tep_tt.write_text(tom_tat_cu, encoding="utf-8")
+                store.bo_conv_id(sid, chosen_provider)
+        elif het_dem(t):
+            # Không tóm tắt: tóm tắt trong hội thoại cũ cũng phải trả tiền ghi lại cả khối; lượt mới nhận 8 tin gần nhất
+            lam_moi, ly_do = t["ctx_cuoi"], "nghỉ quá 60 phút nên bộ nhớ đệm đã hết hạn"
+            if emit:
+                await emit({"type": "tool", "name": "Kuro nén ngữ cảnh", "input": {"token": lam_moi}})
+
+    # PDF và ký ức đã gửi trong hội thoại AI đang nối thì không gửi lại mỗi câu (đỡ token); hội thoại AI mới thì gửi lại từ đầu
+    khoa_gui = f"{sid}:{chosen_provider}"
+    if not conv_ids.get(chosen_provider) or lam_moi or tom_tat_cu:
+        _PDF_DA_GUI.pop(khoa_gui, None)
+        _KY_UC_DA_GUI.pop(khoa_gui, None)
+    prompt = text
+    if doc_pdf.tim_pdf(text):   # PDF thả vào chat hoặc dán đường dẫn: Kuro mở sẵn (ưu tiên PdfCraft nếu đã bật)
+        if emit:
+            ten_mo = "Kuro mở PDF (PdfCraft)" if doc_pdf.pdfcraft_cli() else "Kuro mở PDF"
+            await emit({"type": "tool", "name": ten_mo, "input": {"pdf": [str(p) for p in doc_pdf.tim_pdf(text)]}})
+        prompt += await asyncio.to_thread(doc_pdf.khoi, text, ws_path, _PDF_DA_GUI.setdefault(khoa_gui, set()))
+    if bo_nao.nap_theo_cau_hoi():   # ký ức lớn: nạp đoạn liên quan vào câu hỏi, không nạp cả mục lục (specs/009)
+        prompt += await asyncio.to_thread(bo_nao.khoi_ky_uc, text, _KY_UC_DA_GUI.setdefault(khoa_gui, set()))
+    if bo_nao.Y_GHI_NHO.search(text):   # Codex thấy ghi_nho mà vẫn chỉ "nói là đã nhớ" (đo 02/12/2026): nhắc ngay trong câu
+        prompt += "\n\n(Kuro: câu này có ý cần ghi nhớ lâu dài - gọi công cụ ghi_nho TRƯỚC khi trả lời, đừng chỉ nói là đã nhớ.)"
 
     shown, final, buoc, bat_dau, cost, token = [], "", None, time.monotonic(), None, 0
     bat_dau_ts = time.time()
@@ -1254,50 +1333,59 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
     if nhom is not None and "kho_skill" not in nhom and agent_dung_kho(agent):   # tệp kèm/script của skill kho (specs/013)
         nhom = sorted(set(nhom) | {"kho_skill"})
     tok_nhom = dinh_tuyen.NHOM_LUOT.set(nhom)
-    async for ev in run_turn(
-        prompt,
-        sess.get("claude_id"),
-        agent=agent,
-        cwd=ws_path,
-        model=chosen_model or None,
-        provider=chosen_provider,
-        conv_ids=conv_ids,
-        handoff_messages=prev_msgs if prev_msgs else None,
-        thinking=thinking,
-        lam_moi=lam_moi,
-        tom_tat_cu=tom_tat_cu,
-    ):
-        if ev["type"] == "text":
-            shown.append(ev["text"])
-        elif ev["type"] == "error":
-            shown.append(f"\n\n[Lỗi] {ev['text']}")
-        elif ev["type"] == "tien_do":
-            buoc = ev["buoc"]
-        elif ev["type"] == "usage" and isinstance(ev.get("usage"), dict):
-            token = int(ev["usage"].get("total_tokens") or 0) or token   # Codex/agy: lần báo cuối của lượt
-            try:
-                store.set_usage(sid, chosen_provider, ev["usage"])
-            except Exception:
-                pass
-        elif ev["type"] == "final":
-            final = ev["text"]
-            cost = ev.get("cost") if ev.get("cost") is not None else cost
-            token = int(ev.get("token") or 0) or token
-            if ev.get("claude_id"):
-                owner_id, raw_id = split_conv(ev["claude_id"])
-                if raw_id:
-                    store.set_conv_id(sid, owner_id or chosen_provider, raw_id)
-            usage_payload = ev.get("usage") if isinstance(ev.get("usage"), dict) else None
-            if ev.get("init_tools"):
-                usage_payload = dict(usage_payload or {})
-                usage_payload["init_tools"] = ev["init_tools"]
-            if usage_payload:
+    try:
+        async for ev in run_turn(
+            prompt,
+            sess.get("claude_id"),
+            agent=agent,
+            cwd=ws_path,
+            model=chosen_model or None,
+            provider=chosen_provider,
+            conv_ids=conv_ids,
+            handoff_messages=prev_msgs if prev_msgs else None,
+            thinking=thinking,
+            lam_moi=lam_moi,
+            tom_tat_cu=tom_tat_cu,
+            ly_do=ly_do,
+        ):
+            if ev["type"] == "text":
+                shown.append(ev["text"])
+            elif ev["type"] == "error":
+                shown.append(f"\n\n[Lỗi] {ev['text']}")
+            elif ev["type"] == "tien_do":
+                buoc = ev["buoc"]
+            elif ev["type"] == "usage" and isinstance(ev.get("usage"), dict):
+                token = int(ev["usage"].get("total_tokens") or 0) or token   # Codex/agy: lần báo cuối của lượt
                 try:
-                    store.set_usage(sid, chosen_provider, usage_payload)
+                    store.set_usage(sid, chosen_provider, ev["usage"])
                 except Exception:
                     pass
-        if emit:
-            await emit({k: v for k, v in ev.items() if k not in ("claude_id", "init_tools")})
+            elif ev["type"] == "final":
+                final = ev["text"]
+                cost = ev.get("cost") if ev.get("cost") is not None else cost
+                token = int(ev.get("token") or 0) or token
+                if ev.get("claude_id"):
+                    owner_id, raw_id = split_conv(ev["claude_id"])
+                    if raw_id:
+                        store.set_conv_id(sid, owner_id or chosen_provider, raw_id)
+                usage_payload = ev.get("usage") if isinstance(ev.get("usage"), dict) else None
+                if ev.get("init_tools"):
+                    usage_payload = dict(usage_payload or {})
+                    usage_payload["init_tools"] = ev["init_tools"]
+                if usage_payload:
+                    try:
+                        store.set_usage(sid, chosen_provider, usage_payload)
+                    except Exception:
+                        pass
+            if emit:
+                await emit({k: v for k, v in ev.items() if k not in ("claude_id", "init_tools")})
+    except asyncio.CancelledError:
+        # Bấm Dừng: giữ phần đã trả lời, không thì tải lại trang là mất và lượt sau không ai biết AI đã nói gì
+        if shown:
+            store.add(sid, "assistant", "".join(shown) + "\n\n[Đã dừng]", provider=chosen_provider, meta={"dung": True})
+        raise
+    finally:
+        dinh_tuyen.NHOM_LUOT.reset(tok_nhom)
     answer = "".join(shown) or final
     if tep_tt.is_file() and store.get_conv_ids(sid).get(chosen_provider):
         tep_tt.unlink(missing_ok=True)   # hội thoại mới đã nhận bản tóm tắt
@@ -1305,7 +1393,6 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
     # khung tiến trình (specs/007) + bảng thống kê phiên: thời gian, chi phí (USD, Claude báo), token của lượt
     # ký ức AI ghi trong lượt (Claude ghi trong tiến trình này, Codex ghi qua kuro_mcp: cùng nhật ký não)
     # shortcut: lấy theo thời gian, 2 phiên chạy song song cùng ghi nhớ thì dòng 🧠 có thể hiện ở cả hai
-    dinh_tuyen.NHOM_LUOT.reset(tok_nhom)
     dinh_tuyen.ghi_nhat_ky(sid, nhom if nhom is not None else "du", 0, token)
     # Câu hỏi đáp ngắn mà phiên đang dùng model đắt: GỢI Ý Haiku (người dùng bấm mới đổi, specs/011 FR-004)
     goi_y = None

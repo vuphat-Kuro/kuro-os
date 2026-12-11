@@ -12,6 +12,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import config
 import goi
 import workspace_rules
 
@@ -76,7 +77,9 @@ def thu_muc(p: Path, ws_dir) -> Path:
     """Thư mục ảnh của một PDF trong dự án; cùng tệp, cùng ngày sửa thì dùng lại."""
     st = p.stat()
     key = hashlib.sha1(f"{p.resolve()}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()[:10]
-    out = workspace_rules.attachments_dir(Path(ws_dir)) / f"pdf_{key}"
+    # dự án trên kho mạng (chỉ đọc): ảnh trang lưu ở máy, không tạo thư mục trên kho
+    goc = config.STATE / "attachments" if config.la_kho_mang(ws_dir) else workspace_rules.attachments_dir(Path(ws_dir))
+    out = goc / f"pdf_{key}"
     out.mkdir(parents=True, exist_ok=True)
     return out
 
@@ -262,12 +265,20 @@ def gop_trang(trang_chu: list[list[str]]) -> str:
     return "\n".join(phan)
 
 
-def khoi(text: str, ws_dir) -> str:
-    """Phần nối thêm vào câu hỏi gửi AI cho mọi PDF có trong tin nhắn; không có PDF thì chuỗi rỗng."""
+def khoi(text: str, ws_dir, da_gui: set | None = None) -> str:
+    """Phần nối thêm vào câu hỏi gửi AI cho mọi PDF có trong tin nhắn; không có PDF thì chuỗi rỗng.
+    da_gui: các PDF đã trích trong hội thoại AI này; nhắc lại đường dẫn thì chỉ gửi một dòng trỏ tới chu.txt (đỡ token)."""
     ra = []
     for p in tim_pdf(text):
         try:
+            khoa = str(thu_muc(p, ws_dir))   # theo tệp + cỡ + ngày sửa: tệp đổi thì trích lại
+            if da_gui is not None and khoa in da_gui:
+                ra.append(f"\n\n[PDF {p}: Kuro đã trích ở lượt trước của hội thoại này nên không gửi lại. "
+                          f"Cần xem lại chữ thì đọc {khoa}\\chu.txt; ảnh từng trang ở cùng thư mục.]")
+                continue
             ra.append(doc(p, ws_dir))
+            if da_gui is not None:
+                da_gui.add(khoa)
         except ImportError:
             ra.append(f"\n\n[Kuro chưa mở được PDF {p}: máy thiếu thư viện pypdfium2, chạy setup.bat để cài]")
         except Exception as e:   # PDF hỏng/có mật khẩu: báo cho AI biết, không làm hỏng cả lượt chat

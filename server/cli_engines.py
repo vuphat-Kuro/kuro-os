@@ -383,6 +383,35 @@ def _agy_event(e: dict, st: dict):
             yield {"type": "text", "text": r["response"]}
 
 
+def _han_im_lang() -> float | None:
+    """Số giây tối đa CLI được im lặng giữa hai dòng stdout (KURO_CLI_IM_LANG_S, mặc định 1800; 0 = không giới hạn)."""
+    try:
+        s = float(os.getenv("KURO_CLI_IM_LANG_S", "") or 1800)
+    except ValueError:
+        s = 1800.0
+    return s if s > 0 else None
+
+
+def _diet_cay(proc) -> None:
+    """Dừng CLI cùng mọi tiến trình con. Windows: codex/agy cài qua npm là shim cmd.exe -> node -> codex.exe,
+    terminate() chỉ diệt shim, bản thật vẫn chạy tiếp (đốt token, giữ tệp) nên phải taskkill /T."""
+    if proc.returncode is not None:
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=5,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except Exception:
+            pass
+    try:
+        proc.terminate()
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
 async def run(kind: str, prompt: str, resume: str | None, cwd: str | None = None, model: str | None = None, provider: str | None = None,
               thinking: str | None = None, mcp_servers: dict | None = None):
     """Sinh sự kiện cùng khuôn với engine.run_turn; final mang mã hội thoại trần, engine gắn tiền tố id AI."""
@@ -402,16 +431,31 @@ async def run(kind: str, prompt: str, resume: str | None, cwd: str | None = None
     st = {"id": None, "text": False, "error": "", "tools": set(), "notes": [], "usage": None, "init_tools": []}
     work_dir = cwd or str(config.BRAIN)
     proc = await asyncio.create_subprocess_exec(
-        *cmd, cwd=work_dir, limit=16 * 1024 * 1024, env={**os.environ, **tiet_kiem.ENV, "KURO_AGY": "1"},   # bật hook chặn xóa kho mạng
+        *cmd, cwd=work_dir, limit=16 * 1024 * 1024, env={**os.environ, **tiet_kiem.ENV, "KURO_AGY": "1"},   # chỉ đổi allow/ask của agy_chan_xoa.py; hook agy CHƯA cài nên KHÔNG chặn được gì
         stdin=subprocess.PIPE if stdin else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    if stdin:
-        proc.stdin.write(stdin)
-        await proc.stdin.drain()
-        proc.stdin.close()
     parse = _codex_event if kind == "codex" else _agy_event
+    # Đọc stderr song song: CLI ghi quá bộ đệm ống (~64 KB) mà không ai đọc thì nó treo, stdout cũng đứng theo.
+    err_task = asyncio.create_task(proc.stderr.read())
+    han = _han_im_lang()
     try:
-        async for raw in proc.stdout:
+        if stdin:
+            try:
+                proc.stdin.write(stdin)
+                await proc.stdin.drain()
+                proc.stdin.close()
+            except OSError:   # CLI chết trước khi đọc hết prompt (BrokenPipe/ConnectionReset): lý do nằm ở stderr bên dưới
+                pass
+        while True:
+            try:
+                raw = await asyncio.wait_for(proc.stdout.readline(), han)
+            except asyncio.TimeoutError:   # CLI treo (chờ mạng, chờ hỏi quyền...): không để lượt kẹt mãi
+                yield {"type": "error", "text": f"`{kind}` im lặng quá {int(han)} giây nên Kuro đã dừng nó. Thử lại, hoặc "
+                                                "đặt KURO_CLI_IM_LANG_S lớn hơn (0 = không giới hạn) nếu việc thật sự dài."}
+                yield {"type": "final", "text": "", "claude_id": st["id"]}
+                return
+            if not raw:
+                break
             line = raw.decode("utf-8", "replace").strip()
             try:
                 e = json.loads(line)
@@ -419,9 +463,11 @@ async def run(kind: str, prompt: str, resume: str | None, cwd: str | None = None
                 if line:
                     st["notes"].append(line)
                 continue
+            if not isinstance(e, dict):   # dòng JSON không phải object (số, chuỗi, mảng): bỏ qua, không để parser vỡ
+                continue
             for out in parse(e, st):
                 yield out
-        err = (await proc.stderr.read()).decode("utf-8", "replace")
+        err = (await err_task).decode("utf-8", "replace")
         code = await proc.wait()
         # Không bao giờ trả bong bóng rỗng: không có chữ thì phải có lý do (stderr, dòng lạ, hoặc câu mặc định).
         if (code or not st["text"]) and not st["error"]:
@@ -435,7 +481,8 @@ async def run(kind: str, prompt: str, resume: str | None, cwd: str | None = None
                     if model and not st["text"]:   # Google đổi tên model (vd bỏ Gemini 4 Neon): chạy lại bằng mặc định
                         yield {"type": "text", "text": f"_(Model `{model}` không còn trên Antigravity: Kuro chạy lại "
                                                        "bằng model mặc định của agy. Chọn model mới ở ô chọn model.)_\n\n"}
-                        async for ev in run(kind, prompt, resume, cwd, None, provider, None, mcp_servers):
+                        # model="" (không phải None): None sẽ lấy lại đúng model hỏng đang lưu trong cài đặt
+                        async for ev in run(kind, prompt, resume, cwd, "", provider, None, mcp_servers):
                             yield ev
                         return
             yield {"type": "error", "text": st["error"]}
@@ -446,11 +493,6 @@ async def run(kind: str, prompt: str, resume: str | None, cwd: str | None = None
             final_ev["init_tools"] = st["init_tools"]
         yield final_ev
     finally:
-        if proc.returncode is None:
-            try:
-                proc.terminate()
-            except Exception:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
+        if not err_task.done():
+            err_task.cancel()
+        _diet_cay(proc)   # shortcut: taskkill chạy đồng bộ (~0,1 s) trong finally, đổi sang luồng phụ nếu thấy giật giao diện

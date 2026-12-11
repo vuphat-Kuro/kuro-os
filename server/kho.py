@@ -125,6 +125,27 @@ def duyet(skill_id: str, nguoi: str = "chủ máy") -> dict:
     return so[s["id"]]
 
 
+def chay_co_han(lenh: list[str], cwd, env: dict, han: int) -> tuple[int | None, str, str]:
+    """Chạy lệnh có hạn giờ, trả (mã thoát, stdout, stderr); mã None = quá hạn. Quá hạn thì diệt CẢ CÂY tiến trình
+    (subprocess.run trên Windows chỉ diệt tiến trình con, tiến trình cháu còn giữ ống là treo cả lượt chat) và giữ phần đã in."""
+    no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    p = subprocess.Popen(lenh, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         encoding="utf-8", errors="replace", env=env, creationflags=no_win)
+    try:
+        out, err = p.communicate(timeout=han)
+        return p.returncode, out, err
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":   # phải gọi khi tiến trình cha còn sống thì /T mới thấy cả cây
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, creationflags=no_win)
+        else:
+            p.kill()
+        try:
+            out, err = p.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            out = err = ""
+        return None, out or "", err or ""
+
+
 def chay(skill_id: str, tep: str, doi_so: list[str], cwd: Path) -> str:
     s = _skill(skill_id)
     base = (config.ROOT / s["duong_dan"]).resolve()
@@ -139,15 +160,9 @@ def chay(skill_id: str, tep: str, doi_so: list[str], cwd: Path) -> str:
     exe = sys.executable if CHAY_DUOI[p.suffix.lower()] == "python" else shutil.which("node")
     if not exe:
         return "[CHẶN] Máy chưa có Node.js (nodejs.org) để chạy mã này."
-    try:
-        r = subprocess.run([exe, str(p), *map(str, doi_so)], cwd=cwd, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=TIMEOUT_S,
-                           env={**os.environ, "PYTHONUTF8": "1"},
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        out = r.stdout + (f"\n[stderr]\n{r.stderr}" if r.stderr.strip() else "")
-        status = "OK" if r.returncode == 0 else f"LỖI exit={r.returncode}"
-    except subprocess.TimeoutExpired:
-        status, out = f"QUÁ {TIMEOUT_S} GIÂY, đã dừng", ""
+    ma, out, err = chay_co_han([exe, str(p), *map(str, doi_so)], cwd, {**os.environ, "PYTHONUTF8": "1"}, TIMEOUT_S)
+    out += f"\n[stderr]\n{err}" if err.strip() else ""
+    status = f"QUÁ {TIMEOUT_S} GIÂY, đã dừng" if ma is None else "OK" if ma == 0 else f"LỖI exit={ma}"
     if len(out) > OUT_MAX:
         out = "...(cắt bớt phần đầu)\n" + out[-OUT_MAX:]
     return f"[{status}] {s['id']}/{tep} chạy trong {cwd}\n{out}"

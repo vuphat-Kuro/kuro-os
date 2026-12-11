@@ -3,13 +3,14 @@
 rồi chỉ gửi nhóm công cụ câu đó cần. Bộ công cụ chốt theo PHIÊN và chỉ THÊM (không bớt): đổi bộ công cụ làm vỡ prompt
 cache, bớt qua bớt lại còn tốn hơn. Không chắc thì gửi đủ như cũ.
 
-engine.chat đặt NHOM_LUOT (contextvar) cho lượt; engine.options / cli_engines đọc nó. Lời gọi khác (tóm tắt, tự học)
-không đặt -> None -> đủ công cụ như trước.
+engine.chat đặt NHOM_LUOT (contextvar) cho lượt; engine.options / cli_engines đọc nó. Lượt tóm tắt của phiên
+(engine.tom_tat có sid) dùng lại nhóm đã chốt để giữ cache; lời gọi khác (tự học...) không đặt -> None -> đủ công cụ.
 """
 import contextvars
 import json
 import os
 import re
+import threading
 import time
 import unicodedata
 
@@ -39,6 +40,7 @@ KHO_DAU = re.compile(r"\b(kiem toan|tinh|bien phap|thiet ke|kiem tra|so sanh|lap
 DAU_HIEU_TEP = ("[Tệp đính kèm", "[Hình ảnh đính kèm", "/api/attachments/")
 NHOM_LUOT: contextvars.ContextVar = contextvars.ContextVar("nhom_luot", default=None)
 PHIEN = config.STATE / "dinh-tuyen-phien.json"
+_KHOA_PHIEN = threading.Lock()   # nhom_phien chạy trong luồng phụ: hai phiên cùng lúc không được ghi đè tệp của nhau
 NHAT_KY = config.STATE / "dinh-tuyen.jsonl"
 
 
@@ -66,19 +68,25 @@ def nhom_phien(sid: str, text: str) -> list[str] | None:
     """Hợp nhóm của phiên với nhóm câu này (chỉ thêm). Trả None khi tắt định tuyến hoặc phiên đã/đang 'đủ'."""
     if not bat():
         return None
-    try:
-        ds = json.loads(PHIEN.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        ds = {}
-    cu = ds.get(sid)
     moi = phan_loai(text)
-    if cu == "du" or moi is None:
-        hop = "du"
-    else:
-        hop = sorted(set(cu or []) | moi)
-    if hop != cu:
-        ds[sid] = hop
-        PHIEN.write_text(json.dumps(ds, ensure_ascii=False), encoding="utf-8")
+    with _KHOA_PHIEN:
+        try:
+            ds = json.loads(PHIEN.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            ds = {}
+        cu = ds.get(sid)
+        if cu == "du" or moi is None:
+            hop = "du"
+        else:
+            hop = sorted(set(cu or []) | moi)
+        if hop != cu:
+            ds[sid] = hop
+            tam = PHIEN.with_suffix(".tmp")   # ghi tệp tạm rồi đổi tên: đứt giữa chừng không làm hỏng tệp của mọi phiên
+            try:
+                tam.write_text(json.dumps(ds, ensure_ascii=False), encoding="utf-8")
+                os.replace(tam, PHIEN)
+            except OSError:   # tệp đang bị giữ (diệt virus...): bỏ lần ghi này, lượt sau ghi lại
+                pass
     return None if hop == "du" else hop
 
 

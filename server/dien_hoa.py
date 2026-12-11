@@ -173,7 +173,8 @@ def _bo_dau(s: str) -> str:
 def yeu_cau(text: str) -> dict | None:
     """Câu có chữ diễn hoạ/render kèm ảnh đính kèm thì Kuro tự diễn hoạ, dùng được với mọi AI."""
     t = _bo_dau(text)
-    if not re.search(r"\bdien hoa\b|\brender\b|/dien-hoa", t):
+    manh = re.search(r"\bdien hoa\b|/dien-hoa", t)
+    if not manh and (not re.search(r"\brender\b", t) or thieu()):   # chữ "render" mơ hồ: chỉ nhận khi máy có ComfyUI
         return None
     anh = [p.strip() for p in re.findall(r"\[(?:Tệp|Hình ảnh) đính kèm:\s*([^\]]+)\]", text)]
     anh = [p for p in anh if Path(p).suffix.lower() in DUOI_ANH]

@@ -180,7 +180,7 @@ def _normalize_manifest(raw: dict, gid: str, base_dir: Path, nguon: str) -> dict
 def _find_plugin(gid: str) -> tuple[Path, dict, str]:
     """Tìm plugin theo id: ưu tiên gói tích hợp sẵn trong goi/, sau đó gói ngoài trong state/plugins/."""
     gid = (gid or "").strip()
-    if not gid or "/" in gid or "\\" in gid or ".." in gid:
+    if not _ID_RE.fullmatch(gid):
         raise ValueError(f"Mã plugin không hợp lệ: '{gid}'")
     builtin_f = GOI / gid / "goi.json"
     if builtin_f.is_file():
@@ -237,13 +237,17 @@ def _doc_mcp() -> dict:
     if not config.MCP_FILE.is_file():
         return {"mcpServers": {}}
     try:
-        data = json.loads(config.MCP_FILE.read_text(encoding="utf-8"))
+        data = json.loads(config.MCP_FILE.read_text(encoding="utf-8-sig"))   # Notepad hay lưu kèm BOM
         if isinstance(data, dict):
             if not isinstance(data.get("mcpServers"), dict):
                 data["mcpServers"] = {}
             return data
     except ValueError:
-        pass
+        # Tệp hỏng: giữ 1 bản sao trước khi nơi gọi ghi đè, kẻo mất MCP người dùng tự khai
+        try:
+            shutil.copy2(config.MCP_FILE, config.MCP_FILE.with_name("mcp.json.hong"))
+        except OSError:
+            pass
     return {"mcpServers": {}}
 
 
@@ -688,7 +692,8 @@ def cai(gid: str) -> str:
 def go(gid: str, xoa_ngoai: bool = True) -> str:
     gid = (gid or "").strip()
     st = da_cai()
-    ext_path = ngoai_dir() / gid if gid and "/" not in gid and "\\" not in gid and ".." not in gid else None
+    # Chỉ nhận mã đúng mẫu: 'C:' hay '.' nối vào Path sẽ trỏ ra ngoài state/plugins rồi bị rmtree
+    ext_path = ngoai_dir() / gid if _ID_RE.fullmatch(gid) else None
 
     if gid not in st:
         if xoa_ngoai and ext_path and ext_path.is_dir():

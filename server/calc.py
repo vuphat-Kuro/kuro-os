@@ -6,7 +6,6 @@ requirements-ky-thuat.txt). Mỗi lần chạy lưu script vào <dự án đang 
 import asyncio
 import json
 import os
-import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -32,21 +31,18 @@ DESC = (
 
 def run_python(code: str, muc_dich: str = "") -> str:
     import engine   # nhập muộn: engine nhập calc
-    d = engine.active_workspace_dir() / "tinh-toan"
+    # Codex/agy gọi tinh_python qua kuro_mcp, không đi qua hook PreToolUse của Claude: chặn xóa kho mạng ngay tại đây
+    if config.xoa_tren_kho_mang(code):
+        return config.TU_CHOI_XOA_KHO
+    ws = engine.active_workspace_dir()
+    d = (config.STATE if config.la_kho_mang(ws) else ws) / "tinh-toan"   # dự án trên kho mạng (chỉ đọc): script lưu ở máy
     d.mkdir(parents=True, exist_ok=True)
     f = d / f"{datetime.now():%Y%m%d-%H%M%S-%f}.py"
     f.write_text((f"# {muc_dich}\n" if muc_dich else "") + code, encoding="utf-8")
-    try:
-        # -I: không nạp module lạ từ thư mục làm việc; -X utf8: in tiếng Việt không lỗi mã; CREATE_NO_WINDOW: không nháy console
-        no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(f)], cwd=d, capture_output=True,
-                           text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT_S,
-                           creationflags=no_win,
-                           env={**os.environ, "MPLBACKEND": "Agg"})
-        status = "OK" if r.returncode == 0 else f"LỖI exit={r.returncode}"
-        out = r.stdout + (f"\n[stderr]\n{r.stderr}" if r.stderr.strip() else "")
-    except subprocess.TimeoutExpired:
-        status, out = f"QUÁ {TIMEOUT_S} GIÂY, đã dừng", ""
+    # -I: không nạp module lạ từ thư mục làm việc; -X utf8: in tiếng Việt không lỗi mã
+    ma, out, err = kho.chay_co_han([sys.executable, "-I", "-X", "utf8", str(f)], d, {**os.environ, "MPLBACKEND": "Agg"}, TIMEOUT_S)
+    out += f"\n[stderr]\n{err}" if err.strip() else ""
+    status = f"QUÁ {TIMEOUT_S} GIÂY, đã dừng" if ma is None else "OK" if ma == 0 else f"LỖI exit={ma}"
     if len(out) > OUT_MAX:
         out = "...(cắt bớt phần đầu)\n" + out[-OUT_MAX:]
     return f"[{status}] script lưu tại {f}\n{out}"

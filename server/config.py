@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import shutil
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -22,10 +23,12 @@ def _path(key: str, default: str) -> Path:
 
 
 STATE = _path("KURO_STATE_DIR", "state")
-BRAIN = _path("KURO_BRAINS_DIR", "brains") / os.getenv("KURO_BRAIN", "Brain Default")
+BRAIN = _path("KURO_BRAINS_DIR", "brains") / (os.getenv("KURO_BRAIN") or "Brain Default")
 # Mặc định chỉ máy này dùng. Bật cho điện thoại (0.0.0.0) ở hộp /remote; thiết bị khác vẫn phải có mã ghép trong QR.
-HOST = os.getenv("KURO_HOST", "127.0.0.1")
-PORT = int(os.getenv("KURO_PORT", "7788"))
+# Dòng để trống trong .env (KURO_PORT=) cho chuỗi rỗng chứ không phải mặc định: không được làm Kuro sập lúc import.
+HOST = os.getenv("KURO_HOST") or "127.0.0.1"
+_cong = (os.getenv("KURO_PORT") or "").strip()
+PORT = int(_cong) if _cong.isdigit() else 7788
 MCP_FILE = STATE / "mcp.json"
 REMINDERS_FILE = STATE / "reminders.json"
 
@@ -99,10 +102,15 @@ def la_kho_mang(p) -> bool:
     return any(g in s for g in goc_kho_mang())
 
 
+_O_MANG_TAM: dict = {"han": 0.0, "bang": {}}
+
+
 def _o_mang_da_map() -> dict[str, str]:
     """Bảng ánh xạ ổ đĩa mạng đã map trên Windows: {'X:\\\\': '\\\\\\\\server\\\\share'}."""
     if os.name != "nt":
         return {}
+    if time.monotonic() < _O_MANG_TAM["han"]:   # realpath ổ mạng chậm (treo khi mất mạng): nhớ 60 giây
+        return dict(_O_MANG_TAM["bang"])
     out: dict[str, str] = {}
     k32 = ctypes.windll.kernel32
     mask = k32.GetLogicalDrives()
@@ -118,6 +126,7 @@ def _o_mang_da_map() -> dict[str, str]:
             continue
         if real.startswith("\\\\"):
             out[drive] = real
+    _O_MANG_TAM.update(han=time.monotonic() + 60, bang=dict(out))
     return out
 
 
@@ -144,8 +153,11 @@ def doi_unc_sang_o_map(duong_dan: str, bang_map: dict[str, str] | None = None) -
 
 # Chặn cứng xóa trên kho mạng, dùng chung cho hook của Claude Code (engine.py) và của agy (agy_chan_xoa.py).
 # shortcut: dò theo chữ, không bắt được đường dẫn ghép từ nhiều mảnh; cần chắc tuyệt đối thì bỏ quyền xóa NTFS của tài khoản trên kho.
+# shortcut: chưa bắt Path.replace, VBA Kill (dễ chặn oan str.replace) và os.path.dirname, Split-Path (đi lên thư mục cha); cần thì bỏ quyền NTFS như trên.
 LENH_XOA = re.compile(r"(?i)\b(rm|rmdir|rd|del|erase|ri|mv|move|move-item|remove-item|unlink|rmtree|send2trash)\b"
-                      r"|delete|/(mir|purge|mov)\b|os\.remove")
+                      r"|delete|/(mir|purge|mov)\b|os\.remove"
+                      r"|os\.(renames?|replace|removedirs)|\.rename\((?!\s*(columns|index|mapper)\s*=|\s*\{)"
+                      r"|(rm|rmdir|unlink|rename)sync|\b(rename-item|rni|ren)\b|move(file|folder)")
 _KY_TU_O = re.compile(r"(?<!\w)([a-zA-Z]):")
 _MSYS_O = re.compile(r"(?<![\w/\\:])/([a-zA-Z])/")
 DUOI_MA = (".py", ".ps1", ".psm1", ".bat", ".cmd", ".vbs", ".js", ".sh", ".bas", ".ipynb")
@@ -157,12 +169,13 @@ def _go_vung_duoc_phep(text: str, bang_map: dict[str, str] | None = None) -> str
     """Gỡ các đường dẫn thuộc vùng ngoại lệ KHO_MANG_DUOC_PHEP khỏi chuỗi trước khi kiểm tra nhắc kho mạng."""
     if not KHO_MANG_DUOC_PHEP or not text:
         return text
-    if re.search(r'(?:^|[\s"\'/\\])\.\.(?:$|[\s"\'/\\])', text):
+    # .parent.mkdir chỉ tạo thư mục, không xóa được gì: không tính là đi ngược lên thư mục cha
+    if re.search(r'(?:^|[\s"\'/\\])\.\.(?:$|[\s"\'/\\;,)&|])|\.parents?\b(?!\.mkdir\b)', text):
         return text
     bmap = _o_mang_da_map() if bang_map is None else bang_map
     patterns: list[str] = []
     allowed_drives: set[str] = set()
-    tail = r"(?=$|[\s\"'/\\;,)&|<>])"
+    tail = r"(?=$|[\"'/\\\r\n|<>])"   # dấu cách , ; & ) hợp lệ trong tên thư mục (NGHIA 2025, NGHIA - Copy): không coi là hết đường dẫn
     for allow in KHO_MANG_DUOC_PHEP:
         allow_clean = allow.strip().replace("/", "\\").rstrip("\\")
         if allow_clean.startswith("\\\\"):
@@ -508,7 +521,7 @@ def load_runtime() -> None:
     ALLOWED_TOOLS = [t.strip() for t in os.getenv(
         "KURO_ALLOWED_TOOLS", "Read,Glob,Grep,Write,Edit,WebSearch,WebFetch,Bash,mcp__kuro__tinh_python").split(",") if t.strip()]
     TG_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
-    TG_OWNERS = {int(x) for x in os.getenv("TELEGRAM_OWNER_IDS", "").replace(" ", "").split(",") if x}
+    TG_OWNERS = {int(x) for x in os.getenv("TELEGRAM_OWNER_IDS", "").replace(" ", "").split(",") if re.fullmatch(r"-?\d+", x)}
     DATA_KTTC = os.getenv("KURO_DATA_KTTC", r"\\phuongthanhtranconsin.data.com\12.KỸ THUẬT THI CÔNG")
     DATA_HD_DU_AN = os.getenv("KURO_DATA_HD_DU_AN", r"\\phuongthanhtranconsin.data.com\4.HÀNH CHÍNH QUẢN TRỊ\HỢP ĐỒNG KINH TẾ - HỢP ĐỒNG DỰ ÁN\HĐ các Dự án")
     DATA_HD_THAU_PHU = os.getenv("KURO_DATA_HD_THAU_PHU", r"\\phuongthanhtranconsin.data.com\4.HÀNH CHÍNH QUẢN TRỊ\HỢP ĐỒNG KINH TẾ - HỢP ĐỒNG DỰ ÁN\Hợp đồng kinh tế - Linh\HỢP ĐỒNG")
@@ -629,6 +642,15 @@ def la_agent_chuan_pkttc(p: Path) -> bool:
     return bool(re.search(r"(?im)^\s*chuan_pkttc\s*:\s*(?:true|yes|1)\s*$", parts[1]))
 
 
+def _doc_json(p: Path) -> dict:
+    """Đọc tệp trạng thái JSON dạng dict; thiếu, cụt (mất điện lúc đang ghi) hay sai kiểu thì coi như rỗng."""
+    try:
+        d = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
 def sync_bundled() -> None:
     """Chép skill/agent đi kèm mã nguồn vào brain; bản mới (sau cap-nhat.bat) thay bản cũ.
 
@@ -637,7 +659,7 @@ def sync_bundled() -> None:
     và sao lưu bản sửa cục bộ cũ vào `agents/_backup_chuan_pkttc/`).
     """
     log = STATE / "goi-kem.json"
-    seen = json.loads(log.read_text(encoding="utf-8")) if log.is_file() else {}
+    seen = _doc_json(log)
     pairs = [(s.parent, BRAIN / ".claude" / "skills" / s.parent.name) for s in (ROOT / "skills").glob("*/SKILL.md")]
     agent_srcs = list((ROOT / "agents").glob("*.md"))
     chuan_slugs = {a.stem for a in agent_srcs if la_agent_chuan_pkttc(a)}
@@ -650,7 +672,7 @@ def sync_bundled() -> None:
             if f.is_file() and (f.suffix.lower() == ".html" or f.name.lower().endswith(".archify.md"))
         ]
     goi = STATE / "goi-cai.json"   # gói tiện ích tùy chọn (server/goi.py): chỉ gói người dùng đã yêu cầu cài
-    cai = json.loads(goi.read_text(encoding="utf-8")) if goi.is_file() else {}
+    cai = _doc_json(goi)
     manifests = {}
     for mf in (ROOT / "goi").glob("*/goi.json"):
         try:

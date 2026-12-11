@@ -5,6 +5,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime
 from pathlib import Path
 
@@ -365,7 +366,8 @@ class GiaoViec(unittest.TestCase):
             biet_danh=["Kiều Linh Nghĩa", "Phó phòng"],
             ghi_chu="Phó phòng KT-TC",
         )
-        gv.dang_ky()   # chạy lại không làm mất biệt danh & ghi chú đã lưu
+        with mock.patch.dict(os.environ, {"COMPUTERNAME": "NGHIAKIEU"}):   # dang_ky ghi mã máy đang chạy test
+            gv.dang_ky()   # chạy lại không làm mất biệt danh & ghi chú đã lưu
         db_doc = gv.doc_danh_ba(gv.thu_muc())
         self.assertEqual(db_doc["Hoang_Quoc_Viet"]["ghi_chu"], "Phòng KT-TC")
         self.assertIn("Phó phòng", db_doc["Nghia_Kieu"]["biet_danh"])
@@ -754,7 +756,9 @@ class Agents(unittest.TestCase):
         (d / "hong.md").write_text("---\nname: [chưa đóng\n---\nx", encoding="utf-8")   # YAML hỏng: bỏ qua
         (d / "ghi-chu.md").write_text("không có frontmatter", encoding="utf-8")
         a = engine.load_agents()
-        self.assertEqual(list(a), ["ky-su-qs"])
+        # test khác (mở app) có thể đã chép agent có sẵn vào BRAIN: chỉ kiểm tệp của test này
+        self.assertIn("ky-su-qs", a)
+        self.assertFalse({"hong", "ghi-chu"} & set(a))
         qs = a["ky-su-qs"]
         self.assertEqual((qs.description, qs.skills, qs.model), ("Bóc khối lượng", ["qs-khoi-luong-du-toan"], None))
         self.assertIn("đoạn sau", qs.prompt)        # dấu --- trong thân bài không cắt mất nội dung
@@ -1675,7 +1679,10 @@ class DienHoa(unittest.TestCase):
         j = dien_hoa.yeu_cau("Diễn hoạ thành nhà phố 3 tầng [Tệp đính kèm: E:/da/mat-dung.png]")
         self.assertEqual((j["che_do"], j["anh"].name, j["mo_ta"]), ("net", "mat-dung.png", "Diễn hoạ thành nhà phố 3 tầng"))
         self.assertEqual(dien_hoa.yeu_cau("diễn họa ảnh hiện trạng [Tệp đính kèm: a.jpg]")["che_do"], "anh")
-        self.assertEqual(dien_hoa.yeu_cau("render mô hình Revit [Hình ảnh đính kèm: a.png]")["che_do"], "3d")
+        with mock.patch.object(dien_hoa, "thieu", return_value=""):   # chữ "render" chỉ được nhận khi máy có ComfyUI
+            self.assertEqual(dien_hoa.yeu_cau("render mô hình Revit [Hình ảnh đính kèm: a.png]")["che_do"], "3d")
+        with mock.patch.object(dien_hoa, "thieu", return_value="chưa cài ComfyUI"):
+            self.assertIsNone(dien_hoa.yeu_cau("render mô hình Revit [Hình ảnh đính kèm: a.png]"))
         self.assertIsNone(dien_hoa.yeu_cau("diễn hoạ giúp mình"))                           # không có ảnh
         self.assertIsNone(dien_hoa.yeu_cau("xem file [Tệp đính kèm: a.png]"))               # không nhờ diễn hoạ
         self.assertIsNone(dien_hoa.yeu_cau("diễn hoạ [Tệp đính kèm: bang-tinh.xlsx]"))      # không phải ảnh

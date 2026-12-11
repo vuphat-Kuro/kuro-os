@@ -1,0 +1,368 @@
+"""Các lỗi đã soát trong server/main.py (agent, phiên, đính kèm, skill, hạn mức, tự học).
+Chạy: .venv\\Scripts\\python -m unittest discover -s tests -p test_soat_main.py"""
+import asyncio
+import errno
+import io
+import os
+import stat
+import sys
+import tempfile
+import time
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+TMP = tempfile.mkdtemp()
+os.environ.setdefault("KURO_STATE_DIR", TMP)
+os.environ.setdefault("KURO_BRAINS_DIR", TMP)
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "server"))
+
+from fastapi import HTTPException  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+import config  # noqa: E402
+import engine  # noqa: E402
+import main as srv_main  # noqa: E402
+import store  # noqa: E402
+
+
+class SoatMainApi(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.keep = (config.ROOT, config.STATE, config.BRAIN, dict(os.environ))
+        config.ROOT = self.tmp / "repo"
+        config.STATE = self.tmp / "state"
+        config.BRAIN = self.tmp / "brain"
+        for d in (config.ROOT, config.STATE, config.BRAIN):
+            d.mkdir(parents=True, exist_ok=True)
+        (config.ROOT / ".env").write_text("", encoding="utf-8")
+        for k in [k for k in os.environ if k.startswith("KURO_")]:
+            del os.environ[k]
+        config.load_runtime()
+        store.init()
+        # thư mục dự án giả: test không được ghi vào dự án thật của máy
+        self.ws = self.tmp / "du-an"
+        self.ws.mkdir()
+        p = mock.patch.object(engine, "active_workspace_dir", lambda: self.ws)
+        p.start()
+        self.addCleanup(p.stop)
+        self.client = TestClient(srv_main.app, base_url="http://127.0.0.1:7788", client=("127.0.0.1", 5000))
+
+    def tearDown(self):
+        config.ROOT, config.STATE, config.BRAIN = self.keep[0], self.keep[1], self.keep[2]
+        os.environ.clear()
+        os.environ.update(self.keep[3])
+        config.load_runtime()
+
+    # --- agent: slug, frontmatter, trùng mã ---
+    def test_slug_khong_thoat_khoi_thu_muc_agents(self):
+        for xau in ("", "..", "../claude", "a/b", "..\\x", ".an"):
+            if os.name != "nt" and "\\" in xau:
+                continue   # dấu \ chỉ là dấu phân cách trên Windows
+            with self.assertRaises(HTTPException, msg=xau):
+                srv_main._slug_trong_agents(xau)
+        self.assertEqual(srv_main._slug_trong_agents("kỹ sư qs"), "kỹ sư qs")   # agent cũ slug có dấu vẫn sửa được
+
+        r = self.client.post("/api/agents", json={"name": "Kẻ lạ", "slug": "../claude", "prompt": "chiếm quyền"})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["slug"], "claude")
+        self.assertTrue((config.ROOT / "agents" / "claude.md").is_file())
+        self.assertFalse((config.ROOT / "claude.md").exists())
+        self.assertEqual(self.client.put("/api/agents/.an", json={"name": "x"}).status_code, 400)
+        self.assertEqual(self.client.delete("/api/agents/.an").status_code, 400)
+
+    def test_frontmatter_ky_tu_dac_biet_va_trung_slug(self):
+        than = {"name": "[BIM] Điều phối", "slug": "bim", "role": "Chuyên trách: QS, QC # ghi chú", "group": "QS",
+                "provider": "claude", "model": "sonnet"}
+        self.assertEqual(self.client.post("/api/agents", json=than).status_code, 200)
+        d = self.client.get("/api/agents/bim").json()
+        self.assertEqual((d["name"], d["role"], d["provider"], d["model"]), (than["name"], than["role"], "claude", "sonnet"))
+        # tạo trùng mã: 409, không ghi đè
+        r = self.client.post("/api/agents", json={"name": "Khác", "slug": "bim"})
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(self.client.get("/api/agents/bim").json()["name"], than["name"])
+
+        # sửa: giữ khoá cũ ngoài 9 khoá chuẩn (goi_y), bật/tắt chuan_pkttc
+        p = config.BRAIN / "agents" / "bim.md"
+        p.write_text(p.read_text(encoding="utf-8").replace("---\n", "---\ngoi_y:\n- Bóc khối lượng\n", 1), encoding="utf-8")
+        r = self.client.put("/api/agents/bim", json={"name": "BIM: mới", "role": "a: b", "group": "QS", "chuan_pkttc": True})
+        self.assertEqual(r.status_code, 200, r.text)
+        meta, _ = engine.agent_persona("bim")
+        self.assertEqual((meta["name"], meta["goi_y"], meta["chuan_pkttc"]), ("BIM: mới", ["Bóc khối lượng"], True))
+        self.client.put("/api/agents/bim", json={"name": "BIM", "group": "QS", "chuan_pkttc": False})
+        self.assertNotIn("chuan_pkttc", engine.agent_persona("bim")[0])
+
+        # đổi tên nhóm sang tên có ':' rồi đổi tiếp (giá trị đã bọc nháy) vẫn đọc được
+        self.assertEqual(self.client.post("/api/agent-groups/rename", json={"old_name": "QS", "new_name": "QS: dự toán"}).json()["updated"], 2)
+        self.assertEqual(engine.agent_persona("bim")[0]["group"], "QS: dự toán")
+        self.client.post("/api/agent-groups/rename", json={"old_name": "QS: dự toán", "new_name": "Khối lượng"})
+        self.assertEqual(engine.agent_persona("bim")[0]["group"], "Khối lượng")
+
+    # --- tải gói .skill/.zip ---
+    def test_tai_goi_skill_khong_thanh_agent(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("ten-skill/SKILL.md", "---\nname: ten-skill\ndescription: thử\n---\nNội dung")
+            z.writestr("ten-skill/README.md", "# tài liệu kèm")
+            z.writestr("agents/tro-ly.md", "---\ntype: agent\nname: 'Trợ lý: A'\nslug: 5\nprovider: 7\n---\nXin chào")
+        r = self.client.post("/api/agents/upload", files={"file": ("goi.skill", buf.getvalue())})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual([a["slug"] for a in r.json()["agents"]], ["5"])
+        self.assertTrue((config.ROOT / "skills" / "ten-skill" / "SKILL.md").is_file())
+        self.assertFalse((config.ROOT / "agents" / "skill.md").exists())
+        self.assertFalse((config.ROOT / "agents" / "readme.md").exists())
+        meta, than = engine.agent_persona("5")
+        self.assertEqual((meta["name"], meta["provider"], than), ("Trợ lý: A", "", "Xin chào"))
+
+        # SKILL.md ở gốc zip hoặc '../': không ghi ra ngoài thư mục skills
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("SKILL.md", "goc")
+            z.writestr("../SKILL.md", "ngoai")
+        self.assertEqual(self.client.post("/api/agents/upload", files={"file": ("bo-cuc.zip", buf.getvalue())}).status_code, 200)
+        self.assertTrue((config.ROOT / "skills" / "bo-cuc" / "SKILL.md").is_file())
+        self.assertFalse((config.ROOT / "SKILL.md").exists())
+        self.assertFalse((config.ROOT / "skills" / "SKILL.md").exists())
+
+        # frontmatter không phải mapping: không 500
+        r = self.client.post("/api/agents/upload", files={"file": ("la.md", "---\njust text\n---\nthân".encode("utf-8"))})
+        self.assertEqual(r.status_code, 200, r.text)
+
+    # --- phiên, đính kèm, skill ---
+    def test_xoa_phien_dung_luot_dang_chay(self):
+        async def chay():
+            task = asyncio.create_task(asyncio.sleep(60))
+            srv_main.session_chat_tasks["phien-x"] = task
+            await srv_main.delete_session("phien-x")
+            await asyncio.sleep(0)
+            return task.cancelled()
+        self.assertTrue(asyncio.run(chay()))
+        self.assertNotIn("phien-x", srv_main.session_chat_tasks)
+
+    def test_dinh_kem_ten_la_va_khoa_script(self):
+        r = self.client.post("/api/upload-file", files={"file": ("a?b*.svg", b"<svg xmlns='http://www.w3.org/2000/svg'><script>1</script></svg>")})
+        self.assertEqual(r.status_code, 200, r.text)
+        j = r.json()
+        self.assertNotRegex(j["filename"], r'[<>:"/\\|?*]')
+        self.assertTrue(j["filename"].endswith("_a_b_.svg"))
+        self.assertTrue(Path(j["path"]).is_file() and self.ws in Path(j["path"]).parents)
+        g = self.client.get(j["url"])
+        self.assertEqual(g.status_code, 200)
+        self.assertEqual(g.headers.get("content-security-policy"), "sandbox")
+        self.assertEqual(g.headers.get("x-content-type-options"), "nosniff")
+        (self.ws / ".attachments" / "ban-ve.pdf").write_bytes(b"%PDF-1.4")
+        self.assertIsNone(self.client.get("/api/attachments/ban-ve.pdf").headers.get("content-security-policy"))
+
+    def test_skill_hong_khong_lam_sap_danh_sach(self):
+        goc = config.BRAIN / ".claude" / "skills"
+        for ten, du_lieu in (("utf16", "---\nname: a\n---\n".encode("utf-16")),
+                             ("chuoi", b"---\njust text\n---\n"),
+                             ("ds", b"---\nname: 5\ndescription: [a, b]\n---\n"),
+                             ("tot", "---\nname: Tốt\ndescription: mô tả\n---\n".encode("utf-8"))):
+            (goc / ten).mkdir(parents=True)
+            (goc / ten / "SKILL.md").write_bytes(du_lieu)
+        r = self.client.get("/api/skills")
+        self.assertEqual(r.status_code, 200, r.text)
+        kq = {s["slug"]: s for s in r.json()}
+        self.assertEqual(set(kq), {"utf16", "chuoi", "ds", "tot"})
+        self.assertEqual((kq["tot"]["name"], kq["tot"]["desc"], kq["ds"]["name"]), ("Tốt", "mô tả", "5"))
+
+    # --- cây tệp: ranh giới workspace, tệp bí mật, dán, xóa, tìm ---
+    def test_thiet_bi_da_ghep_khong_doc_duoc_env(self):
+        (config.ROOT / ".env").write_text("# bi-mat", encoding="utf-8")
+        xa = TestClient(srv_main.app, base_url="http://192.168.1.5:7788", client=("192.168.1.5", 5000))
+        ck = {"cookie": f"kuro_t={config.remote_token()}"}
+        self.assertEqual(xa.get("/api/fs/tree", headers=ck).status_code, 200)   # thiết bị đã ghép thật
+        self.assertEqual(xa.get("/api/fs/file", params={"path": ".env"}, headers=ck).status_code, 403)
+        r = self.client.get("/api/fs/file", params={"path": ".env"})
+        self.assertEqual((r.status_code, r.json().get("content")), (200, "# bi-mat"))
+
+    def test_fs_khong_thoat_sang_thu_muc_anh_em(self):
+        anh_em = self.tmp / "du-an-2"   # trùng tiền tố tên với workspace "du-an"
+        anh_em.mkdir()
+        (anh_em / "giu.txt").write_text("x", encoding="utf-8")
+        c = self.client
+        self.assertEqual(c.post("/api/fs/delete", json={"path": "../du-an-2"}).status_code, 400)
+        self.assertEqual(c.post("/api/fs/rename", json={"path": "../du-an-2", "new_name": "mat"}).status_code, 400)
+        self.assertEqual(c.post("/api/fs/new-file", json={"parent": "../du-an-2", "name": "la.txt"}).status_code, 400)
+        self.assertEqual(c.post("/api/fs/new-folder", json={"parent": "../du-an-2", "name": "la"}).status_code, 400)
+        self.assertEqual(c.post("/api/fs/copy", json={"src": "../du-an-2/giu.txt", "dest": ""}).status_code, 400)
+        self.assertEqual(c.get("/api/fs/tree", params={"sub": "../du-an-2"}).status_code, 400)
+        self.assertEqual(c.get("/api/fs/file", params={"path": str(anh_em / "giu.txt")}).status_code, 404)
+        self.assertEqual([p.name for p in anh_em.iterdir()], ["giu.txt"])
+        self.assertEqual(list(self.ws.iterdir()), [])
+
+    def test_fs_dan_vao_chinh_no_va_xoa_tep_chi_doc(self):
+        (self.ws / "HoSo" / "BanVe").mkdir(parents=True)
+        tep = self.ws / "HoSo" / "khoa.txt"
+        tep.write_text("x", encoding="utf-8")
+        os.chmod(tep, stat.S_IREAD)
+        for dich in ("HoSo", "HoSo/BanVe"):
+            self.assertEqual(self.client.post("/api/fs/copy", json={"src": "HoSo", "dest": dich}).status_code, 400)
+        r = self.client.post("/api/fs/copy", json={"src": "HoSo", "dest": ""})   # dán vào thư mục cha vẫn được
+        self.assertEqual((r.status_code, r.json().get("new_name")), (200, "HoSo - Copy"))
+        self.assertEqual(self.client.post("/api/fs/delete", json={"path": "HoSo"}).status_code, 200)
+        self.assertFalse((self.ws / "HoSo").exists())
+
+    def test_cay_tep_con_hien_khi_mot_muc_stat_loi(self):
+        (self.ws / "hong.tmp").write_text("x", encoding="utf-8")
+        (self.ws / "tot.txt").write_text("xy", encoding="utf-8")
+        that = Path.stat
+
+        def stat_gia(p, **kw):
+            if p.name == "hong.tmp":
+                raise OSError(errno.ENOENT, "tệp vừa bị xóa")
+            return that(p, **kw)
+
+        with mock.patch.object(Path, "stat", stat_gia):
+            r = self.client.get("/api/fs/tree")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual({i["name"]: i["size"] for i in r.json()["items"]}, {"hong.tmp": None, "tot.txt": 2})
+
+    def test_tim_tep_dung_sau_han_gio(self):
+        (self.ws / "a").mkdir()
+        (self.ws / "a" / "tim-toi.txt").write_text("x", encoding="utf-8")
+        kq = srv_main.search_fs("tim-toi")
+        self.assertEqual((kq["truncated"], len(kq["items"])), (False, 1))
+        dong_ho = iter([0])
+        with mock.patch.object(srv_main.time, "monotonic", lambda: next(dong_ho, 100)):
+            kq = srv_main.search_fs("tim-toi")
+        self.assertEqual((kq["truncated"], kq["items"]), (True, []))
+
+    def test_mo_workspace_khong_tao_thu_muc_tren_kho_mang(self):
+        moi = self.tmp / "go-nham"
+        with mock.patch.object(config, "la_kho_mang", lambda p: True):
+            r = self.client.post("/api/workspaces/open", json={"path": str(moi)})
+        self.assertEqual(r.status_code, 404, r.text)
+        self.assertFalse(moi.exists())
+
+    # --- lượt chat và nén phiên ---
+    def test_luot_cu_khong_go_nham_luot_moi_va_chan_khi_dang_nen(self):
+        async def chat_gia(*_a, **_k):
+            await asyncio.sleep(60)
+
+        def doi(w, loai):
+            while True:
+                m = w.receive_json()
+                if m.get("type") == loai:
+                    return m
+
+        # địa chỉ đầy đủ: websocket_connect("/ws") gửi Host "testserver", bị is_local chặn
+        with mock.patch.object(engine, "chat", chat_gia), \
+                self.client.websocket_connect("ws://127.0.0.1:7788/ws") as w:
+            w.send_json({"text": "câu 1"})
+            sid = doi(w, "session")["id"]
+            w.send_json({"text": "câu 2", "session": sid})   # hủy lượt 1, đăng ký lượt 2
+            doi(w, "turn_stopped")
+            w.send_json({"type": "ping"})
+            doi(w, "pong")                                   # tới đây finally của lượt 1 đã chạy
+            task = srv_main.session_chat_tasks.get(sid)
+            self.assertTrue(task is not None and not task.done())   # lượt 2 còn trong sổ: nút Dừng còn tác dụng
+            srv_main.dang_nen.add(sid)
+            self.addCleanup(srv_main.dang_nen.discard, sid)
+            w.send_json({"text": "câu 3", "session": sid})
+            self.assertIn("đang nén", doi(w, "turn_error")["error"])
+            self.assertIs(srv_main.session_chat_tasks.get(sid), task)   # không mở lượt mới giữa lúc nén
+            w.send_json({"type": "stop", "session": sid})
+            doi(w, "turn_stopped")
+
+    def test_nen_phien_khong_chay_chong(self):
+        trong = []
+
+        async def nen_gia(sid):
+            trong.append((sid in srv_main.dang_nen, await srv_main.session_compact(sid)))
+            return {"ok": False, "error": "giả"}
+
+        with mock.patch.object(engine, "nen_phien", nen_gia):
+            self.assertEqual(asyncio.run(srv_main.session_compact("phien-n"))["error"], "giả")
+        self.assertTrue(trong[0][0])
+        self.assertIn("đang nén", trong[0][1]["error"])   # lần nén thứ hai bị từ chối, không gọi AI lần nữa
+        self.assertNotIn("phien-n", srv_main.dang_nen)
+
+
+class SoatMainNen(unittest.TestCase):
+    def test_claude_usage_cache_ket_qua_rong_va_loi(self):
+        giu = dict(srv_main._USAGE)
+        self.addCleanup(lambda: srv_main._USAGE.update(giu))
+        lan = []
+
+        def run_gia(_coro):
+            lan.append(1)
+            if len(lan) == 2:
+                raise RuntimeError("CLI lỗi")
+            return "không có hạn mức theo gói"
+
+        # wait_for giả đóng coroutine go() (không bật Claude CLI); print giả vì console test có thể không phải UTF-8
+        with mock.patch.object(srv_main.asyncio, "run", run_gia),                 mock.patch.object(srv_main.asyncio, "wait_for", lambda c, _t: c.close()),                 mock.patch("builtins.print"):
+            srv_main._USAGE.update(t=0.0, v=None)
+            self.assertIsNone(srv_main._claude_usage())
+            self.assertIsNone(srv_main._claude_usage())          # kết quả rỗng cũng được cache
+            self.assertEqual(len(lan), 1)
+            srv_main._USAGE.update(t=0.0, v={"session": (10.0, "")})
+            self.assertEqual(srv_main._claude_usage(), {"session": (10.0, "")})   # lỗi: giữ số cũ
+            srv_main._claude_usage()                              # trong 60 giây không chạy lại
+            self.assertEqual(len(lan), 2)
+            self.assertLess(time.time() - srv_main._USAGE["t"], 300)
+
+    def test_do_messages_nho_ca_lan_loi(self):
+        giu = dict(srv_main._CTX_MSG)
+        self.addCleanup(lambda: (srv_main._CTX_MSG.clear(), srv_main._CTX_MSG.update(giu)))
+        lan = []
+
+        def run_gia(_coro):
+            lan.append(1)
+            raise RuntimeError("mất mạng")
+
+        with mock.patch.object(srv_main.asyncio, "run", run_gia), \
+                mock.patch.object(srv_main.asyncio, "wait_for", lambda c, _t: c.close()), \
+                mock.patch("builtins.print"):
+            for _ in range(2):
+                self.assertIsNone(srv_main._real_messages_tokens("claude", "", "kuro-core", TMP, "conv-soat", 3))
+        self.assertEqual(len(lan), 1)   # lần lỗi cũng được nhớ: không sinh thêm tiến trình Claude Code
+
+    def test_o_mang_mat_ket_noi_chi_kiem_mot_lan(self):
+        srv_main._O_MANG_OK.clear()
+        self.addCleanup(srv_main._O_MANG_OK.clear)
+        lan = []
+        with mock.patch.object(srv_main.giao_viec, "vao_duoc", lambda p, han=3.0: lan.append(p) or False), \
+                mock.patch.object(Path, "is_file", return_value=False) as la_tep:
+            kq = srv_main._extract_chat_artifacts(
+                [], Path(tempfile.mkdtemp()), [r"\\may-gia-kuro\kho\a.xlsx", r"\\may-gia-kuro\kho\b.xlsx"])
+        self.assertEqual((kq, len(lan), la_tep.call_count), ([], 1, 0))   # không thử từng đường dẫn UNC
+
+    def test_tu_hoc_loop_toi_da_3_lan_hong_moi_ngay(self):
+        class Dung(Exception):
+            pass
+
+        goi, dong_ho, vong = [], [time.time()], [0]
+
+        async def tu_hoc_gia():
+            goi.append(1)
+            return {"loi": "AI không trả JSON"}
+
+        async def ngu_gia(_giay):
+            vong[0] += 1
+            dong_ho[0] += 1801   # mỗi vòng qua luôn 30 phút chờ sau lỗi
+            if vong[0] > 8:
+                raise Dung
+
+        with mock.patch.object(srv_main.bo_nao, "tu_hoc", tu_hoc_gia), \
+                mock.patch.object(srv_main.bo_nao, "trang_thai_tu_hoc", lambda: {}), \
+                mock.patch.object(srv_main.asyncio, "sleep", ngu_gia), \
+                mock.patch.object(srv_main.time, "time", lambda: dong_ho[0]), \
+                mock.patch.dict(os.environ, {"KURO_TU_HOC": "00:00"}):
+            with self.assertRaises(Dung):
+                asyncio.run(srv_main.tu_hoc_loop())
+        self.assertEqual(len(goi), 3)
+
+    def test_tu_hoc_ngay_bao_409_khi_dang_hoc(self):
+        asyncio.run(srv_main._TU_HOC_LOCK.acquire())
+        self.addCleanup(srv_main._TU_HOC_LOCK.release)
+        client = TestClient(srv_main.app, base_url="http://127.0.0.1:7788", client=("127.0.0.1", 5000))
+        with mock.patch.object(srv_main.bo_nao, "tu_hoc", side_effect=AssertionError("không được gọi AI")):
+            self.assertEqual(client.post("/api/bo-nao/tu-hoc").status_code, 409)
+
+
+if __name__ == "__main__":
+    unittest.main()

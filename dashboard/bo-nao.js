@@ -366,6 +366,7 @@
       hop.classList.remove("nghi");
       el("bn-lenh").textContent = m.type === "turn_complete" ? "> xong lượt · đóng Bộ não để đọc đủ câu trả lời" : "> lượt dừng / lỗi";
       clearTimeout(B.henTraLoi); B.henTraLoi = setTimeout(() => { tl.hidden = true; }, 45000);
+      B.traLoi = "";   // lượt sau bắt đầu từ chuỗi rỗng, không nối vào chữ lượt này
     }
   };
   el("bn-hoi").addEventListener("submit", (e) => {

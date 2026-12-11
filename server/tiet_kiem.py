@@ -235,19 +235,22 @@ def headroom_tat() -> None:
 
 async def headroom_kiem() -> str | None:
     """Đầu lượt: proxy trả /readyz 200 thì nhớ địa chỉ cho headroom_env(); chưa có thì mở và lượt này đi thẳng."""
-    _headroom["url"] = None
     if not headroom_bat():
+        _headroom["url"] = None
         return None
     url = f"http://127.0.0.1:{os.getenv('KURO_HEADROOM_PORT', '8787').strip() or '8787'}"
+    url_ok = None
     try:
         async with httpx.AsyncClient(timeout=2) as c:
             if (await c.get(url + "/readyz")).status_code == 200:
-                _headroom["url"] = url
-                return url
+                url_ok = url
     except httpx.HTTPError:
         pass
-    headroom_mo()
-    return None
+    # Gán MỘT lần sau khi kiểm: xóa trước rồi mới await thì phiên khác đang dựng lượt đọc thấy rỗng và đi thẳng, trượt cache
+    _headroom["url"] = url_ok
+    if not url_ok:
+        headroom_mo()
+    return url_ok
 
 
 def _qua_duoc(dich: str) -> bool:

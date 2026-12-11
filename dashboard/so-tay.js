@@ -93,7 +93,7 @@ window.KURO_CAN_KHOI_DONG_LAI = "Máy chủ Kuro còn chạy bản cũ (vừa c�
   }
 
   async function moGhiChu(path, giuSua = false) {
-    if (!giuSua && !el("st-soan").hidden && el("st-soan").value !== S.noiDung && !confirm("Bỏ phần đang sửa chưa lưu?")) return;
+    if (!giuSua && !boSua()) return;
     try {
       const d = await api(u("ghi-chu", { path }));
       Object.assign(S, { path: d.path, mtime: d.mtime, lienKet: d.lien_ket || {}, chiDoc: d.chi_doc, tuyetDoi: d.tuyet_doi, noiDung: d.noi_dung });
@@ -127,6 +127,8 @@ window.KURO_CAN_KHOI_DONG_LAI = "Máy chủ Kuro còn chạy bản cũ (vừa c�
     el("st-soan").hidden = true; el("st-xem").hidden = false;
     el("st-sua").hidden = false; el("st-luu").hidden = true; el("st-huy").hidden = true;
   }
+  // true = không có gì đang sửa dở, hoặc người dùng đồng ý bỏ
+  const boSua = () => el("st-soan").hidden || el("st-soan").value === S.noiDung || confirm("Bỏ phần đang sửa chưa lưu?");
   async function luu() {
     try {
       const d = await api(u("ghi-chu"), { method: "POST", headers: { "Content-Type": "application/json" },
@@ -212,12 +214,12 @@ window.KURO_CAN_KHOI_DONG_LAI = "Máy chủ Kuro còn chạy bản cũ (vừa c�
     if (!S.graph) {
       S.graph = ForceGraph()(hop)
         .nodeId("id").nodeLabel((n) => n.ten)
-        .nodeVal((n) => 1 + (bac[n.id] || 0))
-        .linkColor(() => mau.day)
         .onNodeClick((n) => (n.mo ? taoGhiChu(n.ten) : moGhiChu(n.id)))
         .cooldownTicks(120);
     }
     S.graph.width(hop.clientWidth).height(hop.clientHeight)
+      .nodeVal((n) => 1 + (bac[n.id] || 0))   // bac, mau tính lại mỗi lần vẽ nên đặt lại ở đây
+      .linkColor(() => mau.day)
       .nodeColor((n) => (n.id === S.path ? mau.nhan : n.mo ? mau.mo : mau.chu))
       .nodeCanvasObjectMode(() => "after")
       .nodeCanvasObject((n, ctx, k) => {
@@ -246,7 +248,9 @@ window.KURO_CAN_KHOI_DONG_LAI = "Máy chủ Kuro còn chạy bản cũ (vừa c�
   // App Bộ não (bo-nao.js) mở chế độ đọc/sửa này, có thể kèm kho + ghi chú cần mở
   window.__soTayMo = async (kho, path) => {
     if (kho && kho !== S.kho) {
+      if (!boSua()) { el("so-tay").showModal(); return; }   // hỏi TRƯỚC khi đổi kho; Huỷ thì mở lại phần đang sửa
       Object.assign(S, { kho, path: null, noiDung: "", lienKet: {} });
+      thoatSua();
       try { localStorage.setItem("kuroSoTayKho", kho); } catch (_) {}
     }
     await moSoTay();
@@ -254,6 +258,7 @@ window.KURO_CAN_KHOI_DONG_LAI = "Máy chủ Kuro còn chạy bản cũ (vừa c�
   };
   el("st-dong").addEventListener("click", () => el("so-tay").close());
   el("st-kho").addEventListener("change", async () => {
+    if (!boSua()) { el("st-kho").value = S.kho; return; }
     S.kho = el("st-kho").value;
     try { localStorage.setItem("kuroSoTayKho", S.kho); } catch (_) {}
     Object.assign(S, { path: null, noiDung: "", lienKet: {} });

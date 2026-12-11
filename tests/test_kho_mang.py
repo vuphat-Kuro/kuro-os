@@ -20,8 +20,8 @@ import engine  # noqa: E402
 KHO = r"\\phuongthanhtranconsin.data.com\12.KỸ THUẬT THI CÔNG\Cau A"
 
 
-def chan(tool: str, **vao) -> bool:
-    out = asyncio.run(engine.chan_xoa_kho_mang({"tool_name": tool, "tool_input": vao}, None, None))
+def chan(tool: str, cwd: str | None = None, **vao) -> bool:
+    out = asyncio.run(engine.chan_xoa_kho_mang({"tool_name": tool, "tool_input": vao, "cwd": cwd}, None, None))
     return out.get("hookSpecificOutput", {}).get("permissionDecision") == "deny"
 
 
@@ -29,12 +29,16 @@ class ChanXoaKhoMang(unittest.TestCase):
     def test_lenh_xoa_tren_kho_bi_chan(self):
         self.assertTrue(chan("Bash", command=f'Remove-Item -Recurse "{KHO}\\old"'))
         self.assertTrue(chan("Bash", command=f'cd "{KHO}"\nrm -rf tam'))
+        self.assertTrue(chan("Bash", cwd=KHO, command="rm -rf tam"))                     # đường dẫn tương đối, đang đứng trên kho
+        self.assertTrue(chan("mcp__kuro__tinh_python", cwd=KHO, code='import shutil; shutil.rmtree("tam")'))
         self.assertTrue(chan("PowerShell", command=f'robocopy D:\\1 "{KHO}" /MIR'))
         self.assertTrue(chan("mcp__kuro__tinh_python", code=f'import shutil; shutil.rmtree(r"{KHO}")'))
         self.assertTrue(chan("Write", file_path=r"D:\1\don.py", content=f'import os; os.remove(r"{KHO}\\a.xlsx")'))
 
     def test_viec_hop_le_khong_bi_chan(self):
         self.assertFalse(chan("Bash", command=r'Remove-Item D:\1\tam.xlsx'))            # xóa trên máy: được
+        self.assertFalse(chan("Bash", cwd=TMP, command="rm -rf tam"))                    # đường dẫn tương đối trên máy: được
+        self.assertFalse(chan("mcp__kuro__ghi_nho", cwd=KHO, noi_dung="nhớ delete bản nháp"))  # không phải tool chạy lệnh
         self.assertFalse(chan("Bash", command=f'Get-ChildItem "{KHO}"'))                 # đọc kho: được
         self.assertFalse(chan("Read", file_path=f"{KHO}\\del.xlsx"))                     # tool đọc: bỏ qua
         self.assertFalse(chan("Write", file_path=r"D:\1\bao-cao.md", content=f"Cần delete {KHO}"))  # báo cáo, không phải script
@@ -78,12 +82,14 @@ class ChanXoaKhoMang(unittest.TestCase):
         bmap = {f"{fake_dir}\\": r"\\phuongthanhtranconsin.data.com\Public"}
         cu = config.DATA_PUBLIC_KTTC
         config.DATA_PUBLIC_KTTC = r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG"
+        engine._KHO_MANG_TAM["khoa"] = None   # bỏ kết quả dò ổ mạng nhớ tạm của test khác
         try:
             with mock.patch.object(config, "_o_mang_da_map", return_value=bmap):
                 opts = engine.options(None, cwd=TMP, provider="claude")
             self.assertEqual(opts.add_dirs, [str(sub)])
         finally:
             config.DATA_PUBLIC_KTTC = cu
+            engine._KHO_MANG_TAM["khoa"] = None   # không để ổ giả lọt sang test sau
 
     def test_ngoai_le_nghia_duoc_phep(self):
         nghia_unc = r"\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA"

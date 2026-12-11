@@ -193,7 +193,7 @@ def ghi(kho: str, path: str, noi_dung: str, mtime: str | None = None) -> dict:
     if p.exists() and (mtime is None or str(p.stat().st_mtime_ns) != str(mtime)):
         raise XungDot("Ghi chú vừa bị đổi ở nơi khác (có thể AI vừa ghi). Mở lại để xem bản mới rồi sửa tiếp.")
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(noi_dung, encoding="utf-8", newline="")
+    p.write_bytes(noi_dung.encode("utf-8"))   # mã hoá TRƯỚC khi mở tệp: ký tự lỗi (surrogate lẻ) không làm trắng bản cũ
     return {"path": p.relative_to(goc(kho)).as_posix(), "mtime": str(p.stat().st_mtime_ns)}
 
 

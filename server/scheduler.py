@@ -69,7 +69,7 @@ BO_THU_MUC = {".git", ".venv", "node_modules", "__pycache__", ".agents", ".claud
 
 def load() -> list[dict]:
     try:
-        return json.loads(config.REMINDERS_FILE.read_text(encoding="utf-8"))
+        return json.loads(config.REMINDERS_FILE.read_text(encoding="utf-8-sig"))   # sửa tay bằng Notepad hay kèm BOM
     except FileNotFoundError:
         return []
 
@@ -81,7 +81,7 @@ def save(viec: list[dict]) -> None:
 
 def ensure_defaults() -> list[dict]:
     viec = load()
-    co = {v["id"] for v in viec}
+    co = {v.get("id") for v in viec}
     them = [dict(v) for v in MAC_DINH if v["id"] not in co]
     if them:
         save(viec + them)
@@ -175,6 +175,12 @@ def _luu_khong_ai(sid: str, ten: str, text: str) -> None:
     store.add(sid, "assistant", text)
 
 
+def _phien_moi(sid: str, ten: str) -> None:
+    """Mỗi lượt hẹn giờ mở hội thoại AI mới (lịch sử hiển thị vẫn giữ): không trả tiền đọc lại các lượt cũ."""
+    store.ensure(sid, title=ten)
+    store.set_claude_id(sid, None)
+
+
 async def run_job(r: dict, notify=None) -> str:
     """Chạy một việc; trả kết quả (cho nút Chạy thử). Soát hồ sơ và kiểm tra kho chỉ gọi AI khi cần."""
     sid, ten = f"nhac-{r['id']}", r.get("ten") or r["id"]
@@ -187,13 +193,19 @@ async def run_job(r: dict, notify=None) -> str:
             moc = time.time() - 86400   # lần đầu: soát tệp của 24 giờ qua
         goc = engine.active_workspace_dir()
         bat_dau = time.time()
-        moi = await asyncio.to_thread(tep_moi, goc, moc)
-        f.write_text(json.dumps({"lan_truoc": bat_dau}), encoding="utf-8")
-        if not moi:
+        mang = config.la_kho_mang(goc)   # kho mạng công ty: không quét đệ quy
+        moi = [] if mang else await asyncio.to_thread(tep_moi, goc, moc)
+        if mang:
+            answer = "Bỏ qua: thư mục làm việc nằm trên kho mạng, không quét đệ quy."
+            _luu_khong_ai(sid, ten, answer)
+        elif not moi:
             answer = f"Không có gì mới: thư mục {goc} không có tệp nào sửa từ lần soát trước."
             _luu_khong_ai(sid, ten, answer)
         else:
+            _phien_moi(sid, ten)
             answer = await engine.chat(sid, f"{r['prompt']}\n\nThư mục: {goc}\nTệp mới ({len(moi)}):\n- " + "\n- ".join(moi))
+        if not mang and "[Lỗi]" not in answer:   # AI lỗi thì giữ mốc cũ, lần sau soát lại tệp của hôm nay
+            f.write_text(json.dumps({"lan_truoc": bat_dau}), encoding="utf-8")
     elif kieu == "nhac":
         answer = r.get("noi_dung") or ten
         _luu_khong_ai(sid, ten, f"⏰ {answer}")
@@ -205,6 +217,7 @@ async def run_job(r: dict, notify=None) -> str:
         if not moi:
             notify = None   # không có gì mới thì không nhắn Telegram
     else:
+        _phien_moi(sid, ten)
         answer = await engine.chat(sid, r["prompt"])
     _ghi_lan_chay(r["id"], answer)
     if r.get("mot_lan"):
@@ -230,15 +243,17 @@ async def _fire(r: dict, notify) -> None:
 async def loop(notify=None) -> None:
     # shortcut: chống chạy trùng bằng bộ nhớ trong RAM; khởi động lại đúng phút hẹn có thể chạy 2 lần
     done: set[str] = set()
-    ensure_defaults()
     while True:
         now = datetime.now()
         key = now.strftime("%Y%m%d%H%M")
         try:
-            for r in load():
-                if r.get("enabled", True) and f"{r['id']}@{key}" not in done and cron_match(r["cron"], now):
-                    done.add(f"{r['id']}@{key}")
-                    asyncio.create_task(_fire(r, notify))
+            for r in ensure_defaults():
+                try:
+                    if r.get("enabled", True) and f"{r['id']}@{key}" not in done and cron_match(r["cron"], now):
+                        done.add(f"{r['id']}@{key}")
+                        asyncio.create_task(_fire(r, notify))
+                except Exception as e:  # một mục sai (thiếu cron/id) không chặn các việc đứng sau
+                    print(f"[nhắc hẹn] {r.get('id')}: {type(e).__name__}: {e}")
         except Exception as e:  # file hỏng hoặc cron sai: báo log, không làm chết vòng lặp
             print(f"[nhắc hẹn] {type(e).__name__}: {e}")
         if dien_hoa.tat_neu_ranh():   # trả VRAM/RAM: ComfyUI do Kuro bật, rảnh 10 phút thì tắt (specs/003)

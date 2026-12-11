@@ -113,11 +113,15 @@ async def fs_watcher_loop() -> None:
             await asyncio.sleep(3)
 
 
+_TU_HOC_LOCK = asyncio.Lock()   # một lượt tự học mỗi lúc (vòng nền + nút "Tự học ngay")
+
+
 async def tu_hoc_loop() -> None:
     """Tự học cuối ngày (specs/009): từ giờ KURO_TU_HOC (mặc định 17:00) mỗi ngày một lần; Kuro tắt lúc 17h thì chạy khi mở lại
-    trong ngày. Lỗi AI (mất mạng, hết hạn mức) thì thử lại phút sau, tối đa đến hết ngày."""
+    trong ngày. Lỗi AI (mất mạng, hết hạn mức) thì thử lại sau 30 phút, tối đa 3 lần hỏng mỗi ngày."""
     from datetime import datetime
     lan_loi = 0.0   # lỗi AI: chờ 30 phút mới thử lại, không gọi AI mỗi phút (tốn token, đụng hạn mức)
+    so_loi, ngay_loi = 0, ""
     while True:
         await asyncio.sleep(60)
         if time.time() - lan_loi < 1800:
@@ -126,16 +130,26 @@ async def tu_hoc_loop() -> None:
         if gio in ("", "0") or not re.fullmatch(r"\d{1,2}:\d{2}", gio):
             continue
         now = datetime.now()
-        if f"{now:%H:%M}" < gio.zfill(5) or bo_nao.trang_thai_tu_hoc().get("ngay") == f"{now:%Y-%m-%d}":
+        hom_nay = f"{now:%Y-%m-%d}"
+        if ngay_loi != hom_nay:
+            so_loi, ngay_loi = 0, hom_nay
+        if so_loi >= 3:   # tối đa 3 lần hỏng mỗi ngày, không gửi lại cùng prompt dài cả tối
+            continue
+        if f"{now:%H:%M}" < gio.zfill(5) or bo_nao.trang_thai_tu_hoc().get("ngay") == hom_nay:
+            continue
+        if _TU_HOC_LOCK.locked():   # nút "Tự học ngay" đang chạy: không gọi AI lần hai song song
             continue
         try:
-            kq = await bo_nao.tu_hoc()
+            async with _TU_HOC_LOCK:
+                kq = await bo_nao.tu_hoc()
         except Exception as e:  # noqa: BLE001 - vòng nền không được chết
             print(f"[tu-hoc] lỗi: {e}")
             lan_loi = time.time()
+            so_loi += 1
             continue
         if kq and kq.get("loi"):
             lan_loi = time.time()
+            so_loi += 1
         elif kq and (kq.get("ky_uc") or kq.get("bai_hoc")):
             await manager.broadcast({"type": "tu_hoc", **kq})
 
@@ -530,7 +544,8 @@ async def giao_viec_nguoi_nhan():
         goc = giao_viec.thu_muc()
         tat_ca = giao_viec.danh_sach_nguoi_nhan()
         db = giao_viec.doc_danh_ba(goc) if tat_ca else {}
-        nn = [x for x in tat_ca if not giao_viec.cung_nguoi(me, x)]
+        toi = giao_viec._toi()   # mọi tên của mình (cả biệt danh), không chỉ tên chính
+        nn = [x for x in tat_ca if giao_viec.chuan_ten(x) not in toi]
         return {
             "ok": bool(me) and bool(tat_ca or giao_viec.KET_NOI.get("ok")),
             "toi": me,
@@ -688,6 +703,7 @@ async def get_models(provider: str | None = None, scope: str | None = None):
 
 
 _USAGE = {"t": 0.0, "v": None}
+_USAGE_LOCK = threading.Lock()
 _AGY_USAGE = {"t": 0.0, "v": None}
 _AGY_USAGE_LOCK = threading.Lock()
 _USAGE_RE = re.compile(r"Current (session|week \(all models\)): (\d+(?:\.\d+)?)% used(?: · resets ([^\n(]+?))?(?: \(|\n|$)")
@@ -726,7 +742,7 @@ def _parse_reset(txt: str):
 def _claude_usage(force: bool = False) -> dict | None:
     """Hạn mức THẬT của gói Claude: chạy lệnh /usage của Claude Code (cục bộ, không gọi model), cache 5 phút (mỗi lần chạy ~4-10s).
     Phản ánh cả phần dùng ngoài Kuro (Claude Code, app Claude) vì là hạn mức của cả tài khoản."""
-    if not force and _USAGE["v"] and time.time() - _USAGE["t"] < 300:
+    if not force and time.time() - _USAGE["t"] < 300:   # cache cả kết quả rỗng (v=None), không bật CLI mỗi lần hỏi
         return _USAGE["v"]
 
     async def go():
@@ -737,27 +753,32 @@ def _claude_usage(force: bool = False) -> dict | None:
                 if isinstance(m, AssistantMessage):
                     return "".join(getattr(b, "text", "") for b in m.content)
         return ""
-    try:
-        txt = asyncio.run(asyncio.wait_for(go(), 45))
-    except Exception as e:
-        print(f"[quota] không lấy được /usage: {e}")
-        return _USAGE["v"]
-    found = {m.group(1).split(" ")[0]: (float(m.group(2)), m.group(3) or "") for m in _USAGE_RE.finditer(txt or "")}
-    if "session" not in found:   # gói API key hoặc định dạng đổi: không có hạn mức theo gói
-        return None
-    _USAGE.update(t=time.time(), v=found)
-    return found
+    with _USAGE_LOCK:   # mỗi lúc một tiến trình /usage; yêu cầu song song chờ rồi dùng cache
+        if not force and time.time() - _USAGE["t"] < 300:
+            return _USAGE["v"]
+        try:
+            txt = asyncio.run(asyncio.wait_for(go(), 45))
+        except Exception as e:
+            print(f"[quota] không lấy được /usage: {e}")
+            _USAGE["t"] = time.time() - 240   # lỗi: giữ số cũ, thử lại sau 60 giây
+            return _USAGE["v"]
+        found = {m.group(1).split(" ")[0]: (float(m.group(2)), m.group(3) or "") for m in _USAGE_RE.finditer(txt or "")}
+        if "session" not in found:   # gói API key hoặc định dạng đổi: không có hạn mức theo gói
+            _USAGE.update(t=time.time(), v=None)
+            return None
+        _USAGE.update(t=time.time(), v=found)
+        return found
 
 
 def _agy_usage(force: bool = False) -> dict | None:
     """Hạn mức THẬT của Google Antigravity: chạy lệnh chính thức `agy -p /usage`, cache 60 giây."""
-    if not force and _AGY_USAGE["v"] and time.time() - _AGY_USAGE["t"] < 60:
+    if not force and time.time() - _AGY_USAGE["t"] < 60:
         return _AGY_USAGE["v"]
     agy_bin = cli_engines.find("agy")
     if not agy_bin:
         return None
     with _AGY_USAGE_LOCK:
-        if not force and _AGY_USAGE["v"] and time.time() - _AGY_USAGE["t"] < 60:
+        if not force and time.time() - _AGY_USAGE["t"] < 60:
             return _AGY_USAGE["v"]
         try:
             proc = subprocess.run(
@@ -771,6 +792,7 @@ def _agy_usage(force: bool = False) -> dict | None:
             txt = (proc.stdout or b"").decode("utf-8", "replace")
         except Exception as e:
             print(f"[quota] không lấy được agy /usage: {e}")
+            _AGY_USAGE["t"] = time.time()   # lỗi cũng tính là một lần thử: 60 giây sau mới chạy lại
             return _AGY_USAGE["v"]
 
         groups: dict[str, dict] = {}
@@ -800,6 +822,7 @@ def _agy_usage(force: bool = False) -> dict | None:
             groups.setdefault(grp, {})[win_key] = (used_pct, reset_raw)
 
         if not groups:
+            _AGY_USAGE["t"] = time.time()
             return _AGY_USAGE["v"]
         _AGY_USAGE.update(t=time.time(), v=groups)
         return groups
@@ -924,7 +947,7 @@ def get_quota(session_id: str | None = None, provider: str | None = None, model:
     for p in config.enabled_providers():
         p_info = config.PROVIDERS.get(p, {})
         p_mid = model_id if p == active_prov else (config.get_provider_model(p) or "")
-        p_stats = _provider_quota_stats(p, now, default_prov, force=bool(refresh) and p == active_prov, model_id=p_mid)
+        p_stats = stats if p == active_prov else _provider_quota_stats(p, now, default_prov, model_id=p_mid)   # không chạy /usage lần hai
         by_provider.append({
             "provider": p,
             "short": p_info.get("short", p),
@@ -1332,8 +1355,11 @@ def bo_nao_bo(body: dict):
 @app.post("/api/bo-nao/tu-hoc", dependencies=[Depends(local_only)])
 async def bo_nao_tu_hoc():
     """Nút 'Tự học ngay': bỏ khoá một-lần-mỗi-ngày rồi chạy."""
-    bo_nao.TU_HOC_TT.unlink(missing_ok=True)
-    kq = await bo_nao.tu_hoc()
+    if _TU_HOC_LOCK.locked():
+        raise HTTPException(409, "Kuro đang tự học, chờ xong đã")
+    async with _TU_HOC_LOCK:
+        bo_nao.TU_HOC_TT.unlink(missing_ok=True)
+        kq = await bo_nao.tu_hoc()
     if kq and not kq.get("loi") and (kq.get("ky_uc") or kq.get("bai_hoc")):
         await manager.broadcast({"type": "tu_hoc", **kq})
     return kq or {}
@@ -1344,13 +1370,22 @@ def get_agents():
     return engine.list_agents_info()
 
 
+def _slug_trong_agents(slug: str) -> str:
+    """Chặn slug thoát khỏi thư mục agents (../, dấu \\, tên ổ đĩa); agent cũ slug có dấu vẫn sửa/xoá được."""
+    if not slug or Path(slug).name != slug or slug.startswith("."):
+        raise HTTPException(400, "Mã agent không hợp lệ")
+    return slug
+
+
+def _agent_md(meta: dict, prompt: str) -> str:
+    """Tệp agent: frontmatter qua yaml.safe_dump để tên/vai trò có ':' '[' '#' không làm hỏng YAML."""
+    return "---\n" + yaml.safe_dump(meta, allow_unicode=True, sort_keys=False, width=1000) + "---\n" + prompt.strip() + "\n"
+
+
 @app.post("/api/agents")
 def create_agent(body: dict):
     name = (body.get("name") or "").strip()
-    slug = (body.get("slug") or "").strip().lower()
-    if not slug:
-        import re
-        slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    slug = re.sub(r"[^a-z0-9_-]+", "-", (body.get("slug") or name).strip().lower()).strip("-")
     if not slug:
         raise HTTPException(400, "Tên hoặc mã agent không hợp lệ")
     role = (body.get("role") or "").strip()
@@ -1362,21 +1397,11 @@ def create_agent(body: dict):
     if provider and provider not in config.PROVIDERS:
         raise HTTPException(400, f"Nhà cung cấp AI không hợp lệ: {provider}")
     model = (body.get("model") or "").strip()
+    if slug == "kuro-core" or any((d / f"{slug}.md").is_file() for d in (config.ROOT / "agents", config.BRAIN / "agents")):
+        raise HTTPException(409, f"Mã agent '{slug}' đã có, chọn mã khác hoặc dùng Sửa")
     from datetime import datetime
-    content = f"""---
-type: agent
-name: {name}
-slug: {slug}
-role: {role}
-group: {group}
-skills: {skills}
-members: {members}
-provider: "{provider}"
-model: "{model}"
-updated: {datetime.now():%Y-%m-%d}
----
-{prompt}
-"""
+    content = _agent_md({"type": "agent", "name": name, "slug": slug, "role": role, "group": group, "skills": skills,
+                         "members": members, "provider": provider, "model": model, "updated": datetime.now().date()}, prompt)
     for d in (config.ROOT / "agents", config.BRAIN / "agents"):
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{slug}.md").write_text(content, encoding="utf-8")
@@ -1418,9 +1443,12 @@ def get_agent_workflow(slug: str):
 
 @app.put("/api/agents/{slug}")
 def update_agent(slug: str, body: dict):
+    _slug_trong_agents(slug)
     if slug == "kuro-core":
         raise HTTPException(400, "Không thể sửa agent hệ thống Kuro Core")
     old_meta, _ = engine.agent_persona(slug)
+    if not isinstance(old_meta, dict):
+        old_meta = {}
     name = (body.get("name") or "").strip()
     if not name:
         raise HTTPException(400, "Tên cộng sự không được để trống")
@@ -1434,22 +1462,15 @@ def update_agent(slug: str, body: dict):
         raise HTTPException(400, f"Nhà cung cấp AI không hợp lệ: {provider}")
     model = (body.get("model") or "").strip()
     chuan_pkttc = bool(body["chuan_pkttc"]) if "chuan_pkttc" in body else bool(old_meta.get("chuan_pkttc"))
-    chuan_line = "chuan_pkttc: true\n" if chuan_pkttc else ""
     from datetime import datetime
-    content = f"""---
-type: agent
-name: {name}
-slug: {slug}
-role: {role}
-group: {group}
-{chuan_line}skills: {skills}
-members: {members}
-provider: "{provider}"
-model: "{model}"
-updated: {datetime.now():%Y-%m-%d}
----
-{prompt}
-"""
+    # gộp với frontmatter cũ để không mất khoá khác (goi_y, tags, description...)
+    meta = {**old_meta, "type": "agent", "name": name, "slug": slug, "role": role, "group": group, "skills": skills,
+            "members": members, "provider": provider, "model": model, "updated": datetime.now().date()}
+    if chuan_pkttc:
+        meta["chuan_pkttc"] = True
+    else:
+        meta.pop("chuan_pkttc", None)
+    content = _agent_md(meta, prompt)
     for d in (config.BRAIN / "agents", config.ROOT / "agents"):
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{slug}.md").write_text(content, encoding="utf-8")
@@ -1482,7 +1503,9 @@ async def upload_agent_file(file: UploadFile = File(...)):
                 meta = yaml.safe_load(fm) or {}
             except Exception:
                 pass
-        slug = (meta.get("slug") or default_slug).strip().lower()
+        if not isinstance(meta, dict):   # frontmatter không phải mapping (chỉ là chuỗi/danh sách)
+            meta = {}
+        slug = str(meta.get("slug") or default_slug).strip().lower()
         slug = re.sub(r"[^a-z0-9]+", "-", slug).strip("-")
         if not slug:
             slug = f"agent-{int(datetime.now().timestamp())}"
@@ -1491,22 +1514,10 @@ async def upload_agent_file(file: UploadFile = File(...)):
         group = meta.get("group") or "Chuyên môn"
         skills = meta.get("skills") or []
         members = meta.get("members") or []
-        chuan_line = "chuan_pkttc: true\n" if meta.get("chuan_pkttc") else ""
 
         # Tái tạo frontmatter sạch chuẩn
-        final_text = f"""---
-type: agent
-name: {name}
-slug: {slug}
-role: {role}
-group: {group}
-{chuan_line}skills: {skills}
-members: {members}
-model: ""
-updated: {datetime.now():%Y-%m-%d}
----
-{body.strip()}
-"""
+        final_text = _agent_md({**meta, "type": "agent", "name": name, "slug": slug, "role": role, "group": group, "skills": skills,
+                                "members": members, "provider": "", "model": "", "updated": datetime.now().date()}, body)
         for d in (config.ROOT / "agents", config.BRAIN / "agents"):
             d.mkdir(parents=True, exist_ok=True)
             (d / f"{slug}.md").write_text(final_text, encoding="utf-8")
@@ -1520,20 +1531,26 @@ updated: {datetime.now():%Y-%m-%d}
         # Thử mở dưới dạng zip
         try:
             with zipfile.ZipFile(io.BytesIO(content_bytes)) as z:
-                for name in z.namelist():
+                ten = z.namelist()
+                goc_skill = {Path(n).parent.as_posix() for n in ten if Path(n).name == "SKILL.md"}   # thư mục chứa SKILL.md
+                for name in ten:
                     if name.endswith("/") or name.startswith("__MACOSX/") or Path(name).name.startswith("."):
                         continue
                     p_name = Path(name)
                     if p_name.suffix.lower() == ".md":
                         file_data = z.read(name).decode("utf-8", errors="replace")
-                        if "type: agent" in file_data or "agents/" in name or not ("skills/" in name):
-                            save_agent_md(file_data, p_name.stem)
-                        elif "type: skill" in file_data or p_name.name == "SKILL.md" or "skills/" in name:
-                            skill_dir = p_name.parent.name if p_name.name == "SKILL.md" else p_name.stem
+                        cha = p_name.parent.as_posix()
+                        if p_name.name == "SKILL.md" or "skills/" in name or ("type: skill" in file_data and "type: agent" not in file_data):
+                            skill_dir = (p_name.parent.name or Path(filename).stem) if p_name.name == "SKILL.md" else p_name.stem
+                            skill_dir = re.sub(r"[^a-zA-Z0-9_-]+", "-", skill_dir).strip("-") or "skill"   # không ghi ra ngoài thư mục skills
                             for target_base in (config.ROOT / "skills", config.BRAIN / ".claude" / "skills"):
                                 target_dir = target_base / skill_dir
                                 target_dir.mkdir(parents=True, exist_ok=True)
                                 (target_dir / p_name.name).write_text(file_data, encoding="utf-8")
+                        elif any(g == "." or cha == g or cha.startswith(g + "/") for g in goc_skill):
+                            continue   # tài liệu kèm skill (README, references...), không phải agent
+                        else:
+                            save_agent_md(file_data, p_name.stem)
         except zipfile.BadZipFile:
             if ext == ".skill":
                 save_agent_md(content_bytes.decode("utf-8", errors="replace"), Path(filename).stem)
@@ -1547,6 +1564,7 @@ updated: {datetime.now():%Y-%m-%d}
 
 @app.delete("/api/agents/{slug}")
 def delete_agent(slug: str):
+    _slug_trong_agents(slug)
     if slug == "kuro-core":
         raise HTTPException(400, "Không thể xóa agent hệ thống Kuro Core")
     deleted = False
@@ -1608,8 +1626,10 @@ def rename_agent_group(body: dict):
             continue
         for p in d.glob("*.md"):
             txt = p.read_text(encoding="utf-8")
-            if re.search(rf"^group:\s*{re.escape(old_name)}\s*$", txt, flags=re.MULTILINE):
-                new_txt = re.sub(rf"^group:\s*{re.escape(old_name)}\s*$", f"group: {new_name}", txt, flags=re.MULTILINE)
+            mau = rf"^group:\s*['\"]?{re.escape(old_name)}['\"]?\s*$"   # safe_dump có thể bọc nháy
+            if re.search(mau, txt, flags=re.MULTILINE):
+                # chuỗi JSON là YAML hợp lệ; lambda để dấu \ trong tên không bị re.sub diễn giải
+                new_txt = re.sub(mau, lambda m: "group: " + json.dumps(new_name, ensure_ascii=False), txt, flags=re.MULTILINE)
                 p.write_text(new_txt, encoding="utf-8")
                 updated_count += 1
     return {"ok": True, "old_name": old_name, "new_name": new_name, "updated": updated_count}
@@ -1640,7 +1660,10 @@ def create_session(body: dict):
 
 
 @app.delete("/api/sessions/{sid}")
-def delete_session(sid: str):
+async def delete_session(sid: str):
+    task = session_chat_tasks.pop(sid, None)   # dừng lượt AI đang chạy, không để đốt token ngầm sau khi xoá phiên
+    if task and not task.done():
+        task.cancel()
     store.delete_session(sid)
     return {"ok": True}
 
@@ -1689,6 +1712,7 @@ def set_session_model(sid: str, body: dict):
 
 # Quản lý task chat theo từng session (xử lý độc lập, song song)
 session_chat_tasks: dict[str, asyncio.Task] = {}
+dang_nen: set[str] = set()   # phiên đang nén ngữ cảnh: chưa nhận câu hỏi mới
 
 
 @app.post("/api/sessions/{sid}/stop")
@@ -1707,10 +1731,11 @@ async def stop_session_chat(sid: str):
 
 
 @app.post("/api/upload-file")
-async def upload_general_file(file: UploadFile = File(...)):
+def upload_general_file(file: UploadFile = File(...)):   # def thường: chép tệp lớn chạy trong threadpool, không chặn event loop
     filename = file.filename or "file.dat"
-    ext = Path(filename).suffix.lower()
-    safe_name = f"att_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}_{Path(filename).stem[:24]}{ext}"
+    sach = lambda s: re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", s)   # ký tự Windows cấm trong tên tệp (điện thoại/macOS cho phép)
+    ext = sach(Path(filename).suffix.lower())
+    safe_name = f"att_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}_{sach(Path(filename).stem)[:24]}{ext}"
     
     attach_dir = workspace_rules.attachments_dir(engine.active_workspace_dir())
     attach_dir.mkdir(parents=True, exist_ok=True)
@@ -1796,7 +1821,9 @@ def get_attachment(filename: str):
     for d in (workspace_rules.attachments_dir(ws_dir), ws_dir / ".attachments", config.ROOT / ".attachments"):
         target = (d / safe_filename).resolve()
         if target.is_file():
-            return FileResponse(target)
+            # mở ở tab riêng: SVG/HTML không được chạy script cùng origin Kuro; PDF chừa ra vì trình xem PDF không chạy trong sandbox
+            khoa = {} if target.suffix.lower() == ".pdf" else {"Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"}
+            return FileResponse(target, headers=khoa)
     raise HTTPException(404, "Không tìm thấy ảnh đính kèm")
 
 
@@ -1809,17 +1836,19 @@ def list_skills():
     if skills_dir.is_dir():
         import yaml
         for p in sorted(skills_dir.glob("*/SKILL.md")):
-            raw = p.read_text(encoding="utf-8").replace("\r\n", "\n")
+            raw = p.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
             meta = {}
             if raw.startswith("---\n"):
                 try:
                     meta = yaml.safe_load(raw.split("---\n", 2)[1]) or {}
                 except Exception:
                     meta = {}
+            if not isinstance(meta, dict):   # một SKILL.md lạ không được làm sập cả danh sách
+                meta = {}
             out.append({
                 "slug": p.parent.name,
-                "name": meta.get("name") or p.parent.name,
-                "desc": (meta.get("description") or "").replace("\n", " ").strip()[:180]
+                "name": str(meta.get("name") or p.parent.name),
+                "desc": str(meta.get("description") or "").replace("\n", " ").strip()[:180]
             })
     return out
 
@@ -2055,30 +2084,32 @@ def _real_context_usage(provider: str, model: str, agent_slug: str, ws: str) -> 
 
 
 _CTX_MSG: dict = {}
+_CTX_MSG_LOCK = threading.Lock()   # khóa riêng: đo Messages tới 60 giây, không chặn _real_context_usage của phiên khác
 
 
 def _real_messages_tokens(provider: str, model: str, agent_slug: str, ws: str, conv_id: str, n_msgs: int) -> int | None:
     """Token thật của hội thoại (gồm kết quả tool, tệp đính kèm) bằng cách nạp lại phiên vào Claude Code.
     Không gọi model. Cache theo (phiên, số tin) nên chỉ đo lại khi có tin mới."""
     key = (provider, conv_id, n_msgs)
-    if key in _CTX_MSG:
-        return _CTX_MSG[key]
-    from claude_agent_sdk import ClaudeSDKClient
+    with _CTX_MSG_LOCK:   # hai yêu cầu cùng lúc (turn_complete + session_saved) chỉ sinh một tiến trình Claude Code
+        if key in _CTX_MSG:
+            return _CTX_MSG[key]
+        from claude_agent_sdk import ClaudeSDKClient
 
-    async def go():
-        o = engine.options(conv_id, agent_slug, cwd=ws, model=model or None, provider=provider)
-        async with ClaudeSDKClient(o) as c:
-            return await c.get_context_usage()
-    try:
-        u = asyncio.run(asyncio.wait_for(go(), 60))
-        tok = next((c["tokens"] for c in u["categories"] if c["name"] == "Messages"), None)
-    except Exception as e:
-        print(f"[context] không đo được Messages thật: {e}")
-        return None
-    if len(_CTX_MSG) > 200:
-        _CTX_MSG.clear()
-    _CTX_MSG[key] = tok
-    return tok
+        async def go():
+            o = engine.options(conv_id, agent_slug, cwd=ws, model=model or None, provider=provider)
+            async with ClaudeSDKClient(o) as c:
+                return await c.get_context_usage()
+        try:
+            u = asyncio.run(asyncio.wait_for(go(), 60))
+            tok = next((c["tokens"] for c in u["categories"] if c["name"] == "Messages"), None)
+        except Exception as e:
+            print(f"[context] không đo được Messages thật: {e}")
+            tok = None   # nhớ cả lần lỗi: chỉ đo lại khi phiên có tin mới
+        if len(_CTX_MSG) > 200:
+            _CTX_MSG.clear()
+        _CTX_MSG[key] = tok
+        return tok
 
 
 _AGY_TRANSCRIPT_CACHE: dict = {}
@@ -2284,6 +2315,19 @@ def _decode_file_uri_str(raw: str) -> str:
     return _normalize_path_str(raw, decode_percent=True)
 
 
+_O_MANG_OK: dict[str, tuple[float, bool]] = {}   # gốc ổ mạng -> (lúc kiểm, tới được?)
+
+
+def _o_mang_toi_duoc(p: Path) -> bool:
+    """Gốc ổ mạng (UNC hoặc ổ map) có tới được không: kiểm có hạn 3 giây, nhớ 60 giây, không treo theo timeout SMB."""
+    goc = p.anchor.lower()
+    hit = _O_MANG_OK.get(goc)
+    if not hit or time.time() - hit[0] > 60:
+        hit = (time.time(), giao_viec.vao_duoc(Path(p.anchor)))
+        _O_MANG_OK[goc] = hit
+    return hit[1]
+
+
 def _extract_chat_artifacts(msgs: list[dict], ws_dir: Path, extra_paths: list[str] | None = None, limit: int = 15) -> list[dict]:
     """Lấy danh sách tệp kết quả từ chính hội thoại (ưu tiên) + tệp mới sửa gần đây trong thư mục dự án của phiên."""
     ws_resolved = ws_dir.resolve()
@@ -2300,6 +2344,8 @@ def _extract_chat_artifacts(msgs: list[dict], ws_dir: Path, extra_paths: list[st
             p = Path(dec)
             if not p.is_absolute() and not dec.startswith("\\\\"):
                 p = (ws_resolved / dec)
+            if giao_viec._la_o_mang(p) and not _o_mang_toi_duoc(p):
+                return   # mất mạng công ty: không thử từng đường dẫn UNC
             if not p.is_file():
                 return
             rp = p.resolve()
@@ -2674,9 +2720,13 @@ def default_context():
 @app.post("/api/sessions/{sid}/compact")
 async def session_compact(sid: str):
     """Nút Nén ngữ cảnh: AI tóm tắt phiên, bỏ hội thoại cũ; câu tiếp theo mở hội thoại mới chỉ với bản tóm tắt."""
-    if sid in session_chat_tasks and not session_chat_tasks[sid].done():
-        return {"ok": False, "error": "Phiên đang trả lời, đợi xong lượt này rồi nén."}
-    kq = await engine.nen_phien(sid)
+    if sid in dang_nen or (sid in session_chat_tasks and not session_chat_tasks[sid].done()):
+        return {"ok": False, "error": "Phiên đang trả lời hoặc đang nén, đợi xong rồi nén."}
+    dang_nen.add(sid)
+    try:
+        kq = await engine.nen_phien(sid)
+    finally:
+        dang_nen.discard(sid)
     if kq.get("ok"):
         await manager.broadcast({"type": "session_saved", "id": sid})   # máy khác (điện thoại) tải lại lịch sử
     return kq
@@ -2704,54 +2754,6 @@ def session_context(sid: str):
     return collect_context_snapshot(sid=sid, agent_slug=agent_slug)
 
 
-@app.post("/api/sessions/{sid}/compact")
-async def compact_session(sid: str):
-    sess = store.get(sid)
-    if not sess:
-        raise HTTPException(404, "Không tìm thấy phiên")
-    msgs = store.messages(sid)
-    if len(msgs) < 2:
-        return {"ok": True, "compacted": False, "msg": "Phiên chưa có đủ tin nhắn để nén (cần ít nhất 2 tin nhắn)."}
-    
-    conversation_text = "\n\n".join(f"{'Người dùng' if m['role']=='user' else 'AI'}: {m['text']}" for m in msgs)
-    summary_prompt = (
-        "Hãy đọc toàn bộ cuộc trao đổi dưới đây và tóm tắt lại thật ngắn gọn, cô đọng nhưng giữ trọn vẹn "
-        "mọi dữ liệu kỹ thuật quan trọng (số liệu, công thức, phương án, quyết định, việc đang làm dở dang).\n\n"
-        f"Cuộc hội thoại:\n{conversation_text[:12000]}\n\n"
-        "Định dạng kết quả: Bắt đầu bằng dòng `### [BẢN TÓM TẮT NGỮ CẢNH HỘI THOẠI ĐÃ ĐƯỢC THU GỌN]` rồi gạch đầu dòng các điểm chính."
-    )
-    
-    summary_text = ""
-    sess_prov = store.session_provider(sess) or (config.PROVIDER or "claude")
-    sess_mod = (sess.get("model") or "").strip() or None
-    try:
-        async for ev in engine.run_turn(summary_prompt, None, agent=sess.get("agent", "kuro-core"),
-                                        model=sess_mod, provider=sess_prov):
-            if ev.get("type") == "text":
-                summary_text += ev.get("text", "")
-            elif ev.get("type") == "final" and not summary_text:
-                summary_text = ev.get("text", "")
-    except Exception as e:
-        print(f"[compact] engine run error: {e}")
-            
-    if not summary_text:
-        # Fallback tạo bản tóm tắt từ các tin nhắn hiện có
-        key_points = []
-        for m in msgs:
-            t = m.get("text", "").strip()
-            if t and not t.startswith("*("):
-                first_line = t.split("\n")[0][:140]
-                role_label = "Kỹ sư" if m.get("role") == "user" else "Kuro"
-                key_points.append(f"- **{role_label}:** {first_line}")
-        summary_text = "### [BẢN TÓM TẮT NGỮ CẢNH HỘI THOẠI ĐÃ ĐƯỢC THU GỌN]\n" + ("\n".join(key_points[-8:]) if key_points else "- Đã thu gọn toàn bộ ngữ cảnh trao đổi trước đó.")
-        
-    store.replace_messages(sid, [
-        {"role": "user", "text": "*(Hệ thống: Toàn bộ ngữ cảnh trước đó đã được thu gọn bằng lệnh /compact)*"},
-        {"role": "assistant", "text": summary_text}
-    ])
-    return {"ok": True, "compacted": True, "summary": summary_text, "session_id": sid}
-
-
 @app.get("/api/workspaces")
 def get_workspaces():
     cfg = engine.get_workspaces_config()
@@ -2771,6 +2773,7 @@ def get_workspaces():
         "active": str(active.resolve()),
         "name": active.name,
         "recent": recent,
+        "projects_root": str(config.ROOT / "projects"),
         "rules": workspace_rules.inspect_workspace_rules(active, cfg),
     }
 
@@ -2826,7 +2829,7 @@ async def open_workspace(body: dict):
     p = Path(p_str).resolve()
     create = bool(body.get("create", True))
     if not p.is_dir():
-        if create:
+        if create and not config.la_kho_mang(p):   # kho mạng công ty: không tự tạo thư mục khi gõ nhầm đường dẫn
             try:
                 p.mkdir(parents=True, exist_ok=True)
             except Exception as e:
@@ -3049,7 +3052,7 @@ async def browse_native_workspace():
 def get_fs_tree(sub: str = "", show_hidden: bool = False):
     base = engine.active_workspace_dir()
     target = (base / sub).resolve()
-    if not str(target).startswith(str(base.resolve())):
+    if not target.is_relative_to(base.resolve()):
         raise HTTPException(400, "Đường dẫn không hợp lệ")
     if not target.is_dir():
         raise HTTPException(404, "Thư mục không tồn tại")
@@ -3065,12 +3068,16 @@ def get_fs_tree(sub: str = "", show_hidden: bool = False):
                 continue
             rel = p.relative_to(base).as_posix()
             is_d = p.is_dir()
+            try:
+                size = None if is_d else p.stat().st_size
+            except OSError:   # symlink hỏng, tệp tạm vừa bị xóa, đường dẫn quá dài
+                size = None
             items.append({
                 "name": p.name,
                 "path": rel,
                 "is_dir": is_d,
                 "ext": p.suffix.lower() if not is_d else "",
-                "size": p.stat().st_size if not is_d else None
+                "size": size
             })
     except Exception as e:
         raise HTTPException(500, f"Lỗi đọc thư mục: {e}")
@@ -3197,16 +3204,18 @@ def resolve_fs_target(path: str) -> Path:
     if target is None or not target.exists():
         raise HTTPException(404, f"Không tìm thấy tệp hoặc thư mục: {raw}")
 
-    t_low = str(target).lower()
-    allowed = any(t_low.startswith(str(ar).lower()) for ar in allowed_roots)
+    allowed = any(target.is_relative_to(ar) for ar in allowed_roots)
     if not allowed:
         raise HTTPException(404, "Không tìm thấy tệp hoặc thư mục")
     return target
 
 
 @app.get("/api/fs/file")
-def get_fs_file(path: str):
+def get_fs_file(path: str, req: Request):
     target = resolve_fs_target(path)
+    # .env và state/ chứa API key, mã ghép: thiết bị đã ghép (điện thoại) không đọc được, giống /api/settings
+    if not may_nay(req) and (target.name.lower().startswith(".env") or target.is_relative_to(config.STATE.resolve())):
+        raise HTTPException(403, "Tệp này chỉ xem được trên chính máy tính chạy Kuro")
     if not target.is_file():
         raise HTTPException(400, "Đường dẫn không phải là tệp tin")
     ext = target.suffix.lower()
@@ -3243,10 +3252,15 @@ def search_fs(q: str = ""):
     base = engine.active_workspace_dir()
     results = []
     ignore_names = {".git", ".venv", "__pycache__", ".pytest_cache", "node_modules", ".attachments"}
-    
+    het_gio = time.monotonic() + 5   # workspace rất lớn hoặc trên ổ mạng: không quét vô hạn mỗi lần gõ
+    cat = False
+
     try:
         for root, dirs, files in os.walk(base):
-            dirs[:] = [d for d in dirs if d not in ignore_names and not d.startswith(".")]
+            if time.monotonic() > het_gio:
+                cat = True
+                break
+            dirs[:] =[d for d in dirs if d not in ignore_names and not d.startswith(".")]
             rel_dir = os.path.relpath(root, base)
             rel_dir = "" if rel_dir == "." else rel_dir.replace("\\", "/")
             
@@ -3286,12 +3300,13 @@ def search_fs(q: str = ""):
                 break
     except Exception as e:
         raise HTTPException(500, f"Lỗi tìm kiếm: {e}")
-    return {"query": q, "items": results}
+    return {"query": q, "items": results, "truncated": cat}
 
 
 _BLOCKED_OPEN_EXTS = {
     ".exe", ".bat", ".cmd", ".com", ".msi", ".scr", ".vbs", ".vbe",
-    ".ps1", ".wsf", ".reg", ".hta", ".pif", ".cpl"
+    ".ps1", ".wsf", ".reg", ".hta", ".pif", ".cpl",
+    ".js", ".jse", ".wsh", ".lnk", ".url", ".jar", ".msc"
 }
 
 
@@ -3410,7 +3425,7 @@ def create_fs_folder(body: dict):
         raise HTTPException(400, "Tên thư mục không hợp lệ")
     base = engine.active_workspace_dir()
     parent_dir = (base / parent).resolve() if parent else base.resolve()
-    if not str(parent_dir).startswith(str(base.resolve())) or not parent_dir.is_dir():
+    if not parent_dir.is_relative_to(base.resolve()) or not parent_dir.is_dir():
         raise HTTPException(400, "Thư mục cha không hợp lệ")
     new_dir = parent_dir / name
     if new_dir.exists():
@@ -3430,7 +3445,7 @@ def create_fs_file(body: dict):
         raise HTTPException(400, "Tên tệp tin không hợp lệ")
     base = engine.active_workspace_dir()
     parent_dir = (base / parent).resolve() if parent else base.resolve()
-    if not str(parent_dir).startswith(str(base.resolve())) or not parent_dir.is_dir():
+    if not parent_dir.is_relative_to(base.resolve()) or not parent_dir.is_dir():
         raise HTTPException(400, "Thư mục cha không hợp lệ")
     new_file = parent_dir / name
     if new_file.exists():
@@ -3449,13 +3464,16 @@ def delete_fs_item(body: dict):
         raise HTTPException(400, "Không thể xóa thư mục gốc của dự án")
     base = engine.active_workspace_dir()
     target = (base / path).resolve()
-    if not str(target).startswith(str(base.resolve())) or target == base.resolve() or not target.exists():
+    if not target.is_relative_to(base.resolve()) or target == base.resolve() or not target.exists():
         raise HTTPException(400, "Đường dẫn không hợp lệ hoặc không tồn tại")
     if config.la_kho_mang(target):
         raise HTTPException(403, "Kuro không xóa tệp trên kho mạng công ty. Hãy tự xóa bằng tay trong Windows Explorer.")
     try:
         if target.is_dir():
-            shutil.rmtree(target)
+            # tệp chỉ đọc (ví dụ .git/objects): gỡ thuộc tính rồi xóa lại, không bỏ dở thư mục xóa một nửa
+            # onexc chỉ có từ Python 3.12; bộ cài còn nhận 3.11 nên máy đó dùng onerror (cùng 3 tham số)
+            shutil.rmtree(target, **{"onexc" if sys.version_info >= (3, 12) else "onerror":
+                                     lambda f, p, e: (os.chmod(p, 0o700), f(p))})
         else:
             target.unlink()
         return {"ok": True, "path": path}
@@ -3473,7 +3491,7 @@ def rename_fs_item(body: dict):
         raise HTTPException(400, "Tên mới không hợp lệ")
     base = engine.active_workspace_dir()
     target = (base / path).resolve()
-    if not str(target).startswith(str(base.resolve())) or target == base.resolve() or not target.exists():
+    if not target.is_relative_to(base.resolve()) or target == base.resolve() or not target.exists():
         raise HTTPException(400, "Đường dẫn không hợp lệ hoặc không tồn tại")
     new_target = target.parent / new_name
     if new_target.exists():
@@ -3495,10 +3513,12 @@ def copy_fs_item(body: dict):
     src = (base / src_path).resolve()
     dest_dir = (base / dest_dir_path).resolve() if dest_dir_path else base.resolve()
     
-    if not str(src).startswith(str(base.resolve())) or not src.exists():
+    if not src.is_relative_to(base.resolve()) or not src.exists():
         raise HTTPException(400, "Tệp nguồn không tồn tại")
-    if not str(dest_dir).startswith(str(base.resolve())) or not dest_dir.is_dir():
+    if not dest_dir.is_relative_to(base.resolve()) or not dest_dir.is_dir():
         raise HTTPException(400, "Thư mục đích không tồn tại")
+    if src.is_dir() and dest_dir.is_relative_to(src):
+        raise HTTPException(400, "Không dán được thư mục vào chính nó hoặc thư mục con của nó")
     
     name = src.name
     dest = dest_dir / name
@@ -3577,6 +3597,10 @@ async def ws(sock: WebSocket):
 
             text = (req.get("text") or "").strip()
             if not text:
+                continue
+            if req.get("session") in dang_nen:   # lượt chen giữa lúc nén sẽ không có trong bản tóm tắt: AI quên
+                await sock.send_json({"type": "turn_error", "session": req.get("session"),
+                                      "error": "Phiên đang nén ngữ cảnh, đợi nén xong rồi gửi lại."})
                 continue
             agent = req.get("agent") or "kuro-core"
             workspace = req.get("workspace") or str(engine.active_workspace_dir())
@@ -3692,7 +3716,8 @@ async def ws(sock: WebSocket):
                         "error": str(ex)
                     })
                 finally:
-                    if session_chat_tasks.get(session_id) == this_turn_task:
+                    # so với chính task này: this_turn_task là biến của vòng lặp, lượt mới gán lại thì lượt cũ gỡ nhầm
+                    if session_chat_tasks.get(session_id) is asyncio.current_task():
                         session_chat_tasks.pop(session_id, None)
 
             # Nếu phiên này đang có task chạy trước đó thì dừng task cũ
@@ -3705,8 +3730,11 @@ async def ws(sock: WebSocket):
             session_chat_tasks[sid] = this_turn_task
     except WebSocketDisconnect:
         manager.disconnect(sock)
-    except Exception:
-        manager.disconnect(sock)
+    except Exception as e:
+        manager.disconnect(sock)   # gỡ socket trước: ghi log có lỗi cũng không để sót socket chết
+        import traceback
+        print(f"[ws] vòng lặp WebSocket dừng vì lỗi: {e!r}")
+        traceback.print_exc()
 
 
 app.mount("/", StaticFiles(directory=config.ROOT / "dashboard", html=True), name="ui")

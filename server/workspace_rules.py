@@ -12,6 +12,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
+import config
+
 STANDARD_DIRS = ("01_TAI_LIEU", "02_KURO_XU_LY", "03_KET_QUA")
 RULES_FILE = "QUY_TAC_LAM_VIEC.md"
 OLD_RULES_FILE = "QUY_TAC_RIENG.md"   # tên cũ (v1.8.1), tự đổi sang RULES_FILE
@@ -58,6 +60,8 @@ def _norm_ws(p: Path | str) -> str:
 def read_rules(ws_dir: Path, max_chars: int = 12000) -> str:
     f = Path(ws_dir) / RULES_FILE
     if not f.is_file():
+        f = Path(ws_dir) / OLD_RULES_FILE   # dự án trên kho mạng (chỉ đọc) không được chuyển tên: vẫn đọc tệp cũ
+    if not f.is_file():
         return ""
     try:
         return f.read_text(encoding="utf-8-sig", errors="replace").strip()[:max_chars]   # -sig: Notepad có thể lưu kèm BOM
@@ -74,6 +78,8 @@ def attachments_dir(ws_dir: Path) -> Path:
 def _chuyen_ban_cu(ws: Path, saved: str | None):
     """Dự án làm từ v1.8.1 (quy tắc 'standard' nằm trong cấu hình Kuro, quy tắc riêng ở QUY_TAC_RIENG.md):
     viết thành một tệp QUY_TAC_LAM_VIEC.md trong dự án, một lần."""
+    if config.la_kho_mang(ws):
+        return   # kho mạng công ty chỉ đọc, cấm xóa: không tự ghi tệp mới, không xóa tệp cũ
     new, old = ws / RULES_FILE, ws / OLD_RULES_FILE
     if new.exists() or not (saved == "standard" or old.is_file()):
         return
@@ -121,7 +127,11 @@ def apply_workspace_rules(
     """standard: tạo 3 thư mục + viết QUY_TAC_LAM_VIEC.md từ mẫu (không ghi đè tệp người dùng đã có).
     none: nhớ là không áp dụng (không xóa tệp). keep: chỉ lưu nội dung tệp quy tắc do người dùng sửa."""
     ws = Path(ws_dir).resolve()
-    ws.mkdir(parents=True, exist_ok=True)
+    tren_kho = config.la_kho_mang(ws)
+    if tren_kho and (mode == "standard" or content is not None):
+        raise ValueError("Dự án nằm trên kho mạng công ty (chỉ đọc): Kuro không tạo quy tắc thư mục ở đây.")
+    if not tren_kho:   # mode "none" trên kho vẫn chạy được (chỉ ghi cấu hình Kuro), không tạo thư mục
+        ws.mkdir(parents=True, exist_ok=True)
     norm = _norm_ws(ws)
     rules_map = dict(ws_cfg.get("rules") or {})
     f = ws / RULES_FILE

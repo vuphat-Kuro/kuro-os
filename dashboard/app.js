@@ -608,9 +608,11 @@ function _gioGon(s) {
 async function capNhatBangPhien() {
   if (!$("kuro-band")) return;
   let msgs = [];
+  const sid = session;
   if (session) {
     try { msgs = await (await fetch(`/api/sessions/${encodeURIComponent(session)}`)).json(); } catch (_) {}
   }
+  if (sid !== session) return;   // đã đổi phiên trong lúc chờ: không ghi số của phiên cũ
   const ds = (Array.isArray(msgs) ? msgs : []).filter(m => m.role !== "user" && m.meta && (m.meta.giay || m.meta.token));
   const tong = k => ds.reduce((a, m) => a + (Number(m.meta[k]) || 0), 0);
   const n = ds.length, cost = tong("cost"), tok = tong("token"), giay = tong("giay");
@@ -1519,7 +1521,10 @@ async function loadSessions(agentSlug) {
   try {
     const wsParam = currentWorkspace && currentWorkspace.path ? `&workspace=${encodeURIComponent(currentWorkspace.path)}` : "";
     const res = await fetch(`/api/sessions?agent=${encodeURIComponent(agentSlug)}${wsParam}`);
-    currentSessions = await res.json();
+    if (!res.ok) return;
+    const ds = await res.json();
+    if (agentSlug !== selectedAgent) return;   // đã đổi agent trong lúc chờ
+    currentSessions = ds;
     renderSessionList();
     if (!session && currentSessions.length > 0) {
       await openSession(currentSessions[0].id);
@@ -1752,7 +1757,9 @@ function createSessionItem(s) {
 $("session-search").oninput = renderSessionList;
 
   // Mở phiên hội thoại
-async function openSession(id) {
+let _openSeq = 0;
+async function openSession(id, tuDongBo = false) {
+  const seq = ++_openSeq;
   session = id;
   pendingSessionModel = "";
   pendingSessionProvider = "";
@@ -1803,7 +1810,8 @@ async function openSession(id) {
     }).catch(() => {});
   }
 
-  if (ws && ws.readyState === WebSocket.OPEN) {
+  // tuDongBo: đang đi theo sync_active/init_state của máy khác thì không phát lại (tránh vòng dội A/B)
+  if (!tuDongBo && ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({
       type: "sync_active",
       agent: selectedAgent,
@@ -1819,6 +1827,7 @@ async function openSession(id) {
   try {
     const res = await fetch(`/api/sessions/${id}`);
     const msgs = await res.json();
+    if (seq !== _openSeq || session !== id) return;   // đã mở phiên khác / mở lại / tạo phiên mới trong lúc chờ
     const a = currentAgent();
     for (const m of msgs) {
       if (m.role === "user") {
@@ -1832,7 +1841,7 @@ async function openSession(id) {
               cleanText = cleanText.replace(tag, "").trim();
               const p = tag.replace(/\[Hình ảnh đính kèm:\s*/, "").replace(/\]$/, "").trim();
               const filename = p.split(/[\\/]/).pop();
-              extraImgHtml += `<div class="msg-image-wrap"><img src="/api/attachments/${encodeURIComponent(filename)}" alt="${filename}" onclick="window.open(this.src,'_blank')" title="Bấm để xem ảnh phóng to"></div>`;
+              extraImgHtml += `<div class="msg-image-wrap"><img src="/api/attachments/${encodeURIComponent(filename)}" alt="${escapeHtml(filename)}" onclick="window.open(this.src,'_blank')" title="Bấm để xem ảnh phóng to"></div>`;
             });
           }
           uEl.innerHTML = extraImgHtml + (cleanText ? `<div>${escapeHtml(cleanText)}</div>` : "");
@@ -2034,13 +2043,13 @@ function scheduleContextRefresh(targetSid, delayMs = 2500) {
   _ctxRefreshTimer = setTimeout(() => {
     _ctxRefreshTimer = null;
     if (session === targetSid) {
-      loadSessionContext(session);
+      loadSessionContext(session, true);
     }
   }, delayMs);
 }
 
-async function loadSessionContext(sid) {
-  capNhatBangPhien();   // bảng phiên: đổi phiên hoặc xong lượt đều đi qua đây
+async function loadSessionContext(sid, giuaLuot = false) {
+  if (!giuaLuot) capNhatBangPhien();   // bảng phiên: đổi phiên hoặc xong lượt đều đi qua đây (giữa lượt thì bỏ: tải cả lịch sử)
   const esc = (t) => DOMPurify.sanitize(String(t || ""), { ALLOWED_TAGS: [] });
   const reqSeq = ++_ctxLoadSeq;
   const url = sid ? `/api/sessions/${encodeURIComponent(sid)}/context` : `/api/context`;
@@ -2316,6 +2325,10 @@ async function compactCurrentSession() {
   try {
     const res = await fetch(`/api/sessions/${session}/compact`, { method: "POST" });
     const data = await res.json();
+    if (res.ok && data.ok === false) {   // server trả 200 kèm ok:false khi phiên đang chạy hoặc tóm tắt lỗi
+      alert("Không thể nén: " + (data.error || "Lỗi không xác định"));
+      return;
+    }
     if (res.ok) {
       if (data.compacted === false) {
         alert(data.msg || "Phiên chưa có đủ tin nhắn để nén.");
@@ -2568,7 +2581,7 @@ function connect() {
             renderAgentList();
             updateActiveAgentUI();
           }
-          await openSession(m.state.session);
+          await openSession(m.state.session, true);
         }
         return;
       }
@@ -2590,7 +2603,7 @@ function connect() {
           changed = true;
         }
         if (m.session && m.session !== session) {
-          await openSession(m.session);
+          await openSession(m.session, true);
         } else if (changed) {
           await loadSessions(selectedAgent);
         }
@@ -2608,19 +2621,21 @@ function connect() {
 
       // 3. Cập nhật thông tin session id
       if (m.type === "session") {
-        const oldSid = session;
-        session = m.id;
-        if (oldSid && runningSessions.has(oldSid)) {
-          const data = runningSessions.get(oldSid);
-          runningSessions.delete(oldSid);
-          runningSessions.set(m.id, data);
-        } else if (runningSessions.has("__pending__")) {
-          const data = runningSessions.get("__pending__");
+        // Sự kiện phát cho MỌI máy: luôn chuyển __pending__ sang id thật (không rò trạng thái bận),
+        // nhưng chỉ máy vừa tạo phiên mới (đang ở màn phiên trống) mới đổi phiên đang xem.
+        const pending = runningSessions.get("__pending__");
+        if (pending) {
           runningSessions.delete("__pending__");
-          runningSessions.set(m.id, data);
+          runningSessions.set(m.id, pending);
         } else if (!runningSessions.has(m.id)) {
           runningSessions.set(m.id, { text: "", agent: m.agent || selectedAgent, botEl: null, tools: [], statusLabel: "Đang phân tích yêu cầu..." });
         }
+        if (session !== m.id && (session || !pending)) {   // lượt của máy/tab khác, hoặc mình đã chuyển phiên: không đổi phiên đang xem
+          busy = true;
+          updateSendButtonState();
+          return;
+        }
+        session = m.id;
         if (m.provider !== undefined) activeSessionProvider = m.provider || "";
         if (m.model !== undefined) activeSessionModel = m.model || "";
         const existingItem = currentSessions.find(s => s.id === m.id);
@@ -2694,8 +2709,7 @@ function connect() {
         return;
       }
       if (m.type === "session_saved") {
-        loadSessions(selectedAgent);
-        if ((m.id || m.session) === session) loadSessionContext(session);
+        loadSessions(selectedAgent);   // loadSessions tự gọi loadSessionContext(session)
         return;
       }
       if (m.type === "usage") {
@@ -2899,6 +2913,17 @@ function connect() {
     syncExplorerWatchState();
     if (busy && session) {
       startSessionAutoSync(session);
+    }
+    // phiên chạy nền có thể đã xong lúc mất kết nối (lỡ turn_complete): hỏi lại server một lần
+    for (const sid of [...runningSessions.keys()]) {
+      if (sid === "__pending__" || sid === session) continue;
+      fetch(`/api/sessions/${encodeURIComponent(sid)}/info`).then(r => r.ok ? r.json() : null).then(info => {
+        if (!info || info.running !== false || !runningSessions.has(sid)) return;
+        runningSessions.delete(sid);
+        busy = runningSessions.size > 0;
+        updateSendButtonState();
+        if (sid === session) openSession(sid, true); else loadSessions(selectedAgent);
+      }).catch(() => {});
     }
   };
   ws.onclose = () => {
@@ -3139,7 +3164,7 @@ function renderAttachmentChips() {
   bar.innerHTML = pendingAttachments.map((att, idx) => {
     const isImg = att.isImage || (att.file && att.file.type && att.file.type.startsWith("image/"));
     const thumbHtml = isImg
-      ? `<img src="${att.previewUrl || att.url}" alt="${att.filename}">`
+      ? `<img src="${att.previewUrl || att.url}" alt="${escapeHtml(att.filename)}">`
       : `<span style="font-size:18px; line-height:1; flex:none;">📄</span>`;
     return `
       <div class="chat-attachment-chip ${att.uploading ? 'uploading' : ''}">
@@ -3313,10 +3338,7 @@ document.addEventListener("paste", async (e) => {
 $("f").onsubmit = async (e) => {
   e.preventDefault();
   hideSlashMenu();
-  if (isCurrentSessionBusy()) {
-    stopSession(session);
-    return;
-  }
+  if (isCurrentSessionBusy()) return;   // Enter không dừng lượt đang chạy (mất token đã tốn); dừng bằng nút
   const text = $("q").value.trim();
   if (!text) return;
 
@@ -3520,6 +3542,11 @@ function sendChatMessage(displayText, promptToSend) {
     alert("Chưa kết nối được với máy chủ Kuro. Vui lòng đợi trong giây lát...");
     return;
   }
+  if (isCurrentSessionBusy()) return;   // chặn gửi chồng (nhánh /chuyen có await trước khi khoá)
+  if (pendingAttachments.some(a => a.uploading || a.error)) {
+    alert("Có tệp đang tải lên hoặc tải lỗi. Đợi tải xong, hoặc bấm ✕ bỏ tệp lỗi rồi gửi lại.");
+    return;
+  }
   setBusy(true, session);
 
   // Xử lý tệp & ảnh đính kèm nếu có
@@ -3531,7 +3558,7 @@ function sendChatMessage(displayText, promptToSend) {
       if (isImg) {
         return `
           <div class="msg-image-wrap">
-            <img src="${a.url || a.previewUrl}" alt="${a.filename}" onclick="window.open(this.src,'_blank')" title="Bấm để xem ảnh phóng to">
+            <img src="${a.url || a.previewUrl}" alt="${escapeHtml(a.filename)}" onclick="window.open(this.src,'_blank')" title="Bấm để xem ảnh phóng to">
           </div>
         `;
       }
@@ -3994,6 +4021,7 @@ function buildProviderCard(p, info, pcfg, isDefault) {
         claudeMsg.textContent = "Đã mở cửa sổ đăng nhập. Hoàn tất trên trình duyệt (chờ tối đa 3 phút)...";
         for (let i = 0; i < 60; i++) {
           await new Promise((ok) => setTimeout(ok, 3000));
+          if (!claudeBtn.isConnected || !$("settings").open) return;   // đã đóng Cài đặt hoặc thẻ đã vẽ lại: thôi hỏi server
           if (await claudeLoggedIn()) {
             claudeMsg.className = "prov-claude-msg ok";
             claudeMsg.textContent = "Đã đăng nhập Claude CLI. Bấm Kiểm tra kết nối.";
@@ -4019,11 +4047,11 @@ function buildProviderCard(p, info, pcfg, isDefault) {
       cb.checked = true;
       card.classList.add("enabled");
     }
-    if (!(await saveSettings({ keepOpen: true, silentNoChange: true }))) return;
-    testMsg.className = "prov-test-msg";
-    testMsg.textContent = `Đang kiểm tra ${shortTag} (tối đa 90 giây)...`;
-    testBtn.disabled = true;
+    testBtn.disabled = true;   // khoá trước khi lưu: bấm đúp không gửi 2 lần lưu + 2 lần gọi AI thử
     try {
+      if (!(await saveSettings({ keepOpen: true, silentNoChange: true }))) return;
+      testMsg.className = "prov-test-msg";
+      testMsg.textContent = `Đang kiểm tra ${shortTag} (tối đa 90 giây)...`;
       const mVal = (card.querySelector(".prov-model-input")?.value || "").trim();
       const resp = await fetch("/api/test-ai", {
         method: "POST",
@@ -4836,9 +4864,14 @@ async function loadKhoLich() {
     const lan = v.lan_chay ? `lần chạy gần nhất ${v.lan_chay.luc.replace("T", " ")}` : "chưa chạy lần nào";
     const row = khoRow(v.ten || v.id, `${v.cron} · ${v.enabled ? "đang bật" : "đang tắt"} · ${lan}`, "Chạy thử", async (btn) => {
       btn.textContent = "Đang chạy...";
-      const j = await (await post(`/api/lich/${encodeURIComponent(v.id)}/chay`)).json();
-      btn.textContent = "Chạy thử";
-      row.querySelector(".meta").textContent = (j.ket_qua || j.detail || "").slice(0, 200);
+      try {
+        const j = await (await post(`/api/lich/${encodeURIComponent(v.id)}/chay`)).json();
+        row.querySelector(".meta").textContent = (j.ket_qua || j.detail || "").slice(0, 200);
+      } catch (e) {
+        row.querySelector(".meta").textContent = "Lỗi chạy thử: " + e.message;
+      } finally {
+        btn.textContent = "Chạy thử";
+      }
     });
     const tg = document.createElement("button");
     tg.type = "button"; tg.className = "btn"; tg.textContent = v.enabled ? "Tắt" : "Bật";
@@ -5901,7 +5934,7 @@ async function runSelfUpdate(skipConfirm = false) {
   progBox.style.display = "flex";
 
   $("vd-progress-text").textContent = "Đang bắt đầu cập nhật...";
-  setUpdateStepper("pull");
+  setUpdateStepper("pulling");
 
   try {
     const res = await fetch("/api/update", { method: "POST" });
@@ -5969,13 +6002,13 @@ async function pollUpdateProgress() {
 
     if (st.phase === "pulling") {
       $("vd-progress-text").textContent = "Đang tải mã nguồn mới từ GitHub...";
-      setUpdateStepper("pull");
+      setUpdateStepper("pulling");
     } else if (st.phase === "installing") {
       $("vd-progress-text").textContent = "Đang cập nhật các gói thư viện Python...";
-      setUpdateStepper("install");
+      setUpdateStepper("installing");
     } else if (st.phase === "restarting") {
       $("vd-progress-text").textContent = "Đang khởi động lại máy chủ Kuro...";
-      setUpdateStepper("restart");
+      setUpdateStepper("restarting");
       checkServerHealthAfterUpdate();
     } else if (st.result === "success") {
       $("vd-progress-text").textContent = "Hoàn tất cập nhật!";
@@ -5997,7 +6030,13 @@ function checkServerHealthAfterUpdate() {
   if (healthChecking) return;
   healthChecking = true;
 
+  let lan = 0;
   const hTimer = setInterval(async () => {
+    // 60 lần x 1,5 s = 90 s chưa lên: báo người dùng, dừng hỏi /api/update/status; vẫn dò /health để tự tải lại khi Kuro được mở lại
+    if (++lan === 60) {
+      if (updatePollingTimer) clearInterval(updatePollingTimer);
+      $("vd-progress-text").textContent = "Máy chủ không lên lại sau cập nhật. Xem state/update.log rồi mở lại Kuro.";
+    }
     try {
       const r = await fetch("/health", { cache: "no-store" });
       if (r.ok) {
@@ -6115,6 +6154,7 @@ function formatBytes(bytes) {
 // WORKSPACE MANAGER (QUẢN LÝ THƯ MỤC DỰ ÁN)
 // ==========================================
 let currentWorkspace = { path: "", name: "" };
+let projectsRoot = "";  // <nơi cài Kuro>/projects, máy chủ trả ở /api/workspaces
 let currentWorkspaceRules = null;
 let recentWorkspaces = [];
 
@@ -6249,6 +6289,7 @@ async function loadWorkspaces() {
     const res = await fetch("/api/workspaces");
     if (!res.ok) return;
     const data = await res.json();
+    projectsRoot = data.projects_root || "";
     currentWorkspace = {
       path: data.active,
       name: data.name
@@ -6694,6 +6735,8 @@ async function refreshFsTree(opts = {}) {
   try {
     const res = await fetch(`/api/fs/tree?sub=&show_hidden=${fsShowHidden}`);
     const nextData = await res.json();
+    // Đổi workspace: bỏ lựa chọn và clipboard cũ, kẻo Delete/F2/Ctrl+V nhắm vào tệp cùng đường dẫn ở workspace mới
+    if (fsRootData && fsRootData.workspace_path !== nextData.workspace_path) { selectedFsItem = null; fsClipboard = null; }
     fsRootData = nextData;
     if (fsRootData.workspace_name) {
       currentWorkspace.name = fsRootData.workspace_name;
@@ -6708,6 +6751,7 @@ async function refreshFsTree(opts = {}) {
     console.error("Lỗi fs tree:", err);
   } finally {
     fsRefreshing = false;
+    if (fsDirty) scheduleFsAutoRefresh(0);  // có lời gọi chen ngang lúc đang tải: tải lại một lượt
   }
 }
 
@@ -6904,6 +6948,7 @@ $("fs-search").oninput = (e) => {
   const q = e.target.value.trim();
   if (!q) {
     if (fsRootData) renderFsRoot();
+    if (fsDirty) refreshFsTree({ silent: true });
     $("fs-status").textContent = "Sẵn sàng";
     return;
   }
@@ -6912,8 +6957,9 @@ $("fs-search").oninput = (e) => {
     try {
       const res = await fetch(`/api/fs/search?q=${encodeURIComponent(q)}`);
       const data = await res.json();
+      if ($("fs-search").value.trim() !== q) return;  // kết quả cũ về muộn: bỏ
       renderFsSearchResults(q, data.items || []);
-      $("fs-status").textContent = `Tìm thấy ${(data.items || []).length} kết quả`;
+      $("fs-status").textContent = `Tìm thấy ${(data.items || []).length} kết quả` + (data.truncated ? " (chưa quét hết, gõ rõ hơn)" : "");
     } catch (err) {
       $("fs-status").textContent = "Lỗi tìm kiếm";
     }
@@ -6937,6 +6983,7 @@ function renderFsSearchResults(query, items) {
     btnClose.onclick = () => {
       $("fs-search").value = "";
       renderFsRoot();
+      if (fsDirty) refreshFsTree({ silent: true });
       $("fs-status").textContent = "Sẵn sàng";
     };
   }
@@ -7570,6 +7617,8 @@ document.addEventListener("keydown", (e) => {
   // Chỉ nhận phím tắt file manager nếu không gõ trong ô input/textarea
   const active = document.activeElement;
   if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) return;
+  // Chỉ khi tab Thư mục đang bật, không có hộp thoại mở và không đang bôi đen chữ (kẻo nuốt Ctrl+C/Enter/Delete ở nơi khác)
+  if (!isExplorerTabActive() || document.querySelector("dialog[open]") || String(window.getSelection())) return;
   if (!selectedFsItem) return;
 
   if (e.key === "F2") {
@@ -7632,7 +7681,9 @@ if ($("btn-ws-create-sample")) {
     const projName = prompt("Nhập tên thư mục dự án mới muốn tạo:", "DuAn_CauMyThuan");
     if (!projName) return;
     const cleanName = projName.trim().replace(/[\/\\:*?"<>|]/g, "_");
-    const samplePath = `C:\\Kuro-os\\Kuro\\projects\\${cleanName}`;
+    // Tên chỉ gồm dấu chấm/khoảng trắng, hoặc máy chủ chưa báo gốc dự án: để người dùng tự nhập đường dẫn
+    if (!projectsRoot || !cleanName.replace(/[. ]/g, "")) { $("ws-input-path").focus(); return; }
+    const samplePath = `${projectsRoot}\\${cleanName}`;
     $("ws-input-path").value = samplePath;
     await switchWorkspace(samplePath, cleanName);
   };
@@ -7694,7 +7745,7 @@ async function openFilePreview(filePath, fileName, ext) {
     if (ext === ".md") {
       $("fp-body").innerHTML = md(content);
     } else {
-      $("fp-body").innerHTML = `<pre><code>${DOMPurify.sanitize(content)}</code></pre>`;
+      $("fp-body").innerHTML = `<pre><code>${escapeHtml(content)}</code></pre>`;
     }
   } catch (err) {
     $("fp-body").innerHTML = `<div style="color:var(--amber); padding:20px;">Lỗi kết nối khi đọc tệp.</div>`;
@@ -8439,21 +8490,24 @@ window.__petThongBao = function(ds) {
     try {
       const res = await fetch(`/api/thong-bao/${encodeURIComponent(uid)}`);
       if (!res.ok) {
+        if (_activeUid !== uid) return;
         if (contentEl) contentEl.innerHTML = `<div class="tb-empty">Không đọc được nội dung thông báo này.</div>`;
         return;
       }
       const item = await res.json();
-      _activeItem = item;
       const inDs = _ds.find((r) => r.uid === uid);
       if (inDs) inDs.da_doc = true;
       _setBadge(_ds.filter((r) => !r.da_doc).length);
       _renderList();
+      if (_activeUid !== uid) return;  // người dùng đã bấm sang thông báo khác: không vẽ đè nội dung cũ
+      _activeItem = item;
       if (barEl) barEl.hidden = false;
       if (metaEl) metaEl.textContent = `${item.nguon || "Hệ thống"} · ${item.thoi_gian || ""}`;
       if (btnOpen) btnOpen.hidden = !item.path;
       if (btnAsk) btnAsk.hidden = !(item.lenh_goi_y || item.path);
       if (contentEl) contentEl.innerHTML = md(item.noi_dung_md || item.tom_tat || "");
     } catch {
+      if (_activeUid !== uid) return;
       if (contentEl) contentEl.innerHTML = `<div class="tb-empty">Lỗi kết nối máy chủ khi tải thông báo.</div>`;
     }
   }
@@ -8487,7 +8541,8 @@ window.__petThongBao = function(ds) {
     if (btnReadAll) {
       btnReadAll.addEventListener("click", async () => {
         try {
-          await fetch("/api/thong-bao/da-doc", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid: "all" }) });
+          const res = await fetch("/api/thong-bao/da-doc", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid: "all" }) });
+          if (!res.ok) return;
           _ds.forEach((r) => { r.da_doc = true; });
           _setBadge(0);
           _renderList();
@@ -8820,7 +8875,12 @@ $("tk-days") && ($("tk-days").onchange = moTokenStats);
 // Ô "Hỏi não" trong Bộ não (bo-nao.js): gửi vào phiên chat đang mở như gõ ở khung chat
 window.__kuroHoi = function(text) {
   if (busy) return false;
+  const nhap = $("q").value;  // giữ bản nháp đang gõ dở ở ô chat chính
   $("q").value = text;
   $("f").requestSubmit();
+  if (nhap.trim()) {
+    $("q").value = nhap;
+    $("q").dispatchEvent(new Event("input", { bubbles: true }));
+  }
   return true;
 };
