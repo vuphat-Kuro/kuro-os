@@ -1,5 +1,13 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.01] - 2026-12-11
+- **Skill mới `/dn-thanhtoan-chiphi`: lập hồ sơ đề nghị thanh toán chi phí theo biểu mẫu chung Phương Thành** (công tác phí, dịch vụ/phần mềm trả trực tuyến, chi hộ):
+  - `skills/dn-thanhtoan-chiphi/SKILL.md`: quy trình 8 bước, 2 điểm dừng xin xác nhận (chốt số tiền; chứng từ sai/thiếu). Số tiền là số VNĐ thực tế bị trừ trên tài khoản/thẻ (đã gồm thuế và phí chuyển đổi ngoại tệ), không quy đổi tỷ giá; thẻ tín dụng = hạn mức trước giao dịch - hạn mức khả dụng còn lại. Soát hóa đơn đúng tên, MST, địa chỉ Công ty.
+  - `skills/dn-thanhtoan-chiphi/scripts/lap_ho_so.py`: sinh Giấy đề nghị (.docx), Bảng kê chứng từ (.xlsx, dựng bằng chính Excel qua COM, không ghi bằng openpyxl vì làm hỏng tệp mẫu), Báo cáo kết quả công tác (.docx, khi là công tác phí) từ 1 tệp `cau_hinh.json`; xuất PDF bằng Word/Excel, đặt ảnh chứng từ lên trang A4, gộp bộ hồ sơ `00 BO HO SO THANH TOAN - <ten>.pdf` (pypdfium2). Tự chặn khi tổng người nhận/dòng đề nghị lệch tổng bảng kê, tổng Excel tính lại lệch cấu hình, thiếu tệp chứng từ; đọc số bằng chữ có tự kiểm.
+  - `skills/dn-thanhtoan-chiphi/mau/`: 3 mẫu trống (đã xóa dữ liệu hồ sơ cũ, số "10" lạc ở tiêu đề mẫu báo cáo, tên người trong thuộc tính tệp) và `cau_hinh_mau.json`.
+  - Bản gốc dùng chung toàn phòng: `X:\KY THUAT THI CONG\NGHIA\02_THU_VIEN_TRI_THUC_VA_DU_LIEU_AI\04_Bieu_mau_nghiep_vu_chuan_toan_Cong_ty\SKILL_DN_THANHTOAN_CHIPHI\` (v1.0.1, có MANIFEST và README cài đặt).
+  - **Kiểm thử:** chạy 2 ca (hồ sơ Claude Max T12.2026 2 người nhận, công tác phí 2 đợt có báo cáo công tác), soát bằng mắt các trang PDF tự lập.
+
 ## [1.10.0] - 2026-12-11
 - **Mở được tệp từ bảng thông báo và sửa lỗi đường dẫn UNC bị markdown cắt đôi:**
   - `dashboard/app.js`: giữ nguyên văn đường dẫn Windows/UNC bằng thẻ tạm `@@KP<n>@@` trước khi qua `marked` rồi trả lại sau khi dựng HTML (`_PATH_GUARD_RE`, `_escHtmlText`). Trước đây markdown coi `\\` là dấu `\` được thoát nên `\\may-chu\thu-muc\tep.xlsx` ra HTML chỉ còn một gạch, hết là đường dẫn UNC và chỉ nửa sau bị nhận thành nút mở tệp cụt. Đường dẫn trong \` \` vẫn giữ nguyên như cũ.

@@ -1,0 +1,19 @@
+{
+ "ten_ho_so": "Cong tac XL01 T07.2026",
+ "thu_muc_ra": "D:\\<thu muc du an>\\Ho so thanh toan\\2026.07.20 Cong tac XL01",
+ "ngay_lap": "20/07/2026",
+ "nguoi_de_nghi": {"ho_ten": "Nguyễn Văn A", "chuc_vu": "Kỹ sư", "bo_phan": "Phòng Kỹ thuật – Thi công", "stk": "0123456789", "ngan_hang": "VietinBank"},
+ "noi_dung": "Chi phí công tác tại công trường ... như sau:",
+ "nhom": [
+  {"ten": "Đi công tác công trường ...", "dien_giai": "Từ ngày 15/07/2026 - 18/07/2026", "khoan": [
+   {"ngay": "15/07/2026", "noi_dung": "Đi xe taxi từ ... đến Sân bay Nội Bài", "so_tien": 270000, "so_ct": "00000365"},
+   {"ngay": "15/07/2026", "noi_dung": "Chi phí ăn uống dọc đường", "so_tien": 100000}
+  ]}
+ ],
+ "bao_cao_cong_tac": {"ngay": "20/07/2026", "dong": [
+  {"tu_ngay": "15/07/2026", "den_ngay": "18/07/2026", "dia_diem": "Gói ...", "noi_dung": ["Kiểm tra ...", "Làm việc với ..."], "ket_qua": ["..."], "ghi_chu": ""}
+ ]},
+ "chung_tu": [
+  {"tep": "C:\\Users\\<ten>\\Downloads\\hoa_don_taxi.pdf", "ten": "HD taxi 00000365"}
+ ]
+}
