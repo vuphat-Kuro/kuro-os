@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """Kiểm tệp MCT do chương trình xuất: đọc lại CHỈ từ nội dung tệp (nút, phần tử, góc xoay, tiết diện, E, gối, tải BEAMLOAD),
 dựng và giải lại khung phẳng bằng Python (numpy, dầm Euler 3 bậc tự do mỗi nút), rồi so chuyển vị nút và mômen đầu phần tử
-với số chương trình đã giải (_dump.json). Chạy: python kiem_mct.py out_T1.mct T1  (tên tầng khớp khóa trong _dump.json)
+với số chương trình đã giải (dump_khung.json do chay_kiem_toan.py ghi cạnh tệp MCT). Chạy: python kiem_mct.py <kq>/mct/<tep KhungChong_T1>.mct T1 [dump.json]
 Bản 2 (11/11/2026): tải dạng 8.7.5 (LINE UNILOAD, D1 P1 D2 P2), liên kết khớp *FRAME-RLS (khử tĩnh phần tử), kiểm trình tự khai báo và tham chiếu nút, phần tử.
 Quy ước Midas (đã nêu trong tệp): ANGLE 90 = ván nằm, độ cứng trong mặt bằng là Ix; ANGLE 0 = ván đứng, là Iy.
 Không kiểm được trong Midas thật; đây chỉ chứng minh tệp MCT mô tả đúng mô hình và tải mà chương trình đã giải."""
-import sys, re, json
+import sys, re, json, os
 import numpy as np
 sys.stdout.reconfigure(encoding='utf-8')
 f, tier = sys.argv[1], sys.argv[2]
@@ -62,7 +62,7 @@ for k in range(0, len(rl), 2):
     e = int(a[0]) - 1; assert 0 <= e < nE
     rls[e] = (any(c == '1' for c in a[2][4:]), any(c == '1' for c in b[0][4:]))   # nhả mômen uốn (Mx My Mz) ở đầu i, đầu j; chỉ lấy My, Mz
 n = len(nodes); ndof = 3 * n
-data = json.load(open(sys.argv[3] if len(sys.argv) > 3 else '_dump.json', encoding='utf-8'))[tier]
+data = json.load(open(sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(os.path.abspath(f)), 'dump_khung.json'), encoding='utf-8'))[tier]
 tot_bad = []; worst = {}
 Ks = None
 geo = []

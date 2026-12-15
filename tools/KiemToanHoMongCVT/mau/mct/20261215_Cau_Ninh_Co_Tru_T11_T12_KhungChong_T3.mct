@@ -1,6 +1,6 @@
 ;---------------------------------------------------------------------------
 ;  MIDAS/Civil Text(MCT) File.
-;  Date : 2026/11/11
+;  Date : 2026/12/15
 ;---------------------------------------------------------------------------
 ;  DON VI: luc TONF, chieu dai M (khai bao ngay dau tep o *UNIT). Muc dich: kiem tra lai tren Midas Civil mo hinh ma chuong trinh da giai.
 ;  Xuat tu chuong trinh Kiem toan vong vay coc van thep (PKTTC): khung chong mat bang tang T3.
@@ -18,7 +18,7 @@
 
 *PROJINFO    ; Project Information
    USER=PKTTC
-   ADDRESS=Cau Ninh Co - Tru T11, T12
+   ADDRESS=Cau Ninh Co - Tru T11 T12
 
 *STRUCTYPE    ; Structure Type
 ; iSTYP, iMASS, iSMAS, bMASSOFFSET, bSELFWEIGHT, GRAV, TEMPER, bALIGNBEAM, bALIGNSLAB, bROTRIGID
@@ -161,6 +161,8 @@
 ; [DATA1] : 2, ELAST, POISN, THERMAL, DEN, MASS
     1, STEEL, Thep              , 0, 0, , C, NO, 0.02, 2, 2.1000e+007,   0.3, 1.1700e-005, 7.85, 0
 
+;  bSD = NO: khong xet bien dang cat (dam Euler-Bernoulli nhu chuong trinh). Midas mac dinh bSD = YES se cho noi luc khac vai phan tram voi thanh ngan.
+
 *SECTION    ; Section
 ; iSEC, TYPE, SNAME, [OFFSET], bSD, bWE, SHAPE, [DATA1], [DATA2]                    ; 1st line - DB/USER
 ; [DATA1] : 1, DB, NAME or 2, D1, D2, D3, D4, D5, D6, D7, D8, D9, D10
@@ -192,37 +194,37 @@
 ; [VALUE]       : D1, P1, D2, P2, D3, P3, D4, P4
 ; [ECCEN]       : bECCEN, ECCDIR, I-END, J-END, bJ-END
 ; [ADDITIONAL]  : bADDITIONAL, ADDITIONAL_I-END, ADDITIONAL_J-END, bADDITIONAL_J-END
-     1, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-     2, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-     3, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-     4, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-     5, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-     6, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-     7, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-     8, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-     9, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    10, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    11, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    12, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    13, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    14, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    15, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    16, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    17, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    18, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    19, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    20, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    21, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    22, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    23, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, -45.76259423, 1, -45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    24, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    25, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    26, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    27, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    28, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    29, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    30, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    31, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
-    32, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 45.76259423, 1, 45.76259423, 0, 0, 0, 0, , NO, 0, 0, NO, 
+     1, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+     2, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+     3, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+     4, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+     5, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+     6, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+     7, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+     8, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+     9, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    10, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    11, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    12, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    13, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    14, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    15, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    16, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    17, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    18, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    19, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    20, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    21, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    22, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    23, LINE   , UNILOAD, GY, NO , NO, aDir[1], , , , 0, -44.69234847, 1, -44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    24, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    25, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    26, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    27, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    28, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    29, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    30, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    31, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
+    32, LINE   , UNILOAD, GX, NO , NO, aDir[1], , , , 0, 44.69234847, 1, 44.69234847, 0, 0, 0, 0, , NO, 0, 0, NO, 
 
 *ENDDATA

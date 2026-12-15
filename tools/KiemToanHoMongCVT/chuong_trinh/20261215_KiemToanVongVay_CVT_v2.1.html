@@ -6599,9 +6599,9 @@ function v11SigmaOut(el, opt) {
     const top = s.top, bot = Math.max(s.bot, el);
     if (top <= el) break;
     if (bot >= top) continue;
-    // Sơ đồ 2 của 7.3.2.6: trong lớp không thấm dùng γ_đn [D1, khung v1.2] (γ tự nhiên chỉ để đối chứng), cột nước phía trên làm phụ tải
+    // Sơ đồ 2 của 7.3.2.6: trong lớp không thấm dùng γ tự nhiên theo nhãn Hình 7.11b (khung v1.5, duyệt 15/12/2026, thay D1 của v1.2), cột nước phía trên làm phụ tải
     if (opt && opt.clay2 && opt.clayTop !== undefined && top <= opt.clayTop + 1e-9) {
-      sig += (opt.gammaNat ? s.gamma : s.gamma_dn) * (top - bot);
+      sig += s.gamma * (top - bot);
       continue;
     }
     const above = Math.max(0, top - Math.max(bot, wl)); // B1 (07/11/2026): phần lớp nằm trên mực nước
@@ -6637,13 +6637,48 @@ function v11ClayTopBelowWater() {
   return undefined;
 }
 
+// ---- Khung v1.5 (anh Nghĩa duyệt 15/12/2026) ----
+// Hệ số giảm lực dính lớp mặt cho áp lực bị động; z (m) là độ sâu dưới đáy đào (TCVN 11815 Phụ lục D mục 13)
+function v35CFac(z) { return Math.min(1, Math.max(0, z)); }
+// Gối tì một chiều: tầng chống, tầng neo, gối chèn bệ chỉ đỡ cừ dịch vào phía hố. Quy ước của solveBeamFEM1D: tải đẩy vào hố cho phản lực gối âm;
+// phản lực dương là gối phải KÉO cừ, không có thật. Lặp: loại gối đang làm việc có phản lực kéo lớn nhất rồi giải lại; gối đã loại mà cừ lại
+// dịch vào phía hố tại đó thì cho làm việc lại. Không loại nBottom gối dưới cùng; không loại khi số gối còn lại sẽ dưới minRest (hệ biến hình).
+// solve(sup) trả kết quả solveBeamFEM1D, reactions cùng thứ tự với sup.
+const V35_TENS_TOL = 0.01; // T/m (10 kg/m): phản lực kéo nhỏ hơn mức này coi như 0
+function v35Unilateral(solve, supports, nBottom, minRest) {
+  const n = supports.length - nBottom, on = supports.map(() => true), relR = supports.map(() => 0);
+  const vAt = (f, pos) => { let b = null; f.moments.forEach(m => { if (b === null || Math.abs(m.x - pos) < Math.abs(b.x - pos)) b = m; }); return b ? b.v : 0; }; // mm, dương: cừ dịch vào phía hố
+  let sup = supports, fem = null, kept = null, done = false;
+  for (let it = 0; it < 4 * supports.length + 4 && !done; it++) {
+    sup = supports.filter((_, i) => on[i]); fem = solve(sup); kept = null;
+    let wi = -1, wR = V35_TENS_TOL;
+    sup.forEach((s0, k) => { const i = supports.indexOf(s0); if (i < n && fem.reactions[k].R > wR) { wR = fem.reactions[k].R; wi = i; } });
+    if (wi >= 0) { if (sup.length - 1 < minRest) { kept = { name: supports[wi].name, R: wR }; done = true; } else { on[wi] = false; relR[wi] = wR; } continue; }
+    let ri = -1, rv = 1e-6;
+    supports.forEach((s0, i) => { if (!on[i]) { const v = vAt(fem, s0.pos); if (v > rv) { rv = v; ri = i; } } });
+    if (ri >= 0) on[ri] = true; else done = true;
+  }
+  return { sup, fem, kept, converged: done, released: supports.map((s0, i) => ({ name: s0.name, R: relR[i], off: !on[i] })).filter(z => z.off).map(z => ({ name: z.name, R: z.R })) };
+}
+// Danh sách phản lực giữ đủ tên gối ban đầu; gối đã loại có R = 0
+function v35Reactions(supports, uni) {
+  return supports.map(s0 => { const k = uni.sup.indexOf(s0); return k >= 0 ? uni.fem.reactions[k] : { name: s0.name, R: 0, released: true }; });
+}
+function v35Note(uni) {
+  let t = "";
+  if (uni.released.length) t += `; gối tì một chiều (khung v1.5): loại ${uni.released.map(z => `${z.name} (phản lực kéo ${v11f(z.R, 2)} T/m)`).join(", ")} rồi giải lại`;
+  if (uni.kept) t += `; ${uni.kept.name} có phản lực kéo ${v11f(uni.kept.R, 2)} T/m nhưng là gối trung gian cuối cùng nên không loại được (hệ sẽ biến hình), kỹ sư cần xem`;
+  if (!uni.converged) t += "; lặp gối tì một chiều chưa ổn định, kỹ sư cần xem";
+  return t;
+}
+
 // Hàm áp lực theo sơ đồ (perm | clay1 | clay2). Trả về áp lực tính toán (đã nhân hệ số vượt tải) tại el.
 // ctx: { dredgeEl, waterInEl, hasSeal, sealTop, toeEl, nStruts, tEmbed }
 function v11Pressures(el, ctx, scheme) {
   const hyd = currentConfig.hydrology, lf = currentConfig.load_factors;
   const s = v11SoilAt(el);
   const clayTop = ctx.clayTop;
-  const inClayZone = (scheme !== "perm") && clayTop !== undefined && el < clayTop; // clay1, clay2, clay2n
+  const inClayZone = (scheme !== "perm") && clayTop !== undefined && el < clayTop; // clay1, clay2
   // --- Áp lực nước phía ngoài ---
   let pw_out = 0;
   let seepBottom = ctx.toeEl;
@@ -6675,7 +6710,7 @@ function v11Pressures(el, ctx, scheme) {
   // --- Áp lực đất chủ động (Phụ lục D, D.15) ---
   let pa = 0;
   if (el <= v11GroundEl() && !(scheme === "clay1" && inClayZone)) {
-    const sig = v11SigmaOut(el, { clay2: scheme === "clay2" || scheme === "clay2n", clayTop, gammaNat: scheme === "clay2n" });
+    const sig = v11SigmaOut(el, { clay2: scheme === "clay2", clayTop });
     const Ka = v11Ka(s.phi);
     pa = Math.max(0, sig * Ka - (v11IsCoh(s) ? 2 * s.c * Math.sqrt(Ka) : 0));
   }
@@ -6683,20 +6718,20 @@ function v11Pressures(el, ctx, scheme) {
   let pp = 0;
   if (el < ctx.dredgeEl && !(ctx.hasSeal && el < ctx.sealTop)) {
     let sigIn = v11SigmaIn(el, ctx.dredgeEl, ctx.waterInEl);
-    if ((scheme === "clay2" || scheme === "clay2n") && inClayZone) {
-      // Sơ đồ 2 (7.3.2.6) phía trong: cột nước trong hố làm phụ tải; γ_đn [D1] (γ tự nhiên chỉ đối chứng)
+    if (scheme === "clay2" && inClayZone) {
+      // Sơ đồ 2 (7.3.2.6) phía trong: cột nước trong hố làm phụ tải; lớp không thấm dùng γ tự nhiên (khung v1.5, thay D1)
       sigIn = hyd.gamma_w * Math.max(0, ctx.waterInEl - Math.min(ctx.dredgeEl, clayTop)); // B7 (07/11/2026): cột nước trong hố đến mặt lớp không thấm
       [...currentConfig.soils].sort((a, b) => b.top - a.top).forEach(s2 => {
         const t = Math.min(s2.top, ctx.dredgeEl), b = Math.max(s2.bot, el);
         if (t > b) {
-          if (scheme === "clay2n") sigIn += s2.gamma * (t - b);
-          else if (s2.top <= clayTop + 1e-9) sigIn += s2.gamma_dn * (t - b); // lớp không thấm nằm dưới mực nước
+          if (s2.top <= clayTop + 1e-9) sigIn += s2.gamma * (t - b); // lớp không thấm nằm dưới mực nước
           else { const ab = Math.max(0, t - Math.max(b, ctx.waterInEl)); sigIn += s2.gamma * ab + s2.gamma_dn * ((t - b) - ab); } // B2 (07/11/2026)
         }
       });
     }
     const Kp = v11Kp(s.phi);
-    pp = sigIn * Kp + (v11IsCoh(s) ? 2 * s.c * Math.sqrt(Kp) : 0);
+    // Phụ lục D mục 13 (tr. 151): lớp bề mặt phía bị động, lực dính giảm bậc nhất từ trị số đầy đủ ở độ sâu 1 m về 0 tại mặt đất (đáy đào). Khung v1.5.
+    pp = sigIn * Kp + (v11IsCoh(s) ? 2 * s.c * v35CFac(ctx.dredgeEl - el) * Math.sqrt(Kp) : 0);
   }
   return {
     pa: lf.na * pa,
@@ -6843,7 +6878,7 @@ function v11Ctx(dredgeEl, waterInEl, hasSeal, nStruts) {
 function v11PressureSchemes(ctx) {
   return ctx.clayTop !== undefined ? ["clay1", "clay2"] : ["perm"];
 }
-const V11_SCHEME_NAME = { perm: "Đất thấm (Phụ lục D)", clay1: "Đất không thấm - Sơ đồ 1 (7.3.2.6)", clay2: "Đất không thấm - Sơ đồ 2 (7.3.2.6, γ_đn)", clay2n: "Sơ đồ 2 với γ tự nhiên (đối chứng)" };
+const V11_SCHEME_NAME = { perm: "Đất thấm (Phụ lục D)", clay1: "Đất không thấm - Sơ đồ 1 (7.3.2.6)", clay2: "Đất không thấm - Sơ đồ 2 (7.3.2.6, γ tự nhiên)" };
 
 // =========================================================================
 // MODULE 1: ÁP LỰC ĐẤT VÀ NƯỚC THEO GIAI ĐOẠN (giữ cấu trúc kết quả cũ để hiển thị)
@@ -7085,12 +7120,6 @@ function calculateStageOverturning(stageNum, pivotStrut, waterInsideEl, dredgeEl
   }
   const t_stab_red = worst.t_stab === null ? null : worst.t_stab * red;
   const res = worst.res;
-  // [D1] Đối chứng Sơ đồ 2 với γ tự nhiên (không dùng để kết luận)
-  let ref_nat = null;
-  if (ctx.clayTop !== undefined && (schemeS === "S2" || schemeS === "S3")) {
-    const rn = v11OverturnAt(geom.el_toe, ctx, schemeS, pivot_el, mObj.m, "clay2n");
-    ref_nat = { M1: rn.M1, Mg: rn.Mg, FS: rn.M1 > 0 ? mObj.m * rn.Mg / rn.M1 : 99 };
-  }
   const m_work = schemeS === "S1" ? 0.95 : mObj.m;
   const m_Mg = m_work * res.Mg;
   const noEq = schemeS === "S1" && !ctx.hasSeal && worst.t_stab === null; // công xôn không tìm được t0 trong chiều dài cừ
@@ -7111,7 +7140,7 @@ function calculateStageOverturning(stageNum, pivotStrut, waterInsideEl, dredgeEl
     per_scheme: cands.map(cd => ({ ps: cd.ps, t_stab: cd.t_stab, t_stab_red: cd.t_stab === null ? null : cd.t_stab * red, t0: cd.t0 })),
     WxR: res.WxR, M_upper_a: res.M_upper_a, M_upper_B: res.M_upper_B, Mn: res.Mn,
     Mm: mObj.Mm !== undefined ? mObj.Mm : 0, phi: v11SoilAt(dredgeEl - 0.01).phi,
-    M_soil_act: res.M1, M_soil_pass: res.Mg, ref_nat
+    M_soil_act: res.M1, M_soil_pass: res.Mg
   };
 }
 
@@ -7482,7 +7511,8 @@ function v34Interp(arr, x, key) { // arr tăng dần theo x
 
 // Giải một giai đoạn bằng dầm trên lò xo. cx: { stageNum, ctx, pScheme, supports (chỉ gối chốt), L_beam, EI, coef, sp, geom, dredgeEl, waterInEl, nAct, gdh, rule, el_bot_sup, t_used }
 function v34Elastic(cx) {
-  const { geom, sp, coef, ctx, pScheme, supports, L_beam, EI, gdh, dredgeEl } = cx;
+  const { geom, sp, coef, ctx, pScheme, L_beam, EI, gdh, dredgeEl } = cx;
+  let supports = cx.supports; // khung v1.5: sau v35Unilateral chỉ còn các gối chốt đang làm việc
   const q = x => { const p = v11Pressures(geom.el_top - x, ctx, pScheme); return p.pa + p.pw; }; // bỏ p_p: đất phía hố thay bằng lò xo
   const run = (ss, load) => {
     const bs = v34BuildSprings(dredgeEl, geom.el_toe, geom.el_top, ss, gdh.gc, gdh.b);
@@ -7490,6 +7520,8 @@ function v34Elastic(cx) {
     return { bs, fem };
   };
   const sigmaMax = (bs, fem) => { let m = 0; bs.springs.forEach((z, i) => { const o = fem.springs[i]; if (o && o.on) m = Math.max(m, z.cz * o.v); }); return m; };
+  const uni = v35Unilateral(su => { supports = su; return run(gdh.s, q).fem; }, cx.supports, 0, 0); // nền lò xo: không có gối dưới cùng, không cần gối chốt tối thiểu
+  supports = uni.sup;
   const R1 = run(gdh.s, q), bs = R1.bs, fem = R1.fem;
   const spr = bs.springs.map((z, i) => { const o = fem.springs[i]; return { ...z, v: o.v, on: o.on, F: o.on ? z.kv * o.v : 0, sig: o.on ? z.cz * o.v : 0 }; });
   const moments = fem.moments, M_max = fem.M_max;
@@ -7558,10 +7590,10 @@ function v34Elastic(cx) {
   const solverOk = fem.stable && fem.resid < 1e-6;
   const ok = sigOk && defl.ok && (!gdh.a7 || a7.ok) && solverOk;
   return {
-    stage_num: cx.stageNum, M_max, reactions: fem.reactions, moments, sigma, sigma_allow: coef.sigma_allow,
+    stage_num: cx.stageNum, M_max, reactions: v35Reactions(cx.supports, { sup: supports, fem }), moments, sigma, sigma_allow: coef.sigma_allow,
     ratio: sigma / coef.sigma_allow, is_safe: ok, is_safe_sigma: sigOk, max_defl: uMax, is_override: false, mct: fem.mct,
-    coef, rule: cx.rule, combo: 'Tổng tải, không áp hệ số 0,75 của sơ đồ gối cố định', el_bot_sup: cx.el_bot_sup, t_used: cx.t_used, t_parts: null, L_beam,
-    pressure_scheme: pScheme, blum: null,
+    coef, rule: cx.rule + v35Note(uni), combo: 'Tổng tải, không áp hệ số 0,75 của sơ đồ gối cố định', el_bot_sup: cx.el_bot_sup, t_used: cx.t_used, t_parts: null, L_beam,
+    pressure_scheme: pScheme, blum: null, tension_released: uni.released, tension_kept: uni.kept,
     gdh: { s: gdh.s, gc: gdh.gc, b: gdh.b, n: spr.length, Le, layers: bs.layers.map(g => ({ name: g.s.name, k: g.k, zA: g.zA, zB: g.zB })), springs: spr,
       stable: fem.stable, iters: fem.iters, resid: fem.resid, n_on: spr.filter(z => z.on).length, R_spr_total: Rspr, R_pins: Rpins, Q_total: Qtot, eq_res, u_max: uMax, sig_max: sg1,
       defl, a7, hoi_tu, solverOk }
@@ -7652,12 +7684,14 @@ function solveDynamicBeamStage(stageNum, activeStruts, waterInsideEl, dredgeEl, 
     return p.pa + p.pw - p.pp;
   };
   const jf = [x => comp(x, "w"), x => comp(x, "s")]; // B10: cùng lưới cho tổng tải và hai thành phần (ghép (7-14) theo chỉ số)
-  const femT = solveBeamFEM1D(L_beam, EI, supports, x => comp(x, "t"), 100, jf);
+  // Khung v1.5: gối tì một chiều (xem v35Unilateral). Gối dưới là khớp thì phải còn ít nhất một gối trung gian; gối dưới là ngàm thì đứng một mình được.
+  const uni = v35Unilateral(su => solveBeamFEM1D(L_beam, EI, su, x => comp(x, "t"), 100, jf), supports, 1, botSupType === "fixed" ? 1 : 2);
+  const femT = uni.fem, supU = uni.sup;
   let M_max = femT.M_max, moments = femT.moments, combo = "Tổng tải";
   if (nAct === 1) {
     // (7-14): M = M_B + 0,75 M_m
-    const fw = solveBeamFEM1D(L_beam, EI, supports, x => comp(x, "w"), 100, jf);
-    const fs = solveBeamFEM1D(L_beam, EI, supports, x => comp(x, "s"), 100, jf);
+    const fw = solveBeamFEM1D(L_beam, EI, supU, x => comp(x, "w"), 100, jf);
+    const fs = solveBeamFEM1D(L_beam, EI, supU, x => comp(x, "s"), 100, jf);
     if (femT.mct && fw.mct && fs.mct && fw.mct.X.length === femT.mct.X.length) femT.mct.comb = { qw: fw.mct.qe, qs: fs.mct.qe, kw: 1, ks: 0.75 }; // (7-14) cho xuất Midas: M = 1·M_nước + 0,75·M_đất
     moments = fw.moments.map((mm, i) => ({ x: mm.x, M: mm.M + 0.75 * fs.moments[i].M, v: femT.moments[i].v }));
     M_max = Math.max(...moments.map(mm => Math.abs(mm.M)));
@@ -7675,18 +7709,20 @@ function solveDynamicBeamStage(stageNum, activeStruts, waterInsideEl, dredgeEl, 
     let u0 = sa / Math.max(0.01, g * Math.max(0.1, lf.nb * Kp - lf.na * Ka));
     u0 = Math.max(0.2, Math.min(u0, Math.max(0.5, dredgeEl - geom.el_toe)));
     const elB = dredgeEl - u0, LB = geom.el_top - elB;
-    const supB = supports.slice(0, -1).filter(sp2 => sp2.pos < LB).concat([{ name: "Blum", pos: LB, type: "pin" }]);
+    const supB = supU.slice(0, -1).filter(sp2 => sp2.pos < LB).concat([{ name: "Blum", pos: LB, type: "pin" }]);
     const fb = solveBeamFEM1D(LB, EI, supB, x => { const el = geom.el_top - x; const p = v11Pressures(el, ctx, pScheme); return p.pa + p.pw - p.pp; }, 100);
     blum = { u0, M_max: fb.M_max };
   }
 
   if (gdhBlocked) rule = `${gdhBlocked}; ${rule}`;
+  rule += v35Note(uni);
   const W_eff = coef.eta_w * coef.wear * sp.Wx; // 3D-32 (09/11/2026): thêm hệ số hao mòn k_hm
   const sigma = (M_max * 1e5) / W_eff;
   return {
-    stage_num: stageNum, M_max, reactions: femT.reactions, moments, sigma, sigma_allow: coef.sigma_allow,
+    stage_num: stageNum, M_max, reactions: v35Reactions(supports, uni), moments, sigma, sigma_allow: coef.sigma_allow,
     ratio: sigma / coef.sigma_allow, is_safe: sigma <= coef.sigma_allow && !gdhBlocked, max_defl: femT.max_defl, is_override: false, mct: femT.mct,
-    coef, rule, combo, el_bot_sup, t_used, t_parts, L_beam, pressure_scheme: pScheme, blum, gdh_blocked: gdhBlocked
+    coef, rule, combo, el_bot_sup, t_used, t_parts, L_beam, pressure_scheme: pScheme, blum, gdh_blocked: gdhBlocked,
+    tension_released: uni.released, tension_kept: uni.kept
   };
 }
 
@@ -8052,10 +8088,10 @@ function updateModulesView() {
             <div class="module-box-body"><div class="grid-2"><div>
               <div class="step-block"><div class="step-title">Áp lực thủy tĩnh (n_w = ${lf.nw})</div>
                 <div class="substitution-line">Tại đáy đào (${v11f(stg.dredge_el)} m): ngoài ${v11f(pr.pw_dredge)} T/m², trong ${v11f(pr.pw_in_dredge)} T/m². Tại mũi cừ (${v11f(geom.el_toe)} m): ngoài ${v11f(pr.pw_toe)} T/m², trong ${v11f(pr.pw_in_toe)} T/m².</div></div>
-              <div class="step-block" style="margin-top:12px;"><div class="step-title">Áp lực chủ động p_a = n_a × max(0, σ_v·λ_a - 2C√λ_a); σ_v dùng γ trên mực nước, γ_đn dưới mực nước</div>
+              <div class="step-block" style="margin-top:12px;"><div class="step-title">Áp lực chủ động p_a = n_a × max(0, σ_v·λ_a - 2C√λ_a); σ_v dùng γ trên mực nước, γ_đn dưới mực nước; riêng Sơ đồ 2 dùng γ tự nhiên cho lớp không thấm (Hình 7.11b)</div>
                 <table class="data-table" style="font-size:11.5px;"><thead><tr><th>Lớp</th><th>Cao độ (m)</th><th>λ_a</th><th>p_a đỉnh</th><th>p_a đáy</th></tr></thead><tbody>
                 ${pr.activeBreakdown.map(b => `<tr><td>${b.layer_name}</td><td class="text-mono">${v11f(b.top_el, 1)} → ${v11f(b.bot_el, 1)}</td><td class="text-mono">${v11f(b.Ka, 3)}</td><td class="text-mono">${v11f(b.p_top)}</td><td class="text-mono">${v11f(b.p_bot)}</td></tr>`).join('')}</tbody></table></div>
-              ${pr.passiveBreakdown.length ? `<div class="step-block" style="margin-top:12px;"><div class="step-title">Áp lực bị động p_p = n_b × (σ_v·λ_n + 2C√λ_n)</div>
+              ${pr.passiveBreakdown.length ? `<div class="step-block" style="margin-top:12px;"><div class="step-title">Áp lực bị động p_p = n_b × (σ_v·λ_n + 2C√λ_n); trong 1 m lớp mặt dưới đáy đào C giảm bậc nhất về 0 (Phụ lục D mục 13)</div>
                 <table class="data-table" style="font-size:11.5px;"><thead><tr><th>Lớp</th><th>Cao độ (m)</th><th>λ_n</th><th>p_p đỉnh</th><th>p_p đáy</th></tr></thead><tbody>
                 ${pr.passiveBreakdown.map(b => `<tr><td>${b.layer_name}</td><td class="text-mono">${v11f(b.top_el, 1)} → ${v11f(b.bot_el, 1)}</td><td class="text-mono">${v11f(b.Kp, 3)}</td><td class="text-mono">${v11f(b.p_top)}</td><td class="text-mono">${v11f(b.p_bot)}</td></tr>`).join('')}</tbody></table></div>` : ''}
             </div>
@@ -8074,7 +8110,7 @@ function updateModulesView() {
                   ${ot.scheme === 'S1' && ot.t0 !== null ? `<div class="component-item"><span class="component-tag">t0, Δt</span> t0 = ${v11f(ot.t0)} m; Δt = ${v11f(ot.dt)} m.</div>` : ''}
                 </div>
                 <div class="substitution-line">FS = m·Mg / M1 = ${v11f(ot.m_Mg)} / ${v11f(ot.M_l)} = <strong>${v11f(ot.FS_overturn, 3)}</strong>. Chiều sâu ngàm cần theo ổn định t = <strong>${v11f(ot.t_stab)} m</strong>${ot.red_ref ? `, ${ot.red_ref}: ${v11f(ot.t_stab_red)} m` : ''}; chiều sâu có t = ${v11f(ot.t_avail)} m.${ot.non_monotone ? ' <b style="color:#b91c1c;">FS ở chiều dài thật nhỏ hơn 1 dù t có ≥ t cần: FS giảm khi cừ dài thêm (đất yếu dưới đáy hố), không đạt; cần kiểm tra trồi đáy hoặc gia cố đất.</b>' : ''}${ot.reduction_ok ? ' Đạt nhờ giảm chiều sâu ngàm theo 7.3.4.1.' : ''}</div>
-                <div class="substitution-line" style="font-size:11.5px;">Áp lực thủy tĩnh lấy hiệu nước ngoài - nước trong (TCVN 11815 Hình 7.13; 7.3.4.1): M1 gồm áp lực chủ động và hiệu mômen nước khi dương; Mg gồm áp lực bị động, cộng hiệu mômen nước khi âm.${ot.ref_nat ? ` Đối chứng Sơ đồ 2 dùng γ tự nhiên [D1]: M1 = ${v11f(ot.ref_nat.M1)}, Mg = ${v11f(ot.ref_nat.Mg)}, FS = ${v11f(ot.ref_nat.FS, 3)} (chỉ tham khảo).` : ''}</div>
+                <div class="substitution-line" style="font-size:11.5px;">Áp lực thủy tĩnh lấy hiệu nước ngoài - nước trong (TCVN 11815 Hình 7.13; 7.3.4.1): M1 gồm áp lực chủ động và hiệu mômen nước khi dương; Mg gồm áp lực bị động, cộng hiệu mômen nước khi âm. Sơ đồ 2 dùng γ tự nhiên cho lớp không thấm (Hình 7.11b); áp lực bị động đất dính giảm lực dính trong 1 m lớp mặt (Phụ lục D mục 13).</div>
                 <div class="eval-result ${ot.is_safe ? 'eval-pass' : 'eval-fail'}"><span>Sơ đồ áp lực bất lợi: ${ot.pressure_scheme_name}</span><span>${ot.is_safe ? 'ĐẠT ỔN ĐỊNH' : 'KHÔNG ĐẠT (hạ mũi cừ, hạ tầng chống dưới cùng hoặc giữ nước trong hố)'}</span></div>
               </div>
               <div style="background:#fafafa; border:1px solid #e2e8f0; border-radius:6px; padding:12px; text-align:center; margin-top:10px;"><svg id="overturnSvgStage_${stg.stage_num}" width="100%" height="400" viewBox="0 0 520 400" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:4px;"></svg></div>`}
@@ -11309,7 +11345,7 @@ async function v12BuildWorkbookTheoMau() {
       const fsVals = [];
       const stabTable = (usePs) => {
         const title = usePs === 'clay1' ? 'Sơ đồ 1 (Điều 7.3.2.6): dưới mặt lớp không thấm chỉ có áp lực nước thấm vào khe giữa tường và đất đến độ sâu h_B'
-          : (usePs === 'clay2' ? 'Sơ đồ 2 (Điều 7.3.2.6): lớp không thấm gây áp lực ngang, cột nước phía trên làm phụ tải, dùng γ_đn [D1]'
+          : (usePs === 'clay2' ? 'Sơ đồ 2 (Điều 7.3.2.6): lớp không thấm gây áp lực ngang, cột nước phía trên làm phụ tải, dùng γ tự nhiên (Hình 7.11b, khung v1.5)'
             : 'Đất thấm theo Phụ lục D (γ trên mực nước, γ_đn dưới mực nước)');
         T(1, title, st.h3); nl();
         // Đáy vùng nước thấm (Sơ đồ 1)
@@ -11349,9 +11385,9 @@ async function v12BuildWorkbookTheoMau() {
           const belowClayTop = ctx.clayTop !== undefined && t <= ctx.clayTop + 1e-9;
           if (usePs === 'clay1' && belowClayTop) continue;
           const inClay = usePs === 'clay2' && belowClayTop;
-          const gUse = inClay ? rowSoil.gdn[sIdx] : ((b >= hyd.mntc) ? rowSoil.g[sIdx] : rowSoil.gdn[sIdx]);
+          const gUse = inClay ? rowSoil.g[sIdx] : ((b >= hyd.mntc) ? rowSoil.g[sIdx] : rowSoil.gdn[sIdx]);
           T(1, 'Đất chủ động (vế lật)', st.tdl); T(2, s.name, st.tdl); N(3, t, st.in2); lnk(4, b);
-          const gV = inClay ? s.gamma_dn : ((b >= hyd.mntc) ? s.gamma : s.gamma_dn), laV = v11Ka(s.phi), cV = s.type_group === 'cohesive' ? s.c : 0, hV = t - b;
+          const gV = inClay ? s.gamma : ((b >= hyd.mntc) ? s.gamma : s.gamma_dn), laV = v11Ka(s.phi), cV = s.type_group === 'cohesive' ? s.c : 0, hV = t - b;
           const addW = inClay && (firstSeg || Math.abs(t - ctx.clayTop) < 1e-6) ? hyd.gamma_w * Math.max(0, hyd.mntc - t) : 0;
           const sTopV = (firstSeg ? 0 : prevSigBotV) + addW, sBotV = sTopV + gV * hV;
           const pTV = Math.max(0, sTopV * laV - 2 * cV * Math.sqrt(laV)) * lf.na, pBV = Math.max(0, sBotV * laV - 2 * cV * Math.sqrt(laV)) * lf.na;
@@ -11385,22 +11421,29 @@ async function v12BuildWorkbookTheoMau() {
         // Đất bị động: từ đáy đào xuống chân cừ
         const bpp = new Set([stg.dredge_el, geom.el_toe]);
         soils.forEach(s => { if (s.top < stg.dredge_el && s.top > geom.el_toe) bpp.add(s.top); if (s.bot < stg.dredge_el && s.bot > geom.el_toe) bpp.add(s.bot); });
+        const d1 = stg.dredge_el - 1; // khung v1.5: 1 m lớp mặt giảm lực dính (Phụ lục D mục 13)
+        const d1New = d1 > geom.el_toe + 1e-9 && ![...bpp].some(x => Math.abs(x - d1) < 1e-9);
+        if (d1New) bpp.add(d1);
+        const isD1 = x => d1New && Math.abs(x - d1) < 1e-9;
         const pp_ = [...bpp].sort((a, b) => b - a);
         let prevP = null, prevPV = 0;
         for (let i = 0; i < pp_.length - 1; i++) {
           const t = pp_[i], b = pp_[i + 1], s = v11SoilAt((t + b) / 2), sIdx = soils.indexOf(s);
-          T(1, 'Đất bị động (vế giữ)', st.tdl); T(2, s.name, st.tdl); (Math.abs(t - stg.dredge_el) < 1e-9 ? sh.set(R, 3, { f: dRef, v: t, s: st.f2 }) : N(3, t, st.in2)); lnk(4, b);
-          const hV = t - b, gV = s.gamma_dn, lbV = v11Kp(s.phi), cV = s.type_group === 'cohesive' ? s.c : 0;
+          T(1, 'Đất bị động (vế giữ)', st.tdl); T(2, s.name, st.tdl); (Math.abs(t - stg.dredge_el) < 1e-9 ? sh.set(R, 3, { f: dRef, v: t, s: st.f2 }) : (isD1(t) ? sh.set(R, 3, { f: `${dRef}-1`, v: t, s: st.f2 }) : N(3, t, st.in2)));
+          if (isD1(b)) sh.set(R, 4, { f: `${dRef}-1`, v: b, s: st.f2 }); else lnk(4, b);
+          const natP = usePs === 'clay2' && ctx.clayTop !== undefined && t <= ctx.clayTop + 1e-9; // Sơ đồ 2: lớp không thấm dùng γ tự nhiên
+          const hV = t - b, gV = natP ? s.gamma : s.gamma_dn, lbV = v11Kp(s.phi), cV = s.type_group === 'cohesive' ? s.c : 0;
+          const cTV = cV * v35CFac(stg.dredge_el - t), cBV = cV * v35CFac(stg.dredge_el - b);
           const sTopV = prevP === null ? (usePs === 'clay2' ? hyd.gamma_w * Math.max(0, stg.water_inside - stg.dredge_el) : 0) : prevPV, sBotV = sTopV + gV * hV;
-          const pTV = (sTopV * lbV + 2 * cV * Math.sqrt(lbV)) * lf.nb, pBV = (sBotV * lbV + 2 * cV * Math.sqrt(lbV)) * lf.nb;
+          const pTV = (sTopV * lbV + 2 * cTV * Math.sqrt(lbV)) * lf.nb, pBV = (sBotV * lbV + 2 * cBV * Math.sqrt(lbV)) * lf.nb;
           const eV = (pTV + pBV) / 2 * hV, armV = (pTV + pBV) === 0 ? 0 : ot.pivot_el - (t - hV * (pTV + 2 * pBV) / (3 * (pTV + pBV)));
           const hA = F(5, `${colRef(3)}-${colRef(4)}`, hV, st.f2);
-          sh.set(R, 6, { f: rowSoil.gdn[sIdx], v: gV, s: st.f4 }); sh.set(R, 7, { f: rowSoil.lb[sIdx], v: lbV, s: st.f4 });
+          sh.set(R, 6, { f: (natP ? rowSoil.g : rowSoil.gdn)[sIdx], v: gV, s: st.f4 }); sh.set(R, 7, { f: rowSoil.lb[sIdx], v: lbV, s: st.f4 });
           const sTop = F(8, prevP === null ? (usePs === 'clay2' ? `${ref.gw}*MAX(0,${wInRef}-${dRef})` : '0') : `${prevP}`, sTopV, st.f2);
           const sBot = F(9, `${sTop}+${colRef(6)}*${hA}`, sBotV, st.f2);
-          const cTerm = `2*${rowSoil.c[sIdx]}*SQRT(${colRef(7)})`;
-          const pT = F(10, `(${sTop}*${colRef(7)}+${cTerm})*${ref.nb}`, pTV, st.f2);
-          const pB = F(11, `(${sBot}*${colRef(7)}+${cTerm})*${ref.nb}`, pBV, st.f2);
+          const cTerm = el => `2*${rowSoil.c[sIdx]}*MIN(1,MAX(0,${dRef}-${el}))*SQRT(${colRef(7)})`; // lực dính giảm trong 1 m lớp mặt
+          const pT = F(10, `(${sTop}*${colRef(7)}+${cTerm(colRef(3))})*${ref.nb}`, pTV, st.f2);
+          const pB = F(11, `(${sBot}*${colRef(7)}+${cTerm(colRef(4))})*${ref.nb}`, pBV, st.f2);
           const eA = F(12, `(${pT}+${pB})/2*${hA}`, eV, st.f2);
           const armA = F(13, `IF(${pT}+${pB}=0,0,${pivRef}-(${colRef(3)}-${hA}*(${pT}+2*${pB})/(3*(${pT}+${pB}))))`, armV, st.f2);
           const mm = F(14, `${eA}*${armA}`, eV * armV, st.f2); mRows.giu.push(mm); sumV.giu += eV * armV;
@@ -11421,7 +11464,6 @@ async function v12BuildWorkbookTheoMau() {
       const FSmin = F(14, schemeList.length > 1 ? `MIN(${fsCells.join(',')})` : `${fsCells[0]}`, fsMinV, st.val); nl();
       T(1, 'Kết luận ổn định chống lật:', st.h2); F(3, `IF(${FSmin}>=1,"ĐẠT: m × Mg ≥ M1 với sơ đồ bất lợi","KHÔNG ĐẠT: cần hạ mũi cừ, hạ tầng chống hoặc giữ nước trong hố")`, fsMinV >= 1 ? 'ĐẠT: m × Mg ≥ M1 với sơ đồ bất lợi' : 'KHÔNG ĐẠT: cần hạ mũi cừ, hạ tầng chống hoặc giữ nước trong hố', st.ok); merge(`C${R}:K${R}`); nl();
       T(1, `Kết quả chương trình (tích phân số, xét cả 2 sơ đồ của 7.3.2.6, lấy bất lợi): sơ đồ chi phối ${ot.pressure_scheme_name}; M1 = ${fmt(ot.M_l)} T.m; Mg = ${fmt(ot.M_g)} T.m; FS = ${fmt(ot.FS_overturn, 3)}; t cần = ${fmt(ot.t_stab_red !== null && ot.t_stab_red !== undefined ? ot.t_stab_red : ot.t_stab)} m; t có = ${fmt(ot.t_avail)} m → ${ot.is_safe ? 'ĐẠT' : 'KHÔNG ĐẠT'}.`, st.note); nl();
-      if (ot.ref_nat) { T(1, `Đối chứng Sơ đồ 2 dùng γ tự nhiên [D1]: FS = ${fmt(ot.ref_nat.FS, 3)} (chỉ tham khảo).`, st.note); nl(); }
       nl();
     } else if (!ot.not_required && ot.scheme === 'S1') {
       T(1, `a) Ổn định cừ không có thanh chống (7.3.3.1): t0 = ${fmt(ot.t0)} m; Δt = ${fmt(ot.dt)} m; t cần = ${fmt(ot.t_stab)} m; t có = ${fmt(ot.t_avail)} m → ${ot.is_safe ? 'ĐẠT' : 'KHÔNG ĐẠT'} (kết quả chương trình).`, st.h3); nl(2);
@@ -11541,7 +11583,7 @@ function v15BeamEnvelope(stg, act, ot) {
     return { ...best, scheme: bestPs };
   });
   if (all.some(a => a.r.gdh)) { res.is_safe = all.every(a => a.r.is_safe); res.gdh_all = all.filter(a => a.r.gdh).map(a => ({ ps: a.ps, gdh: a.r.gdh, M_max: a.r.M_max })); }
-  res.envelope = all.map(a => ({ ps: a.ps, M_max: a.r.M_max, reactions: a.r.reactions.map(x => ({ name: x.name, R: x.R })) }));
+  res.envelope = all.map(a => ({ ps: a.ps, M_max: a.r.M_max, reactions: a.r.reactions.map(x => ({ name: x.name, R: x.R })), released: (a.r.tension_released || []).map(z => z.name), kept: a.r.tension_kept ? a.r.tension_kept.name : null, el_bot_sup: a.r.el_bot_sup }));
   res.envelope_note = `bao ${all.length} sơ đồ áp lực (Điều 7.3.2.6): M theo ${V11_SCHEME_NAME[gov.ps] || gov.ps}; phản lực từng gối lấy trị tuyệt đối lớn nhất`;
   res.rule = `${gov.r.rule}; ${res.envelope_note}`;
   return res;
@@ -14003,12 +14045,12 @@ function v22WaterAt(z, W) {
   if (!inClayBelow && !(c.hasSeal && z < c.sealTop) && z < c.waterIn && z >= inBottom - 1e-9) inn = gw * (c.waterIn - z);
   return { out, inn, net: out - inn };
 }
-// Ứng suất đứng hữu hiệu phía ngoài theo sơ đồ (Sơ đồ 2: lớp không thấm dùng γ_đn, cột nước phía trên làm phụ tải), chưa kể phụ tải băng
+// Ứng suất đứng phía ngoài theo sơ đồ (Sơ đồ 2: lớp không thấm dùng γ tự nhiên, cột nước phía trên làm phụ tải; khung v1.5), chưa kể phụ tải băng
 function v22SigmaScheme(z, sc, ct) {
-  const hyd = currentConfig.hydrology, wl = hyd.mntc, clay2 = sc === 'clay2' || sc === 'clay2n'; let sig = 0;
+  const hyd = currentConfig.hydrology, wl = hyd.mntc, clay2 = sc === 'clay2'; let sig = 0;
   v22Layers().forEach(L => {
     const bot = Math.max(L.bot, z); if (L.top <= z || bot >= L.top) return;
-    if (clay2 && ct !== undefined && L.top <= ct + 1e-9) { sig += (sc === 'clay2n' ? L.gamma : L.gamma_dn) * (L.top - bot); return; }
+    if (clay2 && ct !== undefined && L.top <= ct + 1e-9) { sig += L.gamma * (L.top - bot); return; }
     const dry = Math.max(0, L.top - Math.max(bot, wl)); sig += L.gamma * dry + L.gamma_dn * ((L.top - bot) - dry);
   });
   if (clay2 && ct !== undefined && z < ct) sig += hyd.gamma_w * Math.max(0, wl - ct);
@@ -14054,7 +14096,7 @@ function v22WtTable() {
   const el = document.getElementById('m3dWt'); if (!el) return;
   const d = v22WtDerived(); if (!d) { el.innerHTML = ''; return; }
   const f = v22Fmt, E = v22Elev, W = d.W, c = W.ctx, hyd = currentConfig.hydrology, rows = [];
-  const tenSo = { perm: 'Đất thấm (Phụ lục D)', clay1: 'Đất không thấm, Sơ đồ 1 (7.3.2.6)', clay2: 'Đất không thấm, Sơ đồ 2 (7.3.2.6, γ_đn)', clay2n: 'Sơ đồ 2 với γ tự nhiên (đối chứng)' };
+  const tenSo = { perm: 'Đất thấm (Phụ lục D)', clay1: 'Đất không thấm, Sơ đồ 1 (7.3.2.6)', clay2: 'Đất không thấm, Sơ đồ 2 (7.3.2.6, γ tự nhiên)' };
   rows.push(['Sơ đồ áp lực chi phối của kiểm tra lật ở giai đoạn này', `${tenSo[W.scheme] || W.scheme}${W.sch ? '; sơ đồ kết cấu ' + W.sch : ''}`]);
   rows.push(['Lớp không thấm đầu tiên dưới mực nước ngoài', c.clayTop === undefined ? 'Không có trong phạm vi cừ' : '▽' + E(c.clayTop) + ' m']);
   if (d.hb) rows.push(['Chiều cao thấm h_B (Sơ đồ 1)', `${f(d.hb.hB)} m (h' trong lớp không thấm = ${f(d.hb.hp)} m, ${c.nStruts} tầng chống); nước thấm đến ▽${E(d.hb.seepBottom)} m` + (W.scheme === 'clay1' ? '' : '. Sơ đồ đang chi phối là Sơ đồ 2: không xét nước thấm vào khe')]);
@@ -14831,7 +14873,7 @@ function kqSel(ri, col) { KQ.sel = { ri, col }; kqRender(); const d = document.g
 function kqStatusHtml(P) {
   const m = P.meta;
   return `<div class="kq-status"><div class="kq-st-l"><b>${kqEsc(m.project)}</b><span>Kết quả của lần tính lúc ${kqEsc(m.time)}</span></div>
-    <div class="kq-chips"><span class="kq-chip" title="Mã số liệu đầu vào">D-${m.dataCode}</span><span class="kq-chip" title="Mã chương trình">E-${m.engineCode}</span><span class="kq-chip" title="Khung phương pháp áp dụng">Khung v1.2 + bổ sung v1.3, v1.4 (duyệt 11/11/2026)</span></div>
+    <div class="kq-chips"><span class="kq-chip" title="Mã số liệu đầu vào">D-${m.dataCode}</span><span class="kq-chip" title="Mã chương trình">E-${m.engineCode}</span><span class="kq-chip" title="Khung phương pháp áp dụng">Khung v1.2 + bổ sung v1.3, v1.4 (duyệt 11/11/2026), v1.5 (duyệt 15/12/2026)</span></div>
     <button type="button" class="kq-pbtn" onclick="window.print()" title="In toàn bộ kết quả: tổng hợp, từng giai đoạn, từng hạng mục, phạm vi">In / lưu PDF (A4)</button>
     <div id="kqStale" class="kq-stale" style="display:${m.stale ? 'flex' : 'none'}"><span>Đầu vào đã đổi sau lần tính gần nhất: kết quả đang hiển thị là số liệu cũ.</span><button type="button" onclick="runCalculation()">Tính lại</button></div></div>`;
 }
@@ -15462,6 +15504,9 @@ function kqAssume() {
     [!!(gd && gd.a7), 'Kiểm (A.7), (A.8): ξ = 0,6; η1 = 0,7; n̄ = 2,5; M_c, M_t tại tiết diện M lớn nhất; k đại diện cho α_ε là trung bình trọng số theo chiều dày', 'TCVN 10304 A.7, A.8 viết cho cọc', '[GIẢ THIẾT, anh duyệt 10/11/2026]'],
     [!!nd, 'Gối dưới 0,5 m dưới mặt bịt đáy cho giai đoạn có bịt đáy nhưng chưa hút cạn' + (nd ? ' (' + nd + ')' : ''), 'TCVN 11815 7.3.4.3, 7.3.5.4 chỉ nêu trường hợp hút cạn', '[GIẢ THIẾT, anh chốt giữ 09/11/2026]'],
     [true, 't của gối t/2 = chiều sâu đóng cọc tối thiểu theo 7.3.5.3 (lớn nhất của t ổn định, t cấu tạo, t đất chồi); áp cho cả sơ đồ S2 (7.3.4.3 chỉ dẫn 7.3.4.1)', 'TCVN 11815 7.3.4.3, 7.3.5.3', '[NGƯỜI DÙNG KHAI] và [GIẢ THIẾT đồng bộ]'],
+    [v11ClayTopBelowWater() !== undefined, 'Sơ đồ 2 của Điều 7.3.2.6: lớp không thấm dùng dung trọng tự nhiên, cột nước phía trên làm phụ tải; vẫn kiểm cả hai sơ đồ ở mọi giai đoạn', 'TCVN 11815 Hình 7.11b ghi γ cho đất sét (thay D1 của khung v1.2: γ_đn)', '[ĐÃ XÁC MINH], anh duyệt 15/12/2026'],
+    [v11ClayTopBelowWater() !== undefined, 'Áp lực bị động đất dính: lực dính giảm bậc nhất từ trị số đầy đủ ở độ sâu 1 m về 0 tại đáy đào', 'TCVN 11815 Phụ lục D mục 13', '[ĐÃ XÁC MINH], anh duyệt 15/12/2026'],
+    [(c.struts || []).length > 0, 'Tầng chống, tầng neo, gối chèn bệ là gối tì một chiều: gối có phản lực kéo bị loại khỏi sơ đồ rồi giải lại dầm cừ', 'TCVN 11815 không nêu cách xử lý phản lực gối đổi dấu', '[GIẢ THIẾT, anh duyệt 15/12/2026]'],
     [!!ex, 'Gối chèn bệ khi tháo giằng' + (ex ? ' (' + ex + ')' : ''), 'Không có trong TCVN', '[GIẢ THIẾT]'],
     [sp.strut_grade === 'SS400', 'Thép hình khung chống SS400: f_y theo chiều dày, tra riêng cánh và bụng, ứng suất pháp lấy f_y cánh; chưa kiểm cắt thanh', 'TCVN 5575:2024 Phụ lục M (tham khảo) Bảng M.1', '[NGƯỜI DÙNG KHAI] và [GIẢ THIẾT]'],
     [true, 'd = D trong (I8); α = ' + kqF(g.alpha_I > 0 ? g.alpha_I : 0.5) + ' trong (I3)', 'TCVN 10400:2015 Phụ lục I', 'd = D [NGƯỜI DÙNG KHAI]; α [GIẢ THIẾT] nếu giữ 0,5'],
@@ -16177,7 +16222,7 @@ function renderPlanViewDiagram() {
 // Một mô hình khối (tmModel) đọc từ calcResults, một bộ vẽ HTML (tmHtml) dùng cho tab, in A4 và tải file HTML.
 // Không tính lại phương pháp: số lấy từ calcResults và các hàm v11*, kq* đã có. Excel (tm_xlsx.js) đọc cùng tmStab và tmModel.
 // Số trong văn bản dùng dấu phẩy thập phân (kqF).
-const TM = { FW: 'Khung v1.2 + bổ sung v1.3, v1.4 (duyệt 11/11/2026)', KEY: 'tm' };
+const TM = { FW: 'Khung v1.2 + bổ sung v1.3, v1.4 (duyệt 11/11/2026), v1.5 (duyệt 15/12/2026)', KEY: 'tm' };
 const tmF = (x, d) => kqF(x, d), tmE = kqEsc;
 const tmEl = v => (v === null || v === undefined || !isFinite(v)) ? '-' : (v > 0 ? '+' : '') + kqF(v, 2);
 const tmOk = ok => ok ? 'ĐẠT' : 'KHÔNG ĐẠT';
@@ -16193,7 +16238,7 @@ function tmStab(stg, usePs) {
   const rows = [], sum = { lat: 0, giu: 0, wo: 0, wi: 0 };
   const T = { usePs, rows, ctx, nAct, piv, ground, soils };
   T.title = usePs === 'clay1' ? 'Sơ đồ 1 (Điều 7.3.2.6): dưới mặt lớp không thấm chỉ có áp lực nước thấm vào khe giữa tường và đất đến độ sâu h_B'
-    : (usePs === 'clay2' ? 'Sơ đồ 2 (Điều 7.3.2.6): lớp không thấm gây áp lực ngang, cột nước phía trên làm phụ tải, dùng γ_đn [D1]' : 'Đất thấm theo Phụ lục D (γ trên mực nước, γ_đn dưới mực nước)');
+    : (usePs === 'clay2' ? 'Sơ đồ 2 (Điều 7.3.2.6): lớp không thấm gây áp lực ngang, cột nước phía trên làm phụ tải, dùng γ tự nhiên (Hình 7.11b, khung v1.5)' : 'Đất thấm theo Phụ lục D (γ trên mực nước, γ_đn dưới mực nước)');
   if (usePs === 'clay1') {
     if (nAct === 0) { T.seepLbl = '(7-7): h_B = 0,7 × h\''; T.seepV = ctx.clayTop - 0.7 * (ctx.clayTop - toe); T.seepKind = 7; }
     else if (nAct === 1) { T.seepLbl = '(7-8): h_B = h\' - t/2'; T.seepV = Math.min(ctx.clayTop, toe + (stg.dredge_el - toe) / 2); T.seepKind = 8; }
@@ -16216,7 +16261,7 @@ function tmStab(stg, usePs) {
     const t = pts[i], b = pts[i + 1], s = v11SoilAt((t + b) / 2), sIdx = soils.indexOf(s);
     const belowClay = ctx.clayTop !== undefined && t <= ctx.clayTop + 1e-9;
     if (usePs === 'clay1' && belowClay) continue;
-    const inClay = usePs === 'clay2' && belowClay, useG = inClay ? 'gdn' : ((b >= hyd.mntc) ? 'g' : 'gdn');
+    const inClay = usePs === 'clay2' && belowClay, useG = inClay ? 'g' : ((b >= hyd.mntc) ? 'g' : 'gdn'); // khung v1.5: Sơ đồ 2 dùng γ tự nhiên
     const g = useG === 'g' ? s.gamma : s.gamma_dn, la = v11Ka(s.phi), cc = s.type_group === 'cohesive' ? s.c : 0, h = t - b;
     const addW = inClay && (first || Math.abs(t - ctx.clayTop) < 1e-6);
     const addV = addW ? hyd.gamma_w * Math.max(0, hyd.mntc - t) : 0;
@@ -16236,14 +16281,19 @@ function tmStab(stg, usePs) {
   // đất bị động
   const bpp = new Set([stg.dredge_el, toe]);
   soils.forEach(s => { if (s.top < stg.dredge_el && s.top > toe) bpp.add(s.top); if (s.bot < stg.dredge_el && s.bot > toe) bpp.add(s.bot); });
+  const d1 = stg.dredge_el - 1; // khung v1.5: 1 m lớp mặt giảm lực dính (Phụ lục D mục 13)
+  const d1New = d1 > toe + 1e-9 && ![...bpp].some(x => Math.abs(x - d1) < 1e-9);
+  if (d1New) bpp.add(d1);
+  const isD1 = x => d1New && Math.abs(x - d1) < 1e-9;
   const pp = [...bpp].sort((a, b) => b - a);
   let prevP = null;
   for (let i = 0; i < pp.length - 1; i++) {
-    const t = pp[i], b = pp[i + 1], s = v11SoilAt((t + b) / 2), sIdx = soils.indexOf(s), h = t - b, g = s.gamma_dn, lb = v11Kp(s.phi), cc = s.type_group === 'cohesive' ? s.c : 0;
+    const t = pp[i], b = pp[i + 1], s = v11SoilAt((t + b) / 2), sIdx = soils.indexOf(s), h = t - b, lb = v11Kp(s.phi), cc = s.type_group === 'cohesive' ? s.c : 0;
+    const natP = usePs === 'clay2' && ctx.clayTop !== undefined && t <= ctx.clayTop + 1e-9, g = natP ? s.gamma : s.gamma_dn; // Sơ đồ 2: lớp không thấm dùng γ tự nhiên
     const sTop = prevP === null ? (usePs === 'clay2' ? hyd.gamma_w * Math.max(0, stg.water_inside - stg.dredge_el) : 0) : prevP, sBot = sTop + g * h;
-    const pT = (sTop * lb + 2 * cc * Math.sqrt(lb)) * lf.nb, pB = (sBot * lb + 2 * cc * Math.sqrt(lb)) * lf.nb;
+    const pT = (sTop * lb + 2 * cc * v35CFac(stg.dredge_el - t) * Math.sqrt(lb)) * lf.nb, pB = (sBot * lb + 2 * cc * v35CFac(stg.dredge_el - b) * Math.sqrt(lb)) * lf.nb;
     const E = (pT + pB) / 2 * h, arm = (pT + pB) === 0 ? 0 : piv - (t - h * (pT + 2 * pB) / (3 * (pT + pB)));
-    rows.push({ kind: 'pas', label: 'Đất bị động (vế giữ)', soil: s.name, sIdx, top: t, bot: b, h, useG: 'gdn', g, la: lb, sTop, sBot, pT, pB, E, arm, M: E * arm, first: prevP === null, c: cc, topIsDredge: Math.abs(t - stg.dredge_el) < 1e-9, botIsToe: Math.abs(b - toe) < 1e-9 });
+    rows.push({ kind: 'pas', label: 'Đất bị động (vế giữ)', soil: s.name, sIdx, top: t, bot: b, h, useG: natP ? 'g' : 'gdn', g, la: lb, sTop, sBot, pT, pB, E, arm, M: E * arm, first: prevP === null, c: cc, topIsDredge: Math.abs(t - stg.dredge_el) < 1e-9, botIsToe: Math.abs(b - toe) < 1e-9, topIsD1: isD1(t), botIsD1: isD1(b) });
     sum.giu += E * arm; prevP = sBot;
   }
   T.M1 = sum.lat; T.Mg = sum.giu; T.m = ot.m_work; T.FS = sum.lat > 0 ? ot.m_work * sum.giu / sum.lat : 99;
@@ -16420,7 +16470,8 @@ function tmPressRows(stg, d, kind) {
   const P = el => { try { return v11Pressures(el, d.ctx, d.ps); } catch (e) { return { pa: 0, pp: 0 }; } };
   [...c.soils].sort((a, b) => b.top - a.top).forEach(s => {
     const t = Math.min(s.top, top0), b = Math.max(s.bot, toe); if (t - b < 1e-6) return;
-    const g = (kind === 'a' && b >= hyd.mntc) ? s.gamma : s.gamma_dn, lam = kind === 'a' ? v11Ka(s.phi) : v11Kp(s.phi), nf = kind === 'a' ? lf.na : lf.nb, key = kind === 'a' ? 'pa' : 'pp', n = rows.length / 2 + 1;
+    const nat2 = d.ps === 'clay2' && d.ctx.clayTop !== undefined && s.top <= d.ctx.clayTop + 1e-9; // Sơ đồ 2: lớp không thấm dùng γ tự nhiên
+    const g = (nat2 || (kind === 'a' && b >= hyd.mntc)) ? s.gamma : s.gamma_dn, lam = kind === 'a' ? v11Ka(s.phi) : v11Kp(s.phi), nf = kind === 'a' ? lf.na : lf.nb, key = kind === 'a' ? 'pa' : 'pp', n = rows.length / 2 + 1;
     rows.push([String(n), s.name, 'đỉnh lớp', { v: 0, d: 2 }, { v: g, d: 3 }, { v: lam, d: 3 }, { v: nf, d: 2 }, { v: P(t - 0.002)[key] || 0, d: 2 }]);
     rows.push(['', '', 'đáy lớp', { v: t - b, d: 2 }, '', '', '', { v: P(b + 0.002)[key] || 0, d: 2 }]);
   });
@@ -16702,6 +16753,8 @@ function tmModel() {
     L2.push(Tx('- Áp lực đất tác dụng lên cọc ván thép theo Phụ lục D TCVN 11815:2017.'));
     if (first) L2.push(Tx('+ Đối với đất rời (đất cát hoặc á cát):', { ind: 1 }), Tx('Áp lực đất chủ động: Pa = λa × (q + Σγi × hi)', { ind: 2 }), Tx('Áp lực đất bị động: Pb = λb × (q + Σγi × hi)', { ind: 2 }),
       Tx('+ Đối với đất dính (sét hoặc á sét):', { ind: 1 }), Tx('Áp lực đất chủ động: Pa = λa × (q + Σγi × hi) - 2ci × √λa', { ind: 2 }), Tx('Áp lực đất bị động: Pb = λb × (q + Σγi × hi) + 2ci × √λb', { ind: 2 }),
+      Tx('Trong 1 m lớp mặt phía bị động (dưới đáy đào), lực dính ci giảm bậc nhất từ trị số đầy đủ về 0 tại đáy đào (Phụ lục D mục 13).', { ind: 2 }),
+      Tx('Lớp đất không thấm nằm dưới mực nước, Sơ đồ 2 của Điều 7.3.2.6: dùng dung trọng tự nhiên, cột nước phía trên làm phụ tải (Hình 7.11b).', { ind: 2 }),
       Tx('Trong đó:'), Tx('λa: hệ số áp lực đất chủ động, λa = tg²(45° - φ/2).', { ind: 1 }), Tx('λb: hệ số áp lực đất bị động, λb = tg²(45° + φ/2).', { ind: 1 }), Tx('hi: chiều dày lớp đất i (m).', { ind: 1 }),
       Tx('γi: dung trọng của lớp đất i (T/m³).', { ind: 1 }), Tx('ci: lực dính đơn vị lớp đất i (T/m²).', { ind: 1 }), Tx('q: tải trọng phân bố tác dụng phía trên lớp đất.', { ind: 1 }));
     else L2.push(Tx('Áp lực đất tính theo các công thức đã nêu ở mục 6.1.2.', { ind: 1 }));
@@ -17145,14 +17198,15 @@ class TmSheet {
       }
       const act = r.kind === 'act', lam = this.ref((act ? 'soilLa:' : 'soilLb:') + r.sIdx), cT = `2*${rf('soilC:' + r.sIdx)}*SQRT(${A('l')})`, lab = (act ? 'Chủ động: ' : 'Bị động: ') + r.soil;
       W(1, { v: lab, s: S.tdl });
-      W('top', act || !r.topIsDredge ? { v: r.top, s: inpEl } : { f: dr, v: r.top, s: el });
-      W('bot', r.botIsToe ? { f: toe, v: r.bot, s: el } : { v: r.bot, s: inpEl });
+      W('top', r.topIsD1 ? { f: `${dr}-1`, v: r.top, s: el } : (act || !r.topIsDredge ? { v: r.top, s: inpEl } : { f: dr, v: r.top, s: el }));
+      W('bot', r.botIsD1 ? { f: `${dr}-1`, v: r.bot, s: el } : (r.botIsToe ? { f: toe, v: r.bot, s: el } : { v: r.bot, s: inpEl }));
       W('h', { f: `${A('top')}-${A('bot')}`, v: r.h, s: e2 }); W('g', { f: rf((r.useG === 'g' ? 'soilG:' : 'soilGdn:') + r.sIdx), v: r.g, s: e3 }); W('l', { f: lam, v: r.la, s: e3 });
       let sT;
       if (act) sT = r.first ? (r.inClay ? `${gw}*MAX(0,${mntc}-${A('top')})` : '0') : `${prev}` + (r.addW ? `+${gw}*MAX(0,${mntc}-${A('top')})` : '');
       else sT = r.first ? (T.usePs === 'clay2' ? `${gw}*MAX(0,${wIn}-${dr})` : '0') : `${prev}`;
       W('st', { f: sT, v: r.sTop, s: e2 }); W('sb', { f: `${A('st')}+${A('g')}*${A('h')}`, v: r.sBot, s: e2 });
-      const pT = act ? `MAX(0,${A('st')}*${A('l')}-${cT})*${na}` : `(${A('st')}*${A('l')}+${cT})*${nb}`, pB = act ? `MAX(0,${A('sb')}*${A('l')}-${cT})*${na}` : `(${A('sb')}*${A('l')}+${cT})*${nb}`;
+      const cP = k => `2*${rf('soilC:' + r.sIdx)}*MIN(1,MAX(0,${dr}-${A(k)}))*SQRT(${A('l')})`; // bị động: lực dính giảm trong 1 m lớp mặt (Phụ lục D mục 13)
+      const pT = act ? `MAX(0,${A('st')}*${A('l')}-${cT})*${na}` : `(${A('st')}*${A('l')}+${cP('top')})*${nb}`, pB = act ? `MAX(0,${A('sb')}*${A('l')}-${cT})*${na}` : `(${A('sb')}*${A('l')}+${cP('bot')})*${nb}`;
       W('pt', { f: pT, v: r.pT, s: e2 }); W('pb', { f: pB, v: r.pB, s: e2 }); W('E', { f: `(${A('pt')}+${A('pb')})/2*${A('h')}`, v: r.E, s: e2 });
       W('arm', { f: `IF(${A('pt')}+${A('pb')}=0,0,${piv}-(${A('top')}-${A('h')}*(${A('pt')}+2*${A('pb')})/(3*(${A('pt')}+${A('pb')}))))`, v: r.arm, s: e2 }); W('M', { f: `${A('E')}*${A('arm')}`, v: r.M, s: e2 });
       prev = A('sb'); M[act ? 'lat' : 'giu'].push(A('M')); this.next(this.hgt(this.lines(lab, sp[0][0], sp[0][1])));
@@ -17753,6 +17807,7 @@ window.femExportMidasTable = function () {
     M.comments.push(`Cong trinh: ${asc(prj.name || '')}. Nut doc theo truc Z (cao do), X = Y = 0. Chieu duong cua tai va chuyen vi: +X (phia ho dao).`);
     M.comments.push(`Do cung uon EI = ${num(m.EI)} T.m2 (dai 1 m, E = ${num(MCT_E)} T/m2, I = ${num(I * 1e8)} cm4). Tiet dien vuong tuong duong a = ${num(a)} m (a^4/12 = I), chi EI co nghia.`);
     M.comments.push(`Goi: ${asc((st.beam.supports_desc || '').split(';').pop())}. Cao do dinh cu ${num(g.el_top)} m; day cu ${num(g.el_toe)} m.`);
+    if ((st.beam.tension_released || []).length) M.comments.push(`Goi ti mot chieu (khung v1.5): da loai ${asc(st.beam.tension_released.map(z => z.name).join(', '))} vi phan luc keo; mo hinh chi con cac goi dang lam viec.`);
     M.comments.push(`Chi dat nut tai dinh, mui cu, vi tri goi${gdh ? ', lo xo' : ''} va cho tai doi (${nN} nut, tu ${nSolver} nut cua luoi giai); tai khai hinh thang tren tung phan tu.`);
     M.comments.push(gdh ? 'Tai q = p_a + p_w (bo p_p duoi day ho, dat nen duoc thay bang lo xo). Lo xo chi xuat cac lo xo dang chiu nen o nghiem hoi tu cua chuong trinh (LINEAR).' : (cb ? 'Tai tach hai truong hop: nuoc p_w (_N) va dat p_a - p_p (_D); to hop (7-14) M = 1 x _N + 0,75 x _D va to hop tong tai 1 x _N + 1 x _D.' : 'Tai q = p_a + p_w - p_p (tong tai). Khong co lo xo; goi duoi la goi tua o cao do tinh toan cua chuong trinh.'));
     kept.forEach(k => M.nodes.push([0, 0, g.el_top - X[k]]));

@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 """Kiểm tệp MCT dầm cừ dải 1 m do chương trình xuất: đọc lại CHỈ từ nội dung tệp (nút theo Z, phần tử, tiết diện SB, E, gối, *SPRING,
 *BEAMLOAD hình thang theo từng trường hợp tải, *LOADCOMB), dựng và giải lại dầm Euler bằng Python, so chuyển vị tại nút và mômen đầu phần tử
-với số chương trình đã giải trên lưới 100 phần tử (_dumpB.json). Lưới tệp là tập con của lưới chương trình (đã gộp phần tử), nên so tại các nút còn giữ.
+với số chương trình đã giải trên lưới 100 phần tử (dump_dam_cu.json do chay_kiem_toan.py ghi cạnh tệp MCT). Lưới tệp là tập con của lưới chương trình (đã gộp phần tử), nên so tại các nút còn giữ.
 Kiểm cả trình tự khai báo và tham chiếu nút, phần tử.
-Chạy: python kiem_mct_cu.py <tep.mct> <chi so giai doan trong dump> [dump.json]
+Chạy: python kiem_mct_cu.py <kq>/mct/<tep DamCu_GDn>.mct <n - 1> [dump.json]   (chỉ số giai đoạn tính từ 0)
 Quy ước: x = độ sâu từ đỉnh cừ (x = Z_đỉnh - Z), chuyển vị v theo +X (phía hố), như bộ giải của chương trình; so |M| và v."""
-import sys, re, json
+import sys, re, json, os
 import numpy as np
 sys.stdout.reconfigure(encoding='utf-8')
 f, idx = sys.argv[1], sys.argv[2]
-DUMP = sys.argv[3] if len(sys.argv) > 3 else '_dumpB.json'
+DUMP = sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(os.path.abspath(f)), 'dump_dam_cu.json')
 L = open(f, encoding='ascii', newline='').read().splitlines()
 def block(name):
     out = []; on = False

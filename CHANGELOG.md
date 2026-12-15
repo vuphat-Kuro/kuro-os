@@ -1,5 +1,16 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.02] - 2026-12-15
+- **Agent `ky-su-kiem-toan-ho-mong-cvt` v1.2: chương trình kiểm toán vòng vây cọc ván thép v2.1 theo khung phương pháp v1.5** (anh Kiều Linh Nghĩa duyệt 15/12/2026):
+  - `tools/KiemToanHoMongCVT/chuong_trinh/20261215_KiemToanVongVay_CVT_v2.1.html` (thay bản v2.0): Sơ đồ 2 của Điều 7.3.2.6 TCVN 11815:2017 dùng dung trọng tự nhiên cho lớp không thấm (nhãn γ ở Hình 7.11b, thay quyết định D1 cũ dùng γ_đn); áp lực bị động đất dính giảm lực dính trong 1 m lớp mặt dưới đáy đào (Phụ lục D mục 13); tầng chống, tầng neo, gối chèn bệ là gối tì một chiều (gối có phản lực kéo bị loại rồi giải lại dầm cừ, kể cả phương án gối đàn hồi). Bảng thuyết minh, hai tệp Excel, hình 3D và tệp MCT dầm cừ đổi theo.
+  - `tools/KiemToanHoMongCVT/khung_phuong_phap/20261215_..._v1.5_BoSung.md`: văn bản khung v1.5; ghi chú thay thế trong v1.2 (mục D1) và v1.3 (CT-B11, ví dụ D7). Phần B ghi hai điểm đã được đồng ý nhưng chưa cài, chờ xác nhận lại (chỉ kiểm Sơ đồ 1 khi nước cân bằng; không cộng hiệu nước âm vào vế giữ), kèm số so sánh.
+  - `tools/KiemToanHoMongCVT/chay_kiem_toan.py` (v1.1 rồi v1.2): dừng mã 2 khi tệp vào khác số liệu chương trình thực dùng, `--chap-nhan-khac`, `--so-voi`, `--chi-tiet`, bảng 4 loại dòng, cảnh báo hợp lý (`goi_da_loai`, `phan_luc_doi_dau`, `tai_dao_chieu`), ghi `mct/dump_dam_cu.json` và `mct/dump_khung.json`, 5 mốc hồi quy mới.
+  - `tools/KiemToanHoMongCVT/kiem/`: thêm `kiem_doc_lap_dam_cu.py` (phương pháp lực, gối tì một chiều), `kiem_doc_lap_khung_han.py` (kèm `bang_D3_tcvn5575_2024.json` đọc từ PDF TCVN 5575:2024), `kiem_doc_lap_goi_dan_hoi.py`, `quet_thong_so.py`; `kiem_mct.py`, `kiem_mct_cu.py` tự tìm tệp dump cạnh tệp MCT; bỏ `_dump.json`, `_dumpB.json` cũ.
+  - `agents/ky-su-kiem-toan-ho-mong-cvt.md`, `skills/kiem-toan-ho-mong-cvt/` (thêm `references/thong-so.md`, viết lại `references/phuong-phap.md`): nguyên tắc kiểm toán (tính đúng, đạt hay không đạt đều báo thật), vòng điều chỉnh thông số, khuôn báo cáo, cách đọc cảnh báo mới. Bản sao đồng bộ ở `tools/KiemToanHoMongCVT/agent/`.
+  - `tools/KiemToanHoMongCVT/mau/`: bộ mẫu T11 của v2.1 (JSON mặc định, Excel thuyết minh, 10 tệp MCT kèm dump).
+  - **Kết quả bộ mẫu T11:** 55 mục kiểm, không đạt từ 11 xuống 6; không còn tải đảo chiều. Kết quả chạy bằng v2.0 không so thẳng được với v2.1, hồ sơ đang lập dở phải chạy lại.
+  - **Kiểm thử:** `chay_kiem_toan.py --hoi-quy` khớp 5 mốc mới; tính lại độc lập dầm cừ 14 trên 14 trường hợp (lệch M dưới 0,06%), kiểm lật giai đoạn 1, 718 cấu kiện khung, 252 mối hàn, 12 trường hợp gối đàn hồi; giải lại 10 tệp MCT từ nội dung tệp; Excel thật tính lại 294 công thức thuyết minh, 0 lỗi. Chưa chạy bộ `tests/` chung (thay đổi không chạm mã máy chủ).
+
 ## [1.10.01] - 2026-12-11
 - **Skill mới `/dn-thanhtoan-chiphi`: lập hồ sơ đề nghị thanh toán chi phí theo biểu mẫu chung Phương Thành** (công tác phí, dịch vụ/phần mềm trả trực tuyến, chi hộ):
   - `skills/dn-thanhtoan-chiphi/SKILL.md`: quy trình 8 bước, 2 điểm dừng xin xác nhận (chốt số tiền; chứng từ sai/thiếu). Số tiền là số VNĐ thực tế bị trừ trên tài khoản/thẻ (đã gồm thuế và phí chuyển đổi ngoại tệ), không quy đổi tỷ giá; thẻ tín dụng = hạn mức trước giao dịch - hạn mức khả dụng còn lại. Soát hóa đơn đúng tên, MST, địa chỉ Công ty.

@@ -118,6 +118,7 @@ Không đạt điều kiện nào thì chương trình cảnh báo, nhưng vẫn
   - Sơ đồ 1: dưới mặt lớp không thấm, chỉ có áp lực thủy tĩnh của nước thấm vào khe giữa tường và đất, trên chiều cao `h_B`.
   - Sơ đồ 2: không xét nước thấm vào khe; lớp đất gây áp lực ngang khi phía trên nó chịu áp lực thủy tĩnh và trọng lượng các lớp thấm bên trên (có kể đẩy nổi).
   - **[D1] Dung trọng trong Sơ đồ 2:** lớp không thấm nằm dưới mực nước dùng **γ_đn** cho cả phía ngoài (chủ động) và phía trong (bị động), cột nước phía trên lớp tính như phụ tải (theo bảng tính đã duyệt T11-T12 Ninh Cơ). Phương án γ tự nhiên được tính song song làm đối chứng thiên an toàn, không dùng để kết luận. [GIẢ THIẾT đã duyệt]
+  > **Thay thế ngày 15/12/2026 (khung v1.5, V5-1, anh Nghĩa duyệt):** Sơ đồ 2 dùng **γ tự nhiên** cho lớp không thấm, theo nhãn Hình 7.11b TCVN 11815:2017 (trang 54) [ĐÃ XÁC MINH]. Mục [D1] về dung trọng trong Sơ đồ 2 không còn áp dụng. Áp lực bị động đất dính giảm lực dính trong 1 m lớp mặt (Phụ lục D mục 13, V5-2). Chi tiết: `20261215_CHUNG_PPT_KhungPhuongPhapTinh_VongVayCocVan_v1.5_BoSung.md`.
   - **[D1] γ_đn theo (D.2):** khi có γ_s và hệ số rỗng e thì `γ_đn = (γ_s - γ_n) / (1 + e)`; không có thì dùng γ_đn nhập trực tiếp.
 - Chiều cao thấm `h_B`, tính từ mặt lớp không thấm:
 

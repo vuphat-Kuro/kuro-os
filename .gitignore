@@ -13,3 +13,5 @@ projects/*
 
 # Bo cai build ra (tao lai bang installer/build-installer.bat)
 installer/Output/
+# Ban sao luu truoc khi sua (chi de tren may sua)
+tools/KiemToanHoMongCVT/_backup/

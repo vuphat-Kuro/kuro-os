@@ -26,6 +26,8 @@ ap_dung_cho_sha: 975831955a0e
 
 ---
 
+> **Ghi chú thay thế ngày 15/12/2026 (khung v1.5, anh Nghĩa duyệt):** (1) CT-B11: phản lực gối không còn lấy trị tuyệt đối của gối kéo; tầng chống, tầng neo, gối chèn bệ là gối tì một chiều, gối kéo bị loại rồi giải lại (V5-3). (2) Ví dụ số ở D7 (T11 GĐ1: M = 48,33 T.m, tỷ số 0,794) thay bằng M = 39,61 T.m, σ = 1745 kg/cm², tỷ số 0,651, t = 2,24 m, gối -13,22 m (V5-4). (3) Sơ đồ 2 dùng γ tự nhiên (V5-1). Chi tiết: `20261215_CHUNG_PPT_KhungPhuongPhapTinh_VongVayCocVan_v1.5_BoSung.md`.
+
 ## PHẦN A. THAY ĐỔI PHƯƠNG PHÁP KỂ TỪ v1.2 (đã làm, đã duyệt)
 
 ### A1. Áp lực và nước (Module 1)
