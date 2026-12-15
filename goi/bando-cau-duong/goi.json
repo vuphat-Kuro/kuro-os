@@ -1,0 +1,38 @@
+{
+  "ten": "Bản đồ Cầu Đường - quản lý dự án cầu đường",
+  "mo_ta": "Nối Kuro với nền tảng Bản đồ Cầu Đường bằng tài khoản riêng của bạn: hỏi tiến độ, sản lượng, giá trị theo hạng mục, hồ sơ, vấn đề, việc chờ xử lý; ghi sản lượng, tạo và trả lời vấn đề (luôn đọc lại, chờ bạn đồng ý). Mật khẩu mã hoá trên máy (Windows DPAPI), không đi qua khung chat. Chỉ nạp khi việc liên quan đến dự án trên nền tảng.",
+  "skill": "bando-cau-duong",
+  "pip": [],
+  "import": ["httpx", "mcp"],
+  "phien_ban": "0.2.0",
+  "kiem_tra": "scripts/bando_setup.py status",
+  "mcp": {
+    "bando": {
+      "command": "${KURO_PYTHON}",
+      "args": [
+        "-X",
+        "utf8",
+        "${KURO_ROOT}/goi/bando-cau-duong/bando-cau-duong/scripts/mcp_chay.py"
+      ]
+    }
+  },
+  "mcp_tu_khoa": [
+    "ban do cau duong",
+    "bản đồ cầu đường",
+    "du an",
+    "dự án",
+    "san luong",
+    "sản lượng",
+    "tien do",
+    "tiến độ",
+    "hang muc",
+    "hạng mục",
+    "van de",
+    "vấn đề",
+    "ho so",
+    "hồ sơ",
+    "viec cua toi",
+    "chờ tôi xử lý"
+  ],
+  "mac_dinh": "Hỏi số liệu dự án trên nền tảng Bản đồ Cầu Đường (tiến độ, sản lượng, giá trị lũy kế theo hạng mục, hồ sơ, vấn đề, việc chờ xử lý) qua MCP bando."
+}
