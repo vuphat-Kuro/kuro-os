@@ -1,0 +1,18 @@
+{
+  "ten": "AutoCAD COM - điều khiển AutoCAD nhanh bằng Python",
+  "mo_ta": "Điều khiển AutoCAD đang mở trên Windows qua COM/ActiveX (thư viện acadcom, MIT): dựng bản vẽ, đọc/thống kê và bóc soát bảng kê vật tư. Chạy một script Python thay vì gọi MCP từng lệnh, không cài thêm add-in vào AutoCAD. Dùng song song với pkttc-cad (chuẩn PT-CAD/LISP) và texthub-cad (đổi chữ TCVN3/VNI); yêu cầu AutoCAD bản đầy đủ trên Windows (không hỗ trợ AutoCAD LT). Nguồn: github.com/andyluu98/autocad-com-claude.",
+  "skill": "autocad-com",
+  "pip": [
+    "pywin32>=306",
+    "openpyxl>=3.1",
+    "shapely>=2.0"
+  ],
+  "import": [
+    "win32com",
+    "openpyxl",
+    "shapely"
+  ],
+  "phien_ban": "1.0.0",
+  "tac_gia": "andyluu98 (MIT)",
+  "mac_dinh": "Điều khiển trực tiếp AutoCAD bản đầy đủ đang mở trên Windows qua Python COM (thư viện acadcom, skill autocad-com) để dựng bản vẽ nhiều đối tượng, đọc/thống kê bản vẽ đang mở, đọc bảng AcDbTable và bóc/soát khối lượng từ bảng kê vật tư."
+}

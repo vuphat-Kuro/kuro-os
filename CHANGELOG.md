@@ -1,5 +1,12 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.03] - 2026-12-16
+- **Gói plugin mới `autocad-com`: điều khiển trực tiếp AutoCAD đang mở trên Windows qua Python COM (`acadcom`, MIT):**
+  - `goi/autocad-com/goi.json`: khai báo plugin tích hợp sẵn (`skill: "autocad-com"`, `pip`: `pywin32>=306`, `openpyxl>=3.1`, `shapely>=2.0`, `import`: `win32com`, `openpyxl`, `shapely`), không cài thêm add-in vào AutoCAD và không cần máy chủ MCP, dùng song song với `pkttc-cad` và `texthub-cad`.
+  - `goi/autocad-com/autocad-com/`: kèm thư viện `acadcom/` (`core.py`, `read.py`, `bom.py`, nguồn MIT `andyluu98/autocad-com-claude`), `LICENSE`, `SKILL.md` chuẩn hóa cho Kuro OS, `scripts/kiem_tra_com.py` (kiểm tra kết nối COM chỉ đọc), 4 tài liệu tham khảo trong `references/`, 4 ví dụ trong `examples/` và `benchmark/do-toc-do.py` (đã thêm bảo vệ UTF-8 stdout và xuất kết quả ví dụ 01/04 vào thư mục làm việc hiện hành thay vì thư mục skill).
+  - `goi/README.md`: bổ sung mô tả gói `autocad-com`.
+  - **Kiểm thử:** thêm `tests/test_goi_autocad_com.py` (4/4 test đạt), chạy lại `tests/test_goi.py` (12/12 test đạt), kiểm `server/goi.py list` và `scripts/kiem_tra_com.py`.
+
 ## [1.10.02] - 2026-12-15
 - **Agent `ky-su-kiem-toan-ho-mong-cvt` v1.2: chương trình kiểm toán vòng vây cọc ván thép v2.1 theo khung phương pháp v1.5** (anh Kiều Linh Nghĩa duyệt 15/12/2026):
   - `tools/KiemToanHoMongCVT/chuong_trinh/20261215_KiemToanVongVay_CVT_v2.1.html` (thay bản v2.0): Sơ đồ 2 của Điều 7.3.2.6 TCVN 11815:2017 dùng dung trọng tự nhiên cho lớp không thấm (nhãn γ ở Hình 7.11b, thay quyết định D1 cũ dùng γ_đn); áp lực bị động đất dính giảm lực dính trong 1 m lớp mặt dưới đáy đào (Phụ lục D mục 13); tầng chống, tầng neo, gối chèn bệ là gối tì một chiều (gối có phản lực kéo bị loại rồi giải lại dầm cừ, kể cả phương án gối đàn hồi). Bảng thuyết minh, hai tệp Excel, hình 3D và tệp MCT dầm cừ đổi theo.
