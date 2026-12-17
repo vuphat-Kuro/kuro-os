@@ -6,7 +6,7 @@ Moi goi co script <app>_setup.py goi `chay(CFG)`:
 Cach lam: tai ban portable da GHIM phien ban, kiem SHA-256 theo SHA256SUMS.txt cua chinh release do (khong khop = huy),
 giai nen (chan Zip Slip) vao %LOCALAPPDATA%\\Programs\\<Ten>. Tai chay NEN (tep lon): install tra ve ngay,
 tien do ghi o state/cai-dat/<id>.json, trang thai 'dang_cai' cho toi khi xong. Chu ky .asc cua hang KHONG duoc kiem.
-CFG: id, ten, repo, tag, tien_to (tien to ten tep zip), exe (ten exe chinh), cli (exe CLI hoac None), nhan_cai
+CFG: id, ten, repo, tag, tien_to (tien to ten tep zip), exe (ten exe chinh), cli (exe CLI hoac None), sums (ten tep tong kiem, mac dinh SHA256SUMS.txt), nhan_cai
 """
 import hashlib
 import json
@@ -148,12 +148,13 @@ def worker(cfg):
         rel = json.load(_get(f"https://api.github.com/repos/{cfg['repo']}/releases/tags/{cfg['tag']}"))
         assets = {a["name"]: a for a in rel["assets"]}
         zname = next((n for n in assets if n.startswith(cfg["tien_to"]) and n.endswith(f"windows-{arch}-portable.zip")), None)
-        if not zname or "SHA256SUMS.txt" not in assets:
-            raise RuntimeError(f"Bản {cfg['tag']} không có tệp portable {arch} hoặc SHA256SUMS.txt.")
-        sums = _get(assets["SHA256SUMS.txt"]["browser_download_url"]).read().decode("utf-8", "replace")
+        sname = cfg.get("sums", "SHA256SUMS.txt")   # ten tep tong kiem cua release (BIMCraft: SHA256SUMS)
+        if not zname or sname not in assets:
+            raise RuntimeError(f"Bản {cfg['tag']} không có tệp portable {arch} hoặc {sname}.")
+        sums = _get(assets[sname]["browser_download_url"]).read().decode("utf-8", "replace")
         want = next((ln.split()[0].lower() for ln in sums.splitlines() if ln.split()[-1:] == [zname] or ln.split()[-1:] == ["*" + zname]), None)
         if not want:
-            raise RuntimeError(f"SHA256SUMS.txt không có dòng cho {zname}: từ chối cài.")
+            raise RuntimeError(f"{sname} không có dòng cho {zname}: từ chối cài.")
         size = assets[zname]["size"]
         tmp = Path(tempfile.mkdtemp(prefix="kuro-cai-"))
         if shutil.disk_usage(tmp).free < size * 3:
@@ -166,7 +167,7 @@ def worker(cfg):
                 got += len(chunk)
                 _write_progress(cfg, {"buoc": "Đang tải", "phan_tram": int(got * 90 / size)})
         if h.hexdigest() != want:
-            raise RuntimeError("SHA-256 không khớp SHA256SUMS.txt: tệp tải về bị hỏng hoặc bị thay. Đã hủy.")
+            raise RuntimeError(f"SHA-256 không khớp {sname}: tệp tải về bị hỏng hoặc bị thay. Đã hủy.")
         _write_progress(cfg, {"buoc": "Đang giải nén", "phan_tram": 92})
         ex = tmp / "x"
         with zipfile.ZipFile(zp) as z:

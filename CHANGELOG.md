@@ -1,5 +1,12 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.05] - 2026-12-17
+- **Plugin mới `bimcraft` (BIMCraft, mô hình BIM/IFC, Rust, MIT OR Apache-2.0, nguồn `IPedrax/BIMCraft`), cài giống SolidCraft/CADCraft:**
+  - `goi/bimcraft/goi.json`, skill `bimcraft-ifc`, `scripts/bimcraft_setup.py` (status/install/uninstall) và `scripts/mcp_chay.py` (MCP headless `bimcraft-cli mcp`). Ghim bản portable `v1.0.0-pre.1` (~78 MB), cài `%LOCALAPPDATA%\Programs\BIMCraft`. MCP chỉ nạp khi câu hỏi nhắc `bimcraft`, `bim`, `ifc`, `.ifc`, `.rvt`, `.bimc`, `revit`...
+  - `goi/_chung/cai_phan_mem.py`: thêm khóa `sums` trong CFG (tên tệp tổng kiểm của release, mặc định `SHA256SUMS.txt`) vì BIMCraft dùng `SHA256SUMS`. Các gói cũ không đổi.
+  - `dashboard/app.js`: pet hiện hình "kết nối" khi gọi tool bimcraft. `server/engine.py`: IFC/BIM ưu tiên BIMCraft nếu đã bật.
+  - **Kiểm thử:** `tests/test_goi.py` 14 test đạt (thêm test bật BIMCraft và tự nạp MCP theo tệp .ifc); cài thật trên máy (tải, kiểm SHA-256, giải nén đạt), MCP trả 18 tool; tab Plugins hiện thẻ BIMCraft. Chưa thử dựng/đổi mô hình IFC thật qua MCP.
+
 ## [1.10.04] - 2026-12-17
 - **Plugin `pkttc-cad` 1.0.10: mở khóa cài cho mọi máy trong phòng** (anh Kiều Linh Nghĩa quyết định 17/12/2026; chi tiết ở `goi/pkttc-cad/CHANGELOG.md`):
   - `goi/pkttc-cad/goi.json`: bỏ `khoa_cai`, tab Plugins cho cài trên máy khác. Máy còn gói `autocad` hoặc `texthub` cũ tự chuyển sang gói này ở lần khởi động sau.

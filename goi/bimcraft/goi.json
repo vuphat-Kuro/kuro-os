@@ -1,0 +1,31 @@
+{
+  "ten": "BIMCraft - mô hình BIM, IFC",
+  "mo_ta": "Dựng, xem, đổi mô hình BIM (IFC2x3/IFC4/IFC4.3, đọc Revit .rvt), xuất mặt bằng/3D/bảng thống kê bằng bimcraft-cli (Rust, MIT/Apache-2.0). Chỉ nạp khi việc liên quan đến BIM/IFC. Tải bản portable ~78 MB có kiểm SHA-256, kèm MCP.",
+  "skill": "bimcraft-ifc",
+  "pip": [],
+  "import": [],
+  "phien_ban": "1.0.0-pre.1",
+  "kiem_tra": "scripts/bimcraft_setup.py status",
+  "mcp": {
+    "bimcraft": {
+      "command": "${KURO_PYTHON}",
+      "args": [
+        "-X",
+        "utf8",
+        "${KURO_ROOT}/goi/bimcraft/bimcraft-ifc/scripts/mcp_chay.py"
+      ]
+    }
+  },
+  "mcp_tu_khoa": [
+    "bimcraft",
+    "bim",
+    "ifc",
+    ".ifc",
+    ".rvt",
+    ".bimc",
+    "revit",
+    "mô hình bim",
+    "thống kê khối lượng mô hình"
+  ],
+  "mac_dinh": "Dựng, xem, đổi, xuất mô hình BIM và tệp IFC/RVT (ưu tiên MCP bimcraft hoặc bimcraft-cli.exe)."
+}

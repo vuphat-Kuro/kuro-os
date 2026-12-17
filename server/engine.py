@@ -493,7 +493,7 @@ DOC_TEP_LON = (
     "thì dùng Read với `pages` (tối đa 20 trang mỗi lần) hoặc viết script `pdfplumber` chạy bằng Bash, lưu kết quả vào thư mục dự án.\n"
     "- Tệp text/CSV lớn: Read với `offset`/`limit` hoặc Grep. Excel lớn: `openpyxl` (read_only) qua script. "
     "Bản vẽ DXF/DWG/3D: ưu tiên phần mềm CAD đã bật trong Kuro (LibreCAD, CADCraft, SolidCraft, PKTTC TextHub, AutoCAD PKTTC) "
-    "trước khi dùng `ezdxf`. IFC: `ifcopenshell`. DWG chưa có phần mềm hỗ trợ thì cần chuyển sang DXF trước, nói rõ cho người dùng.\n"
+    "trước khi dùng `ezdxf`. IFC/BIM: BIMCraft nếu đã bật trong Kuro, không thì `ifcopenshell`. DWG chưa có phần mềm hỗ trợ thì cần chuyển sang DXF trước, nói rõ cho người dùng.\n"
     "- Không đọc được tệp thì nói rõ lý do và hướng xử lý, không trả lời như thể đã đọc."
 )
 

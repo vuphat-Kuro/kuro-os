@@ -2776,7 +2776,7 @@ function connect() {
       if (sessData && (m.type === "tool" || m.type === "text")) {
         // công cụ điều khiển AutoCAD/Revit/IFC: pet hiện hình kết nối thay cho làm việc
         document.body.dataset.pet = m.type !== "tool" ? "viet"
-          : (/autocad|revit|acad|ifc|tekla|civil|navis|solidcraft/i.test(m.name || "") ? "noi" : "lam");
+          : (/autocad|revit|acad|ifc|tekla|civil|navis|solidcraft|bimcraft/i.test(m.name || "") ? "noi" : "lam");
         capNhatPet();
       }
 

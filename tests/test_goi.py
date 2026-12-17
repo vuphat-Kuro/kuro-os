@@ -237,6 +237,23 @@ class CaiGoi(unittest.TestCase):
         self.assertEqual(len(mcp_now["_kuro"]["tu_khoa"]), len(set(mcp_now["_kuro"]["tu_khoa"])))
         goi.go("solidcraft")
 
+    def test_bimcraft_bat_va_tu_nap_mcp_theo_ifc(self):
+        """Bật BIMCraft: chép skill, ghi MCP; câu hỏi nhắc tệp .ifc thì tự nạp MCP bimcraft, câu khác thì không."""
+        import engine
+        goi.go("bimcraft")
+        goi.cai("bimcraft")
+        try:
+            self.assertTrue((config.BRAIN / ".claude" / "skills" / "bimcraft-ifc" / "SKILL.md").is_file())
+            mcp_now = json.loads(config.MCP_FILE.read_text(encoding="utf-8"))["mcpServers"]["bimcraft"]
+            self.assertIn("mcp_chay.py", " ".join(mcp_now["args"]))
+            with tempfile.TemporaryDirectory() as ws:
+                nap, _, _ = engine.mcp_cho_luot("Đổi file nha-dieu-hanh.ifc sang mặt bằng PNG", None, ws_path=ws)
+                self.assertIn("bimcraft", nap)
+                nap2, _, _ = engine.mcp_cho_luot("Tính diện tích hình chữ nhật 3x4", None, ws_path=ws)
+                self.assertNotIn("bimcraft", nap2)
+        finally:
+            goi.go("bimcraft")
+
     def test_phan_mem_mac_dinh_va_mcp_tu_nap(self):
         """Phần mềm đã bật trong Kuro được đưa vào prompt công cụ mặc định, tự nạp MCP và tự cấp quyền tool."""
         import cli_engines
