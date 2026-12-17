@@ -1,0 +1,42 @@
+{
+  "_huong_dan": "Mẫu cấu hình dự án cho kiểu bản vẽ ket_cau_nen. Chép ra thư mục dự án, điền theo câu trả lời của người dùng (không tự giả định chiều dày, phạm vi, thông tin pháp lý). Xóa các khóa bắt đầu bằng '_' nếu muốn. Giải thích từng khóa: references/cau-hinh-du-an.md.",
+  "ma_du_an": "MA_GOI",
+  "kieu_ban_ve": "ket_cau_nen",
+  "ho_so_nhan_dang": "tdtn_tk_dbo",
+  "nguon": [{"ma": "TDTN", "dwg": "D:\\...\\trac_ngang.dwg"}],
+  "thu_muc_ra": "D:\\<thư mục dự án đang mở>\\phan_lop",
+  "pham_vi": {"tu_km": null, "den_km": null},
+  "ky_hieu_coc_ngan": {},
+  "thong_tin": {
+    "lien_danh_ngan": "", "ban_qlda": "", "du_an": "", "goi_thau": "",
+    "tvgs": ["", "", ""], "nha_thau": ["", "", ""],
+    "dv_th": "", "dv_th_thuong": "", "dia_danh": "",
+    "khung_ten": {"cdt": ["", "", ""], "tvgs": "", "nha_thau": "", "dv_th": "", "du_an": ["", ""], "goi_thau": "", "nam": ""}
+  },
+  "hang_muc": {
+    "K98": {
+      "vat_lieu": "K98", "kieu": "song_song", "day": [0.15, 0.15], "t_min": 0.05,
+      "tieu_de": {
+        "thu_muc": "01_K98", "code": "K98", "code_hien": "K98",
+        "bia": "HỒ SƠ PHÂN LỚP ĐẮP ĐẤT NỀN THƯỢNG K98", "hang_muc": "Đắp đất nền thượng K98 dày 30cm",
+        "bang_th": "BẢNG TỔNG HỢP KHỐI LƯỢNG ĐẮP ĐẤT K98 NỀN ĐƯỜNG", "so_do": "SƠ ĐỒ PHÂN LỚP ĐẮP ĐẤT K98 NỀN ĐƯỜNG",
+        "bang_cd_top": "BẢNG CAO ĐỘ, KÍCH THƯỚC HÌNH HỌC PHÂN LỚP NỀN ĐƯỜNG: ĐẮP ĐẤT K98",
+        "bang_cd_hdr": "BẢNG PHÂN LỚP NỀN ĐƯỜNG ĐẮP ĐẤT K98", "tong_dt": "Tổng diện tích đắp đất K98",
+        "ten_bv": "PHÂN LỚP ĐẤT NỀN THƯỢNG K98 (2 LỚP x 15CM)",
+        "ghi_chu_sd": "Phân lớp đất đắp nền thượng K98 dày 30cm chia đều 2 lớp, mỗi lớp sau lu 15cm, song song đáy lớp kết cấu bên trên.",
+        "nhan_xet": "- Đồng ý nghiệm thu phân lớp đắp nền thượng K98"
+      },
+      "layer_cad": [["RD-FILL-K98-BOUND", 3, 25, 1], ["RD-FILL-K98-LAYER", 4, 18, 1], ["RD-FILL-K98-TEXT", 3, 18, 1]],
+      "mau_pdf": {"to": "#c8e6c9", "net": "#2e7d32", "bien": "#1b5e20"},
+      "doi_chieu": {"nhan": ["<tên nhãn diện tích K98 trên TN>"], "he_so": 1.0, "ghi_chu": "K98"}
+    },
+    "K95_SAO": {
+      "vat_lieu": "K95_SAO", "kieu": "le_nen", "d_le": 0.25, "d_nen": 0.25, "doc_le": 0.06, "tham_chieu": "K98", "t_min": 0.05,
+      "_ghi_chu": "le_nen: LỀ trên đáy vật liệu tham_chieu chia song song dốc lề doc_le; NỀN dưới đáy đó chia song song đáy.",
+      "tieu_de": {"thu_muc": "02_K95_sao", "code": "K95_sao", "code_hien": "K95*", "bia": "...", "hang_muc": "...", "bang_th": "...",
+                  "so_do": "...", "bang_cd_top": "...", "bang_cd_hdr": "...", "tong_dt": "...", "ten_bv": "...", "ghi_chu_sd": "...", "nhan_xet": "..."},
+      "layer_cad": [["RD-FILL-K95S-BOUND", 30, 25, 1], ["RD-FILL-K95S-LAYER", 6, 18, 1], ["RD-FILL-K95S-TEXT", 1, 18, 1]],
+      "mau_pdf": {"to": "#f9e7b5", "net": "#c62828", "bien": "#bf360c"}
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "ghi_chu": "Bảng gợi ý để NGƯỜI DÙNG chọn chiều dày lớp (m, chiều dày sau lu) trước khi chạy. Chương trình không tự quyết. Căn cứ: TCVN 9436:2012 Điều 7.3.3 (xác định qua đoạn thi công thử), Điều 7.3.1 (lớp trên cùng sau lu tối thiểu 10 cm, tổng chiều dày lớp cùng vật liệu không nên nhỏ hơn 30 cm), Phụ lục B điều B.II (tham khảo bề dày RẢI trước khi đầm, không phải chiều dày sau lu). Chiều dày thực tế lấy theo báo cáo thi công thử và biện pháp thi công đại trà đã duyệt của gói thầu.",
+  "goi_y": [
+    {"ma": "1", "day": "0.20", "mo_ta": "20 cm: đầm chấn động đẩy tay, đầm thủ công (B.II: 20 cm, <= 20 cm), vị trí chật hẹp"},
+    {"ma": "2", "day": "0.25", "mo_ta": "25 cm: lu bánh nhẵn 8-12 tấn (rải 20-25 cm)"},
+    {"ma": "3", "day": "0.30", "mo_ta": "30 cm: lu bánh nhẵn 12-15 tấn (rải 25-30 cm), lu bánh lốp 12-20 tấn (rải 20-30 cm); mốc 30 cm của Điều 7.3.1"},
+    {"ma": "4", "day": "0.40", "mo_ta": "40 cm: lu chấn động 10-12 tấn (rải <= 40 cm), chỉ khi thi công thử xác nhận đạt độ chặt"},
+    {"ma": "5", "day": "2@0.2,0.3", "mo_ta": "Chiều dày thay đổi: 2 lớp trên 20 cm, các lớp dưới 30 cm (cú pháp n@dày1,dày2,...; số cuối lặp mãi)"}
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "ma": "dcv_ma_hieu",
+  "kieu": "vung_ve_san",
+  "mo_ta": "Trắc ngang đường công vụ do phần mềm thiết kế đường xuất: vùng đắp vẽ sẵn trên layer 'Ma hieu 1' (cát), 'Ma hieu 2' (đất bao), khuôn đường 'Khuon duong1', bảng cao độ tự nhiên dưới mỗi TN, 1 đơn vị bản vẽ = 1 m. Đã kiểm trên 138 TN đường công vụ (12/2026).",
+  "dau_hieu_layer": ["Ma hieu 1", "Trac ngang tu nhien", "DientichTN", "Khuon duong1", "Bang TN tu nhien", "TracNgang"],
+  "layer": {
+    "nhan_tn": "Trac ngang tu nhien",
+    "dien_tich": "DientichTN",
+    "bang_tn": "Bang TN tu nhien",
+    "gia_tri_bang": "TracNgang"
+  },
+  "duong": {
+    "khuon": "Khuon duong1",
+    "mat": "Mat duong PD 1",
+    "tu_nhien": "Trac ngang tu nhien"
+  },
+  "vat_lieu": {
+    "CAT": {"layer": "Ma hieu 1", "dien_tich_min": 0.005, "nhan": ["S Đắp cát K90"]},
+    "BAO": {"layer": "Ma hieu 2", "dien_tich_min": 0.0005, "nhan": ["S Đắp đất bao K90", "S Đắp bao tải K90"]}
+  },
+  "mau_chu": {
+    "coc": "^C.c ",
+    "ly_trinh": "^Km (\\d+) \\+ ([\\d.]+)",
+    "cao_do_dau_de": "^Cao .*\\s*:\\s*-?[\\d.]+"
+  },
+  "cua_so": {
+    "lech_y_nhan": 0.8, "dung_sai_y_ly_trinh": 0.3, "dung_sai_y_cao_do": 0.4, "dung_sai_x_nhan": 4,
+    "o_luoi": 10, "so_o_tren": 6, "rong_x": 24.9, "tren": 2.0, "duoi": 26.0, "du_duoi": 20, "gop_hang": 3
+  },
+  "tim": {
+    "lech_x_tu_nhan": 1.74, "pham_vi_tim": 5.0, "do_dai_truc_toi_thieu": 2.5, "lech_chu_bang": 0.15,
+    "tien_to_hang": "Cao độ", "hang_cd_tu_nhien": "Cao độ tự nhiên", "hang_cd_thiet_ke": "Cao độ thiết kế"
+  },
+  "nhom_hang_y": 30
+}

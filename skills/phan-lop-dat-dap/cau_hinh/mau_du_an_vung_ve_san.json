@@ -1,0 +1,31 @@
+{
+  "_huong_dan": "Mẫu cấu hình dự án cho kiểu bản vẽ vung_ve_san. Chép ra thư mục dự án, điền theo câu trả lời của người dùng. Lấy hang_y của từng nhánh từ kết quả lệnh khao-sat. Giải thích từng khóa: references/cau-hinh-du-an.md.",
+  "ma_du_an": "MA_GOI",
+  "kieu_ban_ve": "vung_ve_san",
+  "ho_so_nhan_dang": "dcv_ma_hieu",
+  "ten_hang_muc": "Đường công vụ ..., phần đơn vị thi công thực hiện",
+  "ten_tong": "TỔNG",
+  "nguon": [
+    {"ma": "dcv1", "dwg": "D:\\...\\dcv1.dwg"}
+  ],
+  "pham_vi": [
+    {"nhanh": "1", "nguon": "dcv1", "hang_y": 0, "_tuy_chon": "tu_km, den_km, den_coc", "kl_ho_so": {"CAT": null, "BAO": null}}
+  ],
+  "thu_muc_ra": "D:\\<thư mục dự án đang mở>\\phan_lop",
+  "quy_tac": {
+    "day": "0.20",
+    "t_min": 0.05,
+    "doc_mat": 0.03,
+    "doc_le": 0.06,
+    "vat_lieu": {
+      "CAT": {"ten": "Cát đắp K90", "co_le": false,
+              "layer_cad": [["RD-FILL-BOUND-CAT", 5, 25, 1], ["RD-FILL-LAYER-CAT", 4, 18, 1], ["RD-FILL-TEXT-CAT", 1, 18, 1]]},
+      "BAO": {"ten": "Sét bao K90", "co_le": true,
+              "layer_cad": [["RD-FILL-BOUND-BAO", 30, 25, 1], ["RD-FILL-LAYER-BAO", 6, 18, 1], ["RD-FILL-TEXT-BAO", 3, 18, 1]]}
+    }
+  },
+  "canh_bao": {"dung_sai_nhan": 0.03, "dung_sai_cd": 0.03, "lop1_min": 0.10, "lop_dinh_gap_khuc_max": 0.30,
+               "dung_sai_doc_mat": 0.004, "dung_sai_doc_le": 0.02},
+  "cao_chu_m": 0.12,
+  "ghi_chu_tham_so": [["Nguồn trắc ngang", "..."], ["Căn cứ chiều dày", "Báo cáo thi công thử / BPTC đã duyệt"]]
+}

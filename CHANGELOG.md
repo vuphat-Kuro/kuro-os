@@ -1,5 +1,13 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.06] - 2026-12-17
+- **Skill mới `phan-lop-dat-dap` 1.0.0: phân lớp đắp nền đường trên trắc ngang thiết kế DWG/DXF** (anh Kiều Linh Nghĩa duyệt 17/12/2026):
+  - Lõi Python `scripts/pldd/` gộp 2 nhánh đã dùng cho hồ sơ thật: `vung_ve_san` (vùng vật liệu vẽ sẵn, ví dụ đường công vụ cát + sét bao: lề theo dốc lề, nền theo đáy khuôn, đánh số riêng từng vật liệu) và `ket_cau_nen` (ô kết cấu nền ghép từ đường nét, nhận vật liệu theo bề dày; kiểu `song_song`, `le_nen`; tách Trái/Phải).
+  - Mọi tên layer, tỉ lệ, MSS, cửa sổ gom, chiều dày, độ dốc, thông tin pháp lý, khung tên nằm trong JSON: 2 hồ sơ nhận dạng (`dcv_ma_hieu`, `tdtn_tk_dbo`), 2 mẫu cấu hình dự án để trống thông tin dự án.
+  - Lệnh `scripts/pldd_cli.py moi-truong | khao-sat | chay [--mau <cọc>]`: xuất Excel khối lượng, hồ sơ PDF A3 (kiểu `ket_cau_nen`), DWG bản sao có lớp trên nhóm `RD-FILL-*` (Arial TTF), đọc ngược DWG kiểm số đối tượng; bản vẽ gốc chỉ đọc.
+  - `requirements-ky-thuat.txt`: thêm `reportlab==4.4.9` (xuất PDF).
+  - **Kiểm thử:** `scripts/tu_kiem.py` đạt; chạy lại 2 bộ hồ sơ đã duyệt (17 + 138 trắc ngang) trùng 9.883/9.883 và 14.365/14.365 ô số Excel, DWG đọc ngược khớp 100%; chạy từ bản chép sạch của skill đạt. Giới hạn: mới thử trên AutoCAD 2020; bản vẽ khác 2 kiểu trên cần thêm hồ sơ nhận dạng hoặc mã đọc mới.
+
 ## [1.10.05] - 2026-12-17
 - **Plugin mới `bimcraft` (BIMCraft, mô hình BIM/IFC, Rust, MIT OR Apache-2.0, nguồn `IPedrax/BIMCraft`), cài giống SolidCraft/CADCraft:**
   - `goi/bimcraft/goi.json`, skill `bimcraft-ifc`, `scripts/bimcraft_setup.py` (status/install/uninstall) và `scripts/mcp_chay.py` (MCP headless `bimcraft-cli mcp`). Ghim bản portable `v1.0.0-pre.1` (~78 MB), cài `%LOCALAPPDATA%\Programs\BIMCraft`. MCP chỉ nạp khi câu hỏi nhắc `bimcraft`, `bim`, `ifc`, `.ifc`, `.rvt`, `.bimc`, `revit`...

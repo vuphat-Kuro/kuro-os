@@ -1,0 +1,40 @@
+{
+  "ma": "tdtn_tk_dbo",
+  "kieu": "ket_cau_nen",
+  "mo_ta": "Trắc ngang thiết kế tuyến chính theo bộ layer TK-DBO / TK-ADS / KS-TUY (tim tuyến là CIRCLE, ô kết cấu nền vẽ bằng đường nét, cao độ theo MSS của bảng trắc ngang, tỉ lệ 5 đơn vị CAD = 1 m). Đã kiểm trên 17 TN đường đầu cầu (12/2026). Bộ TN khác cùng bộ layer cần kiểm lại mss, don_vi_ve_tren_m, phan_loai_o_ket_cau bằng khao-sat.",
+  "dau_hieu_layer": ["TK-ADS-9407-Lý trình trắc ngang", "TK-DBO-1601-Đtk tim tuyến", "TK-ADS-9402-Bảng trắc ngang", "TK-DBO-1801-Mc kết cấu nền mã 1"],
+  "don_vi_ve_tren_m": 5.0,
+  "mss": -2.0,
+  "layer": {
+    "ly_trinh": "TK-ADS-9407-Lý trình trắc ngang",
+    "chu_tn": "TK-ADS-9403-Chữ trắc ngang",
+    "tim": "TK-DBO-1601-Đtk tim tuyến",
+    "bang": "TK-ADS-9402-Bảng trắc ngang",
+    "cao_do_tim": "TK-ADS-9453-Mc ghi chú cao độ tim",
+    "khoi_luong": "KhoiLuong",
+    "tu_nhien": "KS-TUY-2501-Trắc ngang tự nhiên",
+    "ket_cau": ["TK-DBO-1801-Mc kết cấu nền mã 1", "TK-DBO-1802-Mc kết cấu nền mã 2"],
+    "mat": ["TK-DBO-1703-Mc mặt đường PĐ1", "TK-DBO-1710-Mc lề gia cố", "TK-DBO-1711-Mc lề đất", "TK-DBO-1713-Mc taluy đắp"],
+    "vung_le": "TK-ADS-9421-Mc d.tích mã hiệu 1",
+    "vung_ho": "TK-ADS-9425-Mc d.tích mã hiệu 5",
+    "vung_coc_van": "TK-ADS-9426-Mc d.tích mã hiệu 6",
+    "khac": ["KS-TUY-2502-Trắc ngang đường cũ", "TK-DBO-1701-Mc phân cách PĐ1", "TK-DBO-1803-Mc kết cấu nền mã 3",
+             "TK-DBO-1804-Mc kết cấu nền mã 4", "TK-DBO-1821-Mc vét bùn", "TK-DBO-1823-Mc đánh cấp"]
+  },
+  "mau_chu": {"coc": "Cọc", "ly_trinh": "^Km\\s*(\\d+)\\s*\\+\\s*([\\d.]+)"},
+  "cua_so": {"mss_dx": 150, "mss_dy": [5, 60], "cd_tim_dx": 60, "cd_tim_dy": 40, "so_huu_dx": 210, "so_huu_dy": [-35, 95]},
+  "thu_tu_sau_cung_ly_trinh": ["AFTER", ".s"],
+  "phan_loai_o_ket_cau": {
+    "CPDD": [0.72, 0.85],
+    "K98": [0.27, 0.33],
+    "K95": [0.37, 0.43]
+  },
+  "vat_lieu_ghep": "K95_SAO",
+  "ve_pdf": {
+    "bien": ["KS-TUY-2501-Trắc ngang tự nhiên", "TK-DBO-1801-Mc kết cấu nền mã 1", "TK-DBO-1802-Mc kết cấu nền mã 2", "TK-ADS-9421-Mc d.tích mã hiệu 1"],
+    "gioi_han_x": [-36, 38],
+    "ket_cau": ["TK-DBO-1801-Mc kết cấu nền mã 1", "TK-DBO-1802-Mc kết cấu nền mã 2", "TK-DBO-1803-Mc kết cấu nền mã 3", "TK-DBO-1804-Mc kết cấu nền mã 4"],
+    "mat": ["TK-DBO-1701-Mc phân cách PĐ1", "TK-DBO-1703-Mc mặt đường PĐ1", "TK-DBO-1710-Mc lề gia cố", "TK-DBO-1711-Mc lề đất", "TK-DBO-1713-Mc taluy đắp"],
+    "chi_tiet": ["TK-DBO-1801-Mc kết cấu nền mã 1", "TK-DBO-1802-Mc kết cấu nền mã 2", "TK-DBO-1711-Mc lề đất", "TK-DBO-1713-Mc taluy đắp"]
+  }
+}
