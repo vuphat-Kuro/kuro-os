@@ -318,7 +318,19 @@ def status(target):
     return res
 
 
-def install_hot_shared(target):
+def _tu_choi_ha_cap(dst, pay, force):
+    """Ban dang cai moi hon goi: tu choi (tru khi --force) de khong de mat ban moi. None = duoc cai."""
+    cur = bundle_info(dst)
+    if force or not cur or ver_key(cur["phien_ban"]) <= ver_key(pay["phien_ban"]):
+        return None
+    return {
+        "ok": False,
+        "ha_cap": True,
+        "thong_bao": "May dang co ban %s moi hon goi (%s): khong cai de tranh ha cap. Them --force neu chu y ha cap." % (cur["phien_ban"], pay["phien_ban"]),
+    }
+
+
+def install_hot_shared(target, force=False):
     """Duong #3: Chi dong bo thu muc Contents/Shared/ + VERSION + MANIFEST, khong dung DLL dang bi khoa."""
     src_bundle = PAYLOAD / BUNDLE
     pay = bundle_info(src_bundle)
@@ -331,6 +343,9 @@ def install_hot_shared(target):
     dst = Path(target) / BUNDLE
     if not dst.is_dir():
         return {"ok": False, "thong_bao": "Chua cai PKTTC.CAD.bundle nen khong the --hot-shared. Hay chay install day du truoc."}
+    tu_choi = _tu_choi_ha_cap(dst, pay, force)
+    if tu_choi:
+        return tu_choi
 
     src_shared = src_bundle / "Contents" / "Shared"
     dst_shared = dst / "Contents" / "Shared"
@@ -354,9 +369,9 @@ def install_hot_shared(target):
     }
 
 
-def install(target, with_fonts=True, hot_shared=False):
+def install(target, with_fonts=True, hot_shared=False, force=False):
     if hot_shared:
-        return install_hot_shared(target)
+        return install_hot_shared(target, force)
 
     src_bundle = PAYLOAD / BUNDLE
     pay = bundle_info(src_bundle)
@@ -372,6 +387,9 @@ def install(target, with_fonts=True, hot_shared=False):
 
     target_p = Path(target)
     dst, old = target_p / BUNDLE, target_p / OLD_BUNDLE
+    tu_choi = _tu_choi_ha_cap(dst, pay, force)
+    if tu_choi:
+        return tu_choi
     cur = bundle_info(dst)
     if cur and dll_locked(dst):
         return {
@@ -450,6 +468,7 @@ def main(argv=None):
     ap.add_argument("--set", dest="set_dir", default=None)
     ap.add_argument("--no-fonts", action="store_true")
     ap.add_argument("--hot-shared", action="store_true")
+    ap.add_argument("--force", action="store_true", help="cho phep cai de ban cu hon len ban dang cai")
     ap.add_argument("--font", action="append", default=None)
     a = ap.parse_args(argv)
 
@@ -459,7 +478,7 @@ def main(argv=None):
     elif a.lenh == "status":
         r = status(a.target)
     elif a.lenh == "install":
-        r = install(a.target, with_fonts=not a.no_fonts, hot_shared=a.hot_shared)
+        r = install(a.target, with_fonts=not a.no_fonts, hot_shared=a.hot_shared, force=a.force)
     elif a.lenh == "uninstall":
         r = uninstall(a.target)
     elif a.lenh == "fonts-install":

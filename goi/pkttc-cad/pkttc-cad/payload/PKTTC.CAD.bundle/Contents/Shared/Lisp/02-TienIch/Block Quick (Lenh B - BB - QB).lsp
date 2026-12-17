@@ -25,9 +25,9 @@
     (progn
       (setvar "OSMODE" 0)
       (setvar "ORTHOMODE" 0)
-      (vl-cmdf "_.COPYBASE" "_non" pt ss "")
+      (vl-cmdf "_.COPYBASE" pt ss "")
       (vl-cmdf "_.ERASE" ss "")
-      (vl-cmdf "_.PASTEBLOCK" "_non" pt)
+      (vl-cmdf "_.PASTEBLOCK" pt)
     )
   )
   (pk:end)
@@ -42,9 +42,9 @@
     (progn
       (setvar "OSMODE" 0)
       (setvar "ORTHOMODE" 0)
-      (vl-cmdf "_.COPYBASE" "_non" pt ss "")
+      (vl-cmdf "_.COPYBASE" pt ss "")
       (vl-cmdf "_.ERASE" ss "")
-      (vl-cmdf "_.PASTEBLOCK" "_non" pt)
+      (vl-cmdf "_.PASTEBLOCK" pt)
     )
   )
   (pk:end)

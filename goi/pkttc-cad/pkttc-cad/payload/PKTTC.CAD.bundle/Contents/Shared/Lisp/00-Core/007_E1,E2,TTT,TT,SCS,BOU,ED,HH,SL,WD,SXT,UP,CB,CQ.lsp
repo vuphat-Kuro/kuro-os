@@ -756,8 +756,9 @@
 
 ;; --- CQ Dong file nhanh ---
 (defun C:CQ ( / doc )
-  (if (= (rem (getvar "DBMOD") 2) 0)
-    (vl-cmdf "_.CLOSE" "_Y")
+  ;; Chi dong thang khi ban ve chua co thay doi nao (DBMOD = 0); co thay doi (ke ca chi doi bien, zoom) thi de AutoCAD hoi
+  (if (= (getvar "DBMOD") 0)
+    (vl-cmdf "_.CLOSE")
     (if (setq doc (pk:get-actdoc))
       (vla-SendCommand doc "_.CLOSE ")
       (vl-cmdf "_.CLOSE")

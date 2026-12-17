@@ -67,6 +67,13 @@
   )
 )
 
+(defun pk:cmd-sync ( args / )
+  (if (and (boundp 'command-s) (or (= (type command-s) 'SUBR) (= (type command-s) 'EXRXSUBR)))
+    (vl-catch-all-apply 'command-s args)
+    (vl-catch-all-apply 'vl-cmdf args)
+  )
+)
+
 (defun pk:start-undo ( / doc oldCmd )
   (if (setq doc (pk:get-actdoc))
     (vl-catch-all-apply 'vla-StartUndoMark (list doc))
@@ -83,11 +90,13 @@
 (defun pk:end-undo ( / doc oldCmd )
   (if (setq doc (pk:get-actdoc))
     (vl-catch-all-apply 'vla-EndUndoMark (list doc))
-    (progn
-      (setq oldCmd (pk:safe-getvar "CMDECHO"))
-      (pk:safe-setvar "CMDECHO" 0)
-      (vl-catch-all-apply 'vl-cmdf (list "_.UNDO" "_End"))
-      (pk:safe-setvar "CMDECHO" oldCmd)
+    (if (= (logand (getvar "CMDACTIVE") 3) 0)
+      (progn
+        (setq oldCmd (pk:safe-getvar "CMDECHO"))
+        (pk:safe-setvar "CMDECHO" 0)
+        (pk:cmd-sync (list "_.UNDO" "_End"))
+        (pk:safe-setvar "CMDECHO" oldCmd)
+      )
     )
   )
   T
@@ -201,6 +210,8 @@
     )
   )
   (setq saved (reverse saved))
+  ;; Chi khung ngoai cung mo nhom Undo: lenh goi long nhau (SL goi CHL, CTL...) van hoan tac bang 1 lan U
+  (if (and useUndo (vl-some '(lambda ( f ) (nth 3 f)) *PKTTC_CTX_STACK*)) (setq useUndo nil))
   (setq frame (list (if cmdName cmdName "PKTTC") saved nil useUndo nil nil nil *error*))
   (setq *PKTTC_CTX_STACK* (cons frame *PKTTC_CTX_STACK*))
   (setq *error* pk:error)
@@ -265,18 +276,7 @@
         dcls    (nth 6 frame)
         prevErr (nth 7 frame))
 
-  ;; 1. Huy lenh AutoCAD dang mo do neu thoat bang Esc/Loi (chi kiem bit 1+2, tranh bit 4=script, gioi han 8 lan)
-  (if isError
-    (progn
-      (setq oldCmd 0)
-      (while (and (> (logand (getvar "CMDACTIVE") 3) 0) (< oldCmd 8))
-        (setq oldCmd (1+ oldCmd))
-        (command)
-      )
-    )
-  )
-
-  ;; 2. Dong file handle & DCL tam neu con mo
+  ;; 1. Dong file handle & DCL tam neu con mo
   (foreach fh files
     (if (= (type fh) 'FILE)
       (vl-catch-all-apply 'close (list fh))
@@ -291,26 +291,44 @@
     )
   )
 
-  ;; 3. Khoi phuc UCS neu da doi
-  (if ucsChg
-    (progn
-      (setq oldCmd (pk:safe-getvar "CMDECHO"))
-      (pk:safe-setvar "CMDECHO" 0)
-      (vl-catch-all-apply 'vl-cmdf (list "_.UCS" "_P"))
-      (pk:safe-setvar "CMDECHO" oldCmd)
-    )
-  )
-
-  ;; 4. Khoi phuc bien he thong (bo qua keptVars neu ket thuc binh thuong)
+  ;; 2. Khoi phuc bien he thong (bo qua keptVars neu ket thuc binh thuong)
   (foreach pair saved
     (if (or isError (not (member (car pair) kept)))
       (pk:safe-setvar (car pair) (cdr pair))
     )
   )
 
-  ;; 5. Dong Undo group & tra *error*
-  (if useUndo (pk:end-undo))
+  ;; 3. Tra *error* ve trang thai truoc do
   (setq *error* prevErr)
+
+  ;; 4. Thu huy lenh AutoCAD dang mo do neu thoat bang Esc/Loi bang command-s an toan
+  (if (and isError
+           (> (logand (getvar "CMDACTIVE") 3) 0)
+           (boundp 'command-s)
+           (or (= (type command-s) 'SUBR) (= (type command-s) 'EXRXSUBR)))
+    (progn
+      (setq oldCmd 0)
+      (while (and (> (logand (getvar "CMDACTIVE") 3) 0) (< oldCmd 4))
+        (setq oldCmd (1+ oldCmd))
+        (vl-catch-all-apply 'command-s nil)
+      )
+    )
+  )
+
+  ;; 5. Khoi phuc UCS & dong Undo group khi khong con lenh mo do
+  (if (= (logand (getvar "CMDACTIVE") 3) 0)
+    (progn
+      (if ucsChg
+        (progn
+          (setq oldCmd (pk:safe-getvar "CMDECHO"))
+          (pk:safe-setvar "CMDECHO" 0)
+          (pk:cmd-sync (list "_.UCS" "_P"))
+          (pk:safe-setvar "CMDECHO" oldCmd)
+        )
+      )
+      (if useUndo (pk:end-undo))
+    )
+  )
   (redraw)
   T
 )
@@ -520,7 +538,7 @@
       ((= k "GRID")   "GN-GRID")
       ((= k "REV")    "AN-REV-CLD")
       ((= k "XREF")   "XR-BASE-NP")
-      (T "AN-DETAIL")
+      (T "GN-DETAIL")
     )
   )
   (pk:ensure-master-layer lay)
@@ -685,11 +703,25 @@
   )
 )
 
+;; *PKTTC_NAT* = (TEN_LENH da_ap_dung bien_can_dat bien_da_luu)
+;; Bien duoc dat trong commandWillStart va tra trong commandEnded, tuc la nam TRONG buoc Undo cua lenh goc:
+;; U sau lenh tra dung Layer hien hanh (truoc day dat bien truoc khi lenh chay nen U de lai CLAYER = layer chuan).
+(defun pk:nat-start ( rx info / nm p )
+  (setq nm (if (listp info) (strcase (car info)) ""))
+  (if (and *PKTTC_NAT* (= nm (car *PKTTC_NAT*)) (not (cadr *PKTTC_NAT*)))
+    (progn
+      (foreach p (caddr *PKTTC_NAT*) (pk:safe-setvar (car p) (cdr p)))
+      (setq *PKTTC_NAT* (list nm T nil (cadddr *PKTTC_NAT*)))
+    )
+  )
+  (princ)
+)
+
 (defun pk:nat-done ( rx info / nm p )
   (setq nm (if (listp info) (strcase (car info)) ""))
-  (if (and *PKTTC_NAT* (= nm (car *PKTTC_NAT*)))
+  (if (and *PKTTC_NAT* (= nm (car *PKTTC_NAT*)) (cadr *PKTTC_NAT*))
     (progn
-      (foreach p (cdr *PKTTC_NAT*) (pk:safe-setvar (car p) (cdr p)))
+      (foreach p (cadddr *PKTTC_NAT*) (pk:safe-setvar (car p) (cdr p)))
       (setq *PKTTC_NAT* nil)
       (vl-catch-all-apply 'vlr-remove (list rx))
     )
@@ -700,16 +732,17 @@
 (defun pk:native ( natName cmdList varPairs / saved v p )
   (setq saved nil)
   (pk:nat-clean)
+  (setq *PKTTC_NAT* nil)
   (foreach p varPairs
     (setq v (pk:safe-getvar (car p)))
     (if (not (null v)) (setq saved (cons (cons (car p) v) saved)))
-    (pk:safe-setvar (car p) (cdr p))
   )
   (if saved
     (progn
-      (setq *PKTTC_NAT* (cons (strcase natName) saved))
+      (setq *PKTTC_NAT* (list (strcase natName) nil varPairs saved))
       (vlr-command-reactor "PKTTC-NAT"
-        '((:vlr-commandEnded . pk:nat-done) (:vlr-commandCancelled . pk:nat-done) (:vlr-commandFailed . pk:nat-done)))
+        '((:vlr-commandWillStart . pk:nat-start) (:vlr-commandEnded . pk:nat-done)
+          (:vlr-commandCancelled . pk:nat-done) (:vlr-commandFailed . pk:nat-done)))
     )
   )
   (apply 'vl-cmdf cmdList)

@@ -34,7 +34,7 @@
             ss     (ssadd))
       (setvar "OSMODE" 0)
       (while (/= pt1 nil)
-        (vl-cmdf "_.-BOUNDARY" "_non" pt1 "")
+        (vl-cmdf "_.-BOUNDARY" pt1 "")
         (setq et (entlast))
         (ssadd et ss)
         (vl-cmdf "_.AREA" "_E" "_last")

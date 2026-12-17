@@ -142,8 +142,9 @@ def stage_shared_assets(shared_dir: Path, qlda_root: Path | None, shx_src: Path 
                 dst_t = lisp_dst / tier
                 dst_t.mkdir(parents=True, exist_ok=True)
                 seen = {}
-                for f in list(src_t.glob("*.lsp")) + list(src_t.glob("*.LSP")):
-                    seen[f.name.lower()] = f
+                for ext_pat in ("*.lsp", "*.LSP", "*.fas", "*.FAS", "*.vlx", "*.VLX"):
+                    for f in src_t.glob(ext_pat):
+                        seen[f.name.lower()] = f
                 for f in sorted(seen.values()):
                     shutil.copy2(f, dst_t / f.name)
 
@@ -164,7 +165,7 @@ def stage_shared_assets(shared_dir: Path, qlda_root: Path | None, shx_src: Path 
 
 def write_package_contents(version: str) -> None:
     cmd_xml = "\n".join(f'        <Command Local="{c}" Global="{c}" />' for c in DOTNET_CMD_LIST)
-    sp_paths = "./Contents/Shared;./Contents/Shared/Fonts;./Contents/Shared/Templates;./Contents/Shared/Lisp;./Contents/Shared/Lisp/00-Core;./Contents/Shared/Lisp/01-ChuyenNganh;./Contents/Shared/Lisp/02-TienIch"
+    sp_paths = "./Contents/Shared;./Contents/Shared/Fonts;./Contents/Shared/Templates;./Contents/Shared/Blocks;./Contents/Shared/Lisp;./Contents/Shared/Lisp/00-Core;./Contents/Shared/Lisp/01-ChuyenNganh;./Contents/Shared/Lisp/02-TienIch"
     xml = f'''<?xml version="1.0" encoding="utf-8"?>
 <ApplicationPackage SchemaVersion="1.0"
   ProductType="Application"

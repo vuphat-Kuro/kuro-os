@@ -179,7 +179,7 @@
       (princ (strcat "\n[PKTTC-QLDA] Da nap thanh cong " (itoa count_ok) " tep Core nen tang (Co Runtime bat loi)."))
 
       ;; === TANG 2: 01-CHUYEN NGANH (DEMAND-LOADING - NAP DONG KHI GO LENH) ===
-      (autoload "Arrow.lsp" '("AR1" "AR2" "AR3" "AR4" "AR5" "AR6" "AR7" "ARROW_ON_POLYLINE" "AARCSETTINGS"))
+      (autoload "Arrow.lsp" '("AR1" "AR2" "AR3" "AR4" "AR5" "AR6" "AR7" "AARCSETTINGS"))
       (autoload "DLA dim lien tiep tren duong cong.lsp" '("DLA"))
       (autoload "HC - Ve hinh chieu thep hinh STS.lsp" '("HC"))
       (autoload "TL-Total Length, TLT.lsp" '("TL" "TLT"))
@@ -199,10 +199,25 @@
       (autoload "vtx (them bot dinh Pline).lsp" '("VTX" "VTX1"))
       (autoload "xt_xuat_cao_do_ra_txt.lsp" '("XT"))
 
+      ;; Ham nap lenh tu tep nhi phan .FAS/.VLX an toan, chong de quy vo tan
+      (defun PK:load-bin-cmd ( binFile sym / )
+        (if (findfile binFile)
+          (progn
+            (set sym nil)
+            (load binFile)
+            (if (and (eval sym) (member (type (eval sym)) '(SUBR EXRXSUBR USUBR)))
+              (apply sym nil)
+              (princ (strcat "\n[PKTTC] Tep " binFile " khong dinh nghia lenh " (vl-symbol-name sym) "."))
+            )
+          )
+          (princ (strcat "\n[PKTTC] Khong tim thay tep " binFile "."))
+        )
+        (princ)
+      )
+
       ;; Stubs cho binary FAS/VLX Chuyen Nganh
-      (defun c:DTA ( / ) (load "DTA (v2).VLX") (c:DTA))
-      (defun c:CAC ( / ) (load "CAC-Calculator.export.result.fas") (c:CAC))
-      (defun c:AVT ( / ) (load "avt-chia duong polyline theo cac duong giao cat.VLX") (c:AVT))
+      (defun c:CAC ( / ) (PK:load-bin-cmd "CAC-Calculator.export.result.fas" 'c:CAC))
+      (defun c:AVT ( / ) (PK:load-bin-cmd "avt-chia duong polyline theo cac duong giao cat.VLX" 'c:AVT))
 
       ;; === TANG 3: 02-TIEN ICH (DEMAND-LOADING - NAP DONG KHI GO LENH) ===
       (autoload "3ut.lsp" '("3UT"))
@@ -248,13 +263,22 @@
       (autoload "t2u TEXT MTEXT.lsp" '("T2U"))
       (autoload "t2u_4.LSP" '("T2U2"))
       (autoload "uabc.lsp" '("UABC"))
-      (autoload "VnFontConvert_PKTTC.lsp" '("VFC" "VFCA" "C2U" "AJSFIXFONT" "FIXFONT"))
+      (autoload "VnFontConvert_PKTTC.lsp" '("VFC" "VFCA" "C2U"))
 
-      ;; Stubs cho binary FAS/VLX Tien Ich
-      (defun c:MPL ( / ) (load "MPL 1-12.VLX") (c:MPL))
-      (defun c:CF  ( / ) (load "chuyen font c_cf - free.fas") (c:CF))
-      (defun c:CONVERTFONT ( / ) (load "convertfont.VLX") (c:CONVERTFONT))
-      (defun c:VLX ( / ) (load "vlx.VLX") (c:VLX))
+      ;; Stubs cho binary FAS/VLX Tien Ich (khop dung ten lenh that trong file nhi phan, chong de quy vo tan)
+      (defun c:MPL ( / ) (PK:load-bin-cmd "MPL 1-12.VLX" 'c:MPL))
+      (defun c:CF  ( / ) (PK:load-bin-cmd "chuyen font c_cf - free.fas" 'c:CF))
+      (defun c:CHUYENDOIFONT ( / ) (PK:load-bin-cmd "convertfont.VLX" 'c:CHUYENDOIFONT))
+      (defun c:CFU ( / ) (PK:load-bin-cmd "convertfont.VLX" 'c:CFU))
+      (defun c:CFT ( / ) (PK:load-bin-cmd "convertfont.VLX" 'c:CFT))
+      (defun c:CFV ( / ) (PK:load-bin-cmd "convertfont.VLX" 'c:CFV))
+      (defun c:CFX ( / ) (PK:load-bin-cmd "convertfont.VLX" 'c:CFX))
+      (defun c:CFK ( / ) (PK:load-bin-cmd "convertfont.VLX" 'c:CFK))
+      (defun c:CF- ( / ) (PK:load-bin-cmd "convertfont.VLX" 'c:CF-))
+      (defun c:CF+ ( / ) (PK:load-bin-cmd "convertfont.VLX" 'c:CF+))
+      (defun c:CONVERTFONT ( / ) (PK:load-bin-cmd "convertfont.VLX" 'c:CHUYENDOIFONT))
+      (defun c:VLX? ( / ) (PK:load-bin-cmd "vlx.VLX" 'c:VLX?))
+      (defun c:VLX  ( / ) (PK:load-bin-cmd "vlx.VLX" 'c:VLX?))
 
       ;; Aliases mo rong an toan
       (defun c:BURST ( / )
@@ -296,6 +320,11 @@
   (progn
     (setq *PKTTC_DOC_INIT_DONE* T)
     (c:AutoLoadPKTTC_QLDA)
+    ;; FILEDIA mac dinh = 1 (hien hop thoai mo/luu tep). accoreconsole (vlax-get-acad-object tra nil): bo qua.
+    (if (and (= 0 (getvar "FILEDIA"))
+             ((lambda ( / a ) (setq a (vl-catch-all-apply 'vlax-get-acad-object nil)) (and a (not (vl-catch-all-error-p a))))))
+      (setvar "FILEDIA" 1)
+    )
   )
 )
 (princ)

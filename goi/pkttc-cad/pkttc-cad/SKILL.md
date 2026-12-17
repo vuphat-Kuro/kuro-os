@@ -19,6 +19,7 @@ python scripts/pkttc_setup.py status
 |---|---|
 | `chua_cai` hoặc `co_ban_moi` | Hỏi người dùng có cài/cập nhật không. Đồng ý thì `python scripts/pkttc_setup.py install`. |
 | `da_cai` | Dùng lệnh ở mục 2. |
+| `da_cai_ban_moi_hon` | Máy đang có bản mới hơn gói: KHÔNG cài (`install` tự từ chối, trả `ha_cap: true`). Báo người dùng cập nhật Kuro. Chỉ thêm `--force` khi người dùng yêu cầu rõ việc hạ cấp. |
 | `khong_ho_tro` | Nói rõ bản AutoCAD nào chưa hỗ trợ (`autocad[].ly_do`). KHÔNG thử cài. |
 | `khong_co_autocad` | Báo máy không có AutoCAD đầy đủ. |
 | `loi` | Báo `thong_bao`, dừng. |

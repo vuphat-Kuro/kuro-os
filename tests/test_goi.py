@@ -42,6 +42,18 @@ class GoiPkttcCad(unittest.TestCase):
         self.assertTrue(th.KHO_SRC.is_dir())
         self.assertEqual(th.KHO_SRC.parents[2].name, "pkttc-cad")   # TextHub + kho font nam trong cung goi
 
+    def test_khong_ha_cap_ban_dang_cai_moi_hon(self):
+        # Máy đang có bản mới hơn gói (từng xảy ra: 1.0.8 trên máy, gói 1.0.7): install và --hot-shared phải từ chối, giữ nguyên bản đang cài
+        with tempfile.TemporaryDirectory() as tgt:
+            b = Path(tgt) / pkttc_setup.BUNDLE
+            b.mkdir()
+            x = '<ApplicationPackage AppVersion="99.0.0"/>'
+            (b / "PackageContents.xml").write_text(x, encoding="utf-8")
+            for r in (pkttc_setup.install(tgt, with_fonts=False), pkttc_setup.install(tgt, hot_shared=True)):
+                self.assertFalse(r["ok"])
+                self.assertTrue(r["ha_cap"])
+            self.assertEqual((b / "PackageContents.xml").read_text(encoding="utf-8"), x)
+
     def test_goi_json_khai_du_skill_va_thay_the(self):
         m = json.loads((ROOT / "goi" / "pkttc-cad" / "goi.json").read_text(encoding="utf-8"))
         self.assertEqual(set(m["skills"]), {"pkttc-cad", "texthub-cad"})
@@ -328,7 +340,7 @@ class PluginsApi(unittest.TestCase):
         th = next((p for p in r.json()["plugins"] if p["id"] == "pkttc-cad"), None)
         self.assertIsNotNone(th)
         self.assertEqual(th["nguon"], "builtin")
-        self.assertEqual(th["phien_ban"], "1.0.7")
+        self.assertEqual(th["phien_ban"], "1.0.10")
         self.assertEqual(set(th["skills"]), {"pkttc-cad", "texthub-cad"})
         self.assertNotIn("texthub", [p["id"] for p in r.json()["plugins"]])   # đã gộp, không còn plugin riêng
         self.assertTrue(th["co_cai_dat_may"])

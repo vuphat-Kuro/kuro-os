@@ -1,6 +1,6 @@
 ;; ======================================================================================================================
 ;; TEN CHUONG TRINH: VnFontConvert_PKTTC.lsp
-;; LENH KHOI TAO   : C:VFC / C:VFCA (Toan bo ban ve) / C:C2U / C:AJSFIXFONT / C:FIXFONT
+;; LENH KHOI TAO   : C:VFC / C:VFCA (Toan bo ban ve) / C:C2U
 ;; TAC GIA         : Kieu Linh Nghia - Phong Ky thuat - Thi cong (Phuong Thanh Tranconsin)
 ;; PHIEN BAN       : v2.6 (Ngay cap nhat: 2026-11-03)
 ;; MO TA CHUC NANG :
@@ -1346,9 +1346,8 @@
 )
 
 ;; Cac alias thuan tien giu nguyen thoi quen cua ky su phong
+;; FIXFONT, AJSFIXFONT la ten lenh cua plugin AJS: PKTTC khong dat trung ten (chi dung VFC, VFCA, C2U)
 (defun c:C2U () (c:VFC))
-(defun c:AJSFIXFONT () (c:VFC))
-(defun c:FIXFONT () (c:VFC))
 
 (princ "\n====================================================================")
 (princ "\n[PKTTC] Da nap bo AutoLISP chuyen ma font Tieng Viet chuyen sau v2.6.")

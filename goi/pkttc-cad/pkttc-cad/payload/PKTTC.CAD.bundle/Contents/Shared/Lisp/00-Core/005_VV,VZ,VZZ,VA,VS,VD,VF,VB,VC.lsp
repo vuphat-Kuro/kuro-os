@@ -6,17 +6,22 @@
 
 ;; VV - Tao khung Viewport tren Layer chuan GN-VPORT-NP (No-Plot)
 (defun C:VV ( / vpLayer )
-  (pk:begin "VV" '("CLAYER" "CMDECHO") T nil)
-  (setq vpLayer (pk:layer-for "VPORT"))
-  (setvar "CLAYER" vpLayer)
-  (command "_.MVIEW" pause pause)
-  (if (and (entlast) (= (cdr (assoc 0 (entget (entlast)))) "VIEWPORT"))
+  ;; MVIEW khong chay duoc o tab Model (truoc day lenh treo cho Esc): nhac chuyen Layout nhu VA/VS
+  (if (PK005:in-layout)
     (progn
-      (setvar "CMDECHO" 0)
-      (vl-cmdf "_.CHPROP" (entlast) "" "_LA" vpLayer "")
+      (pk:begin "VV" '("CLAYER" "CMDECHO") T nil)
+      (setq vpLayer (pk:layer-for "VPORT"))
+      (setvar "CLAYER" vpLayer)
+      (command "_.MVIEW" pause pause)
+      (if (and (entlast) (= (cdr (assoc 0 (entget (entlast)))) "VIEWPORT"))
+        (progn
+          (setvar "CMDECHO" 0)
+          (vl-cmdf "_.CHPROP" (entlast) "" "_LA" vpLayer "")
+        )
+      )
+      (pk:end)
     )
   )
-  (pk:end)
   (princ)
 )
 
@@ -104,7 +109,7 @@
 (defun C:VS () (PK005:mview-sel "_L" "_OFF"))
 
 ;; VD - Cat Clip khung nhin Viewport (chay thang VPCLIP: chon khung, chon da giac/doi tuong nhu goc)
-(defun C:VD () (vl-cmdf "_.VPCLIP") (princ))
+(defun C:VD () (if (PK005:in-layout) (vl-cmdf "_.VPCLIP")) (princ))
 
 ;; VF - Chuyen doi tuong kin thanh khung nhin Viewport tren GN-VPORT-NP
 (defun C:VF ( / e )

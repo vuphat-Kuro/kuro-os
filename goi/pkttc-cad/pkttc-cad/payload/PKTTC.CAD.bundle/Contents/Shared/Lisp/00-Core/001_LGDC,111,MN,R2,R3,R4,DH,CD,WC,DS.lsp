@@ -409,14 +409,47 @@
 ;; ======================================================================================================================
 ;; LGDC - Load giao dien chuan (co kiem tra nil)
 ;; ======================================================================================================================
+;; Tep giao dien chuan trong bundle (ban goc, khong nap thang)
+(defun pk:nk-cuix-goc ( / p )
+  (cond
+    ((and *PKTTC_BUNDLE_SHARED* (findfile (setq p (strcat *PKTTC_BUNDLE_SHARED* "\\NK-WorkSpace.cuix")))) p)
+    ((findfile "NK-WorkSpace.cuix"))
+  )
+)
+
+;; Ban sao tep giao dien o thu muc rieng cua nguoi dung: %LOCALAPPDATA%\PKTTC\GiaoDien\NK-WorkSpace.cuix.
+;; Khong nap thang tep trong bundle: AutoCAD ghi tuy bien vao tep dang nap va giu tep, cap nhat plugin se de mat/hong.
+;; lamMoi = T: chep lai tu ban goc (tra giao dien ve chuan). Tra ve duong dan ban sao hoac nil.
+(defun pk:nk-cuix ( lamMoi / src root dir dst f )
+  (if (and (setq src (pk:nk-cuix-goc)) (setq root (getenv "LOCALAPPDATA")))
+    (progn
+      (setq dir (strcat root "\\PKTTC\\GiaoDien")
+            dst (strcat dir "\\NK-WorkSpace.cuix"))
+      (vl-mkdir (strcat root "\\PKTTC"))
+      (vl-mkdir dir)
+      (if lamMoi
+        (foreach f (vl-directory-files dir "NK-WorkSpace*.*" 1) (vl-file-delete (strcat dir "\\" f)))
+      )
+      (if (not (findfile dst)) (vl-file-copy src dst))
+      (findfile dst)
+    )
+  )
+)
+
 (defun c:lgdc ( / cuix )
   (pk:begin "LGDC" '("CMDECHO" "FILEDIA") nil nil)
   (setvar "CMDECHO" 0)
-  (setq cuix (findfile "NK-WorkSpace.cuix"))
-  (if cuix
+  (setvar "FILEDIA" 0) ; FILEDIA = 1 thi MENULOAD mo hop thoai thay vi nhan ten tep; pk:end tra lai
+  (if (pk:nk-cuix-goc)
     (progn
       (if (menugroup "ACAD") (vl-cmdf "_.menuunload" "ACAD"))
-      (vl-cmdf "_.menuload" cuix)
+      (if (setq cuix (pk:nk-cuix T))
+        (progn
+          (vl-cmdf "_.menuload" cuix)
+          (princ (strcat "\n[PKTTC] Da nap giao dien chuan: " cuix))
+        )
+        (princ "\n[PKTTC] Khong chep duoc tep giao dien vao %LOCALAPPDATA%\\PKTTC\\GiaoDien.")
+      )
     )
     (princ "\n[PKTTC] Khong tim thay tep giao dien NK-WorkSpace.cuix trong Support Path.")
   )
@@ -427,16 +460,45 @@
 ;; ======================================================================================================================
 ;; LOPC - Load cai dat Options chuan (bao ve headless)
 ;; ======================================================================================================================
-(defun c:LOPC ( / app profs argf )
+(defun c:LOPC ( / app profs argf cuix tmp mf fi fo ln parts r )
   (pk:begin "LOPC" '("CMDECHO") nil nil)
-  (if (and (setq app (pk:has-acad-com)) (setq argf (findfile "Profiles.arg")))
-    (progn
-      (setq profs (vla-get-profiles (vla-get-preferences app)))
-      (vl-catch-all-apply 'vla-importprofile (list profs "Profiles" argf 1))
-      (vl-catch-all-apply 'vla-put-activeprofile (list profs "Profiles"))
-      (princ "\n[PKTTC] Da nap Profile chuan.")
+  (cond
+    ((not (setq app (pk:has-acad-com)))
+      (princ "\n[PKTTC] LOPC khong chay o che do Console."))
+    ((not (setq argf (findfile "Profiles.arg")))
+      (princ "\n[PKTTC] Khong tim thay Profiles.arg."))
+    ((not (setq cuix (pk:nk-cuix nil)))
+      (princ "\n[PKTTC] Khong co tep giao dien NK-WorkSpace.cuix nen khong nap Profile (Profile can tep nay)."))
+    (T
+      ;; Profiles.arg ghi tep menu cua may lap ra no (C:\0.DATA\Tien ich P.KT-TC\Thu vien\NK-WorkSpace). May khac khong co
+      ;; duong dan do: AutoCAD bao "Customization file load failed" va mat menu. Doi dong MenuFile sang tep giao dien cua
+      ;; may nay (ban sao o %LOCALAPPDATA%\PKTTC\GiaoDien) trong mot ban .arg tam roi moi nhap.
+      (setq parts (pk:str-split (strcat (vl-filename-directory cuix) "\\" (vl-filename-base cuix)) "\\")
+            mf    (strcat "\"MenuFile\"=\"" (car parts) (apply 'strcat (mapcar '(lambda ( x ) (strcat "\\\\" x)) (cdr parts))) "\"")
+            tmp   (strcat (getvar "TEMPPREFIX") "PKTTC_Profiles.arg")
+            fi    (pk:register-file (open argf "r"))
+            fo    (pk:register-file (open tmp "w")))
+      (if (and fi fo)
+        (progn
+          (while (setq ln (read-line fi))
+            (write-line (if (wcmatch ln "\"MenuFile\"=*") mf ln) fo)
+          )
+          (close fi)
+          (close fo)
+          (setq profs (vla-get-profiles (vla-get-preferences app))
+                r     (vl-catch-all-apply 'vla-importprofile (list profs "Profiles" tmp 1)))
+          (vl-file-delete tmp)
+          (if (vl-catch-all-error-p r)
+            (princ (strcat "\n[PKTTC] Khong nhap duoc Profile chuan: " (vl-catch-all-error-message r)))
+            (progn
+              (vl-catch-all-apply 'vla-put-activeprofile (list profs "Profiles"))
+              (princ "\n[PKTTC] Da nap Profile chuan (ten Profile: Profiles). Hay khoi dong lai AutoCAD de ap dung day du.")
+            )
+          )
+        )
+        (princ "\n[PKTTC] Khong mo duoc Profiles.arg hoac thu muc tam.")
+      )
     )
-    (princ "\n[PKTTC] Khong tim thay Profiles.arg hoac dang chay che do Console.")
   )
   (pk:end)
   (princ)

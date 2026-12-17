@@ -1,5 +1,12 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.04] - 2026-12-17
+- **Plugin `pkttc-cad` 1.0.10: mở khóa cài cho mọi máy trong phòng** (anh Kiều Linh Nghĩa quyết định 17/12/2026; chi tiết ở `goi/pkttc-cad/CHANGELOG.md`):
+  - `goi/pkttc-cad/goi.json`: bỏ `khoa_cai`, tab Plugins cho cài trên máy khác. Máy còn gói `autocad` hoặc `texthub` cũ tự chuyển sang gói này ở lần khởi động sau.
+  - Gộp các bản 1.0.8 đến 1.0.10 vào gói (trước đây gói trên kho còn 1.0.7): sửa 6 lỗi tìm được khi kiểm thử từng lệnh trên AutoCAD 2020 qua COM (`PKCAD_INIT` đơn vị m, `U` sau lệnh Dim, `XX`, `SL`, `CQ`, `VV`/`VD`), bỏ công cụ `DTA` hết hạn, bỏ bí danh `FIXFONT`/`AJSFIXFONT`, `FILEDIA` mặc định 1, `LGDC`/`LOPC` có tệp và chạy được trên máy khác máy gốc.
+  - `scripts/pkttc_setup.py`: `install` từ chối hạ cấp khi máy đang có bản mới hơn gói (`--force` nếu chủ ý).
+  - **Kiểm thử:** `tests/test_goi.py` 13 test (1 test khóa cài tự bỏ qua vì gói đã mở khóa); trên AutoCAD 2020: 280 lệnh gõ thử, 156 ca chức năng, 12 ca cho điểm mới. Giới hạn: mới thử một máy, AutoCAD 2020, nhánh .NET 4.8.
+
 ## [1.10.03] - 2026-12-16
 - **Gói plugin mới `autocad-com`: điều khiển trực tiếp AutoCAD đang mở trên Windows qua Python COM (`acadcom`, MIT):**
   - `goi/autocad-com/goi.json`: khai báo plugin tích hợp sẵn (`skill: "autocad-com"`, `pip`: `pywin32>=306`, `openpyxl>=3.1`, `shapely>=2.0`, `import`: `win32com`, `openpyxl`, `shapely`), không cài thêm add-in vào AutoCAD và không cần máy chủ MCP, dùng song song với `pkttc-cad` và `texthub-cad`.

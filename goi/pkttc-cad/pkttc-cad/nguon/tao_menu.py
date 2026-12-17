@@ -215,9 +215,7 @@ CHUNG = [
         M("Đổi mã %%nnn sang ký tự", "CF%", "Chuyển mã %%nnn trong Text sang ký tự"),
         M("Đổi font (VFC)", "VFC", "Đổi font cũ sang Unicode, chọn đối tượng"),
         M("Đổi font toàn bản vẽ (VFCA)", "VFCA", "Đổi font cũ sang Unicode cho toàn bản vẽ"),
-        M("Đổi font (C2U)", "C2U", "Bí danh của VFC"),
-        M("Sửa lỗi font (FIXFONT)", "FIXFONT", "Sửa lỗi font tiếng Việt trong bản vẽ"),
-        M("Sửa lỗi font (AJSFIXFONT)", "AJSFIXFONT", "Sửa lỗi font tiếng Việt, kiểu AJS"))),
+        M("Đổi font (C2U)", "C2U", "Bí danh của VFC"))),
 
     G("Đường nét và Polyline",
       M("Đưa đối tượng về Polyline (E1)", "E1", "Chuyển đối tượng về Polyline, kiểu 1"),
@@ -246,7 +244,6 @@ CHUNG = [
         M("Mũi tên 5", "AR5", "Vẽ mũi tên chỉ hướng kiểu 5"),
         M("Mũi tên 6", "AR6", "Vẽ mũi tên chỉ hướng kiểu 6"),
         M("Mũi tên 7", "AR7", "Vẽ mũi tên chỉ hướng kiểu 7"),
-        M("Mũi tên dọc Polyline", "ARROW_ON_POLYLINE", "Vẽ mũi tên dọc theo Polyline"),
         M("Cài đặt mũi tên cung", "AARCSETTINGS", "Cài đặt cho mũi tên dạng cung"))),
 
     G("Chọn lọc đối tượng",
@@ -328,13 +325,12 @@ CHUNG = [
       M("Bật/tắt Quick Properties", "QR", "Bật/tắt QPMODE")),
 
     G("Công cụ ngoài (VLX/FAS)",
-      M("Tính diện tích, tọa độ (DTA)", "DTA", "Tính diện tích và tọa độ chuyên sâu"),
       M("Máy tính biểu thức (CAC)", "CAC", "Tính biểu thức hình học, xuất kết quả"),
       M("Chia Polyline tại giao điểm (AVT)", "AVT", "Tự cắt chia Polyline tại các điểm giao cắt"),
       M("In hàng loạt (MPL)", "MPL", "In hàng loạt Model và Layout theo khung tên"),
       M("Đổi font (CF)", "CF", "Chuyển font (bản miễn phí)"),
-      M("Đổi font (CONVERTFONT)", "CONVERTFONT", "Convert font"),
-      M("Công cụ VLX", "VLX", "Công cụ VLX")),
+      M("Đổi font (CHUYENDOIFONT)", "CHUYENDOIFONT", "Convert font (CHUYENDOIFONT, CFU, CFT, CFV, CFX, CFK)"),
+      M("Công cụ VLX", "VLX?", "Công cụ VLX (VLX?)")),
 
     S,
     M("Danh mục lệnh (??)", "??", "In danh mục các lệnh chuẩn trên dòng lệnh"),
@@ -343,12 +339,17 @@ CHUNG = [
     M("Phiên bản", "PKCAD_ABOUT", "Hiện phiên bản, nhánh .NET đang nạp"),
 ]
 
-# lenh co that nhung khong dua vao menu (noi bo / bi danh)
-BO_QUA = {"`", "AUTOLOADPKTTC_QLDA", "AUTOLOADALLLISPS", "PKLISP_RELOAD", "BURST", "BURSTU", "DOFF", "TENLENH", "RR"}
+# lenh co that nhung khong dua vao menu (noi bo / bi danh / da comment bo)
+BO_QUA = {
+    "`", "AUTOLOADPKTTC_QLDA", "AUTOLOADALLLISPS", "PKLISP_RELOAD",
+    "BURST", "BURSTU", "DOFF", "TENLENH", "RR", "ARROW_ON_POLYLINE",
+    "CHUYENDOIFONT", "CFU", "CFT", "CFV", "CFX", "CFK", "CF-", "CF+", "CONVERTFONT",
+    "VLX?", "VLX",
+}
 # lenh .NET (khong co trong LISP)
 DOTNET = {"PKCAD_INIT", "PKCAD_AUDIT", "PKCAD_FIX_VPORT", "PKCAD_DIM_OVERRIDES", "PKCAD_RELOAD", "PKCAD_CHECK_UPDATE", "PKCAD_ABOUT"}
 # lenh dinh nghia trong tep nhi phan .VLX/.FAS (khong parse duoc) hoac bieu thuc LISP
-NHI_PHAN = {"DTA", "CAC", "AVT", "MPL", "CF", "CONVERTFONT", "VLX"}
+NHI_PHAN = {"CAC", "AVT", "MPL", "CF", "CHUYENDOIFONT", "VLX?"}
 
 
 def duyet(items):

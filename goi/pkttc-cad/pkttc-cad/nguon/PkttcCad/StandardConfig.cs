@@ -38,7 +38,7 @@ namespace Pkttc.Cad
         private static string _bundleRoot = "";
         private static string _contentsDir = "";
         private static string _sharedDir = "";
-        private static string _version = "1.0.7";
+        private static string _version = "1.0.9";
         private static List<LayerSpec> _layers = new List<LayerSpec>();
         private static HashSet<string> _masterLayerNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static List<TextStyleSpec> _textStyles = new List<TextStyleSpec>();

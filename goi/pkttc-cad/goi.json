@@ -12,8 +12,7 @@
   ],
   "pip": [],
   "import": [],
-  "phien_ban": "1.0.7",
-  "khoa_cai": "đang thử nghiệm trên máy phát triển, chưa cho cài trên máy khác. Mở khóa: xóa khóa khoa_cai trong goi/pkttc-cad/goi.json sau khi thử xong.",
+  "phien_ban": "1.0.10",
   "kiem_tra": "scripts/pkttc_setup.py status",
   "mac_dinh": "Khởi tạo, kiểm toán và chuẩn hóa bản vẽ AutoCAD theo PT-CAD STANDARD v1.0, khóa Viewport mọi Layout sang GN-VPORT-NP, quét Dim Override và nạp đồng bộ 83 AutoLISP PKTTC (skill pkttc-cad). Đổi chữ TCVN3/VNI sang Unicode, quản lý font và style chữ trong AutoCAD (skill texthub-cad)."
 }

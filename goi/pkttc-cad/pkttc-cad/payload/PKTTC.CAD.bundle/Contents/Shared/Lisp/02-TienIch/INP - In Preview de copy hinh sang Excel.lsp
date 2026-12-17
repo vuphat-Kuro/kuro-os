@@ -7,9 +7,10 @@
   (if pt1 (setq pt2 (getpoint pt1 "\nSpecify opposite corner point: ")))
   (if (and pt1 pt2)
     (progn
+      (setvar "OSMODE" 0)
       (vl-cmdf "_.-PLOT"
         "yes" "" "" "" "" "" ""
-        "W" "_non" pt1 "_non" pt2
+        "W" pt1 pt2
         "Fit" "Center" "Y" "" "Y" "" "N" "Y" "N"
       )
       (vl-cmdf "_.PREVIEW")

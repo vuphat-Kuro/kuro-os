@@ -43,6 +43,7 @@
         (list sharedDir
               (strcat sharedDir "\\Templates")
               (strcat sharedDir "\\Fonts")
+              (strcat sharedDir "\\Blocks")
               lispDir
               coreDir
               (strcat lispDir "\\01-ChuyenNganh")

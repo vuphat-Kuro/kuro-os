@@ -37,9 +37,10 @@
 ;; --- Copy / Move / Rotate / Stretch / Scale / Mirror / DrawOrder voi Space ---
 (defun PKLT:edit-prev ( cmdName acadCmd optArgs / ss )
   ;; Chon truoc bang ssget (quet chon duoc) roi giao lenh goc cho nguoi dung de chon diem; Enter/Space goi lai tap chon truoc (P)
-  (if (setq ss (ssget))
+  (setq ss (cond ((ssget)) ((ssget "_P"))))
+  (if ss
     (apply 'vl-cmdf (append (list acadCmd ss "") optArgs))
-    (apply 'vl-cmdf (append (list acadCmd "_P" "") optArgs))
+    (princ (strcat "\n[PKTTC] Khong co tap doi tuong nao cho lenh " cmdName "."))
   )
   (princ)
 )
@@ -73,12 +74,15 @@
   (princ)
 )
 
-;; --- EXPLODE nhieu doi tuong (luon hoan tra QAFLAGS ke ca khi Esc) ---
-(defun c:XX ( / )
-  ;; Giu cach lam goc: QAFLAGS=1 de EXPLODE khong hoi, roi chay thang EXPLODE (quet chon duoc)
-  (setvar "QAFLAGS" 1)
-  (vl-cmdf "_.EXPLODE")
-  (setvar "QAFLAGS" 0)
+;; --- EXPLODE nhieu doi tuong ---
+(defun c:XX ( / ss )
+  ;; Chon truoc bang ssget (quet chon duoc) roi EXPLODE ca tap voi QAFLAGS = 1 (thieu QAFLAGS thi EXPLODE chi nhan tung doi tuong).
+  ;; QAFLAGS nam trong khung pk:begin/pk:end nen Esc hay U deu tra ve gia tri cu.
+  (pk:begin "XX" '("QAFLAGS") T nil)
+  (if (setq ss (ssget))
+    (progn (setvar "QAFLAGS" 1) (vl-cmdf "_.EXPLODE" ss ""))
+  )
+  (pk:end)
   (princ)
 )
 

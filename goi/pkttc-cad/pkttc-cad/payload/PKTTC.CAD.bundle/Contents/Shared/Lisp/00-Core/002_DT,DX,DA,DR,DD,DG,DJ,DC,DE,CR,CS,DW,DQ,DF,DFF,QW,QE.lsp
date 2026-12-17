@@ -19,7 +19,7 @@
 (defun C:DJ () (PK002:run-dim "DJ" '("_dimjogged") "DIM"))
 (defun C:DC () (PK002:run-dim "DC" '("_dimcontinue") "DIM"))
 (defun C:DE () (PK002:run-dim "DE" '("_dimedit" "_Oblique") "DIM"))
-(defun C:CR () (PK002:run-dim "CR" '("_dimcen") "AXIS"))
+(defun C:CR () (vl-cmdf "_dimcen") (princ)) ; chi dat bien DIMCEN, khong ve doi tuong nen khong doi Layer
 (defun C:CS () (PK002:run-dim "CS" '("_dimcenter") "AXIS"))
 
 ;; ======================================================================================================================

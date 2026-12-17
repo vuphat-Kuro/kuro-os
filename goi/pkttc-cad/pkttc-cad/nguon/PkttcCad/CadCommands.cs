@@ -294,14 +294,18 @@ namespace Pkttc.Cad
             Editor ed = doc.Editor;
             StandardConfig.EnsureLoaded();
 
-            PromptKeywordOptions pko = new PromptKeywordOptions("\nChon don vi ban ve [mm/m] <mm>: ");
-            pko.Keywords.Add("mm");
-            pko.Keywords.Add("m");
-            pko.Keywords.Default = "mm";
-            pko.AllowNone = true;
-            PromptResult pr = ed.GetKeywords(pko);
-            if (pr.Status == PromptStatus.Cancel) return;
-            bool isMeters = string.Equals(pr.StringResult, "m", StringComparison.OrdinalIgnoreCase);
+            // Doc chuoi thay vi tu khoa: "mm" va "m" trung tien to nen GetKeywords tu choi "m" (Invalid option keyword)
+            PromptStringOptions pso = new PromptStringOptions("\nChon don vi ban ve [mm/m] <mm>: ");
+            pso.AllowSpaces = false;
+            PromptResult pr = ed.GetString(pso);
+            if (pr.Status != PromptStatus.OK) return;
+            string unit = (pr.StringResult ?? "").Trim().ToLowerInvariant();
+            if (unit.Length > 0 && unit != "mm" && unit != "m")
+            {
+                ed.WriteMessage("\n[PKTTC] Don vi khong hop le: chi nhan mm hoac m. Chua khoi tao.");
+                return;
+            }
+            bool isMeters = unit == "m";
 
             Database db = doc.Database;
             int layCount = 0;

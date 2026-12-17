@@ -128,7 +128,7 @@
 	(setvar 'cecolor (itoa (if (> *arrow_color* 254) (setq *arrow_color* 1)(setq *arrow_color* (1+ *arrow_color*)))))
   ;;PARR.lsp
   ;; 1:5 factor, eg: width 200 x 5 = length 1000
-  (ai_sysvar '("OSNAPZ" . 1) )
+  (setvar "OSNAPZ" 1)
        (and 
        (setq p1 (getpoint "\nSpecify P1: "))
        (setq p2 (getpoint p1 "\nSpecify P2: "))
@@ -150,7 +150,6 @@
          )
        )
   )
-  (ai_sysvar nil )
   (pk:end)
   (princ)
 )
