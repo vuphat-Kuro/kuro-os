@@ -500,7 +500,7 @@ DOC_TEP_LON = (
 
 # Claude Code chỉ tự nạp skill ở .claude/skills của thư mục làm việc (= dự án), không phải brain: phải chỉ đường cho nó.
 SKILL_NGANH = ("\n\n## Skill ngành của Kuro\nViệc chuyên môn: dùng Read mở đúng file SKILL.md phù hợp dưới đây TRƯỚC khi làm, rồi làm theo. "
-               "Chỉ mở skill khi việc thật sự liên quan; mô tả của skill nói rõ khi nào dùng.\n{skills}")
+               "Chỉ mở skill khi việc thật sự liên quan; mô tả của skill nói rõ khi nào dùng. Thư mục skill: {thu_muc}; mỗi skill là <tên>/SKILL.md.\n{skills}")
 
 
 # Mức nỗ lực / suy nghĩ trên giao diện (low/medium/high/xhigh/max, tương thích ngược standard/off) -> từng AI:
@@ -673,7 +673,7 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
     tich = [t for t in config.ALLOWED_TOOLS if not t.startswith("mcp__")] + (["Skill"] if du_an_co_skill else []) + tool_agent
     if giu_tich is not None:
         tich = [t for t in tich if t in giu_tich]
-    append_text = system_append(gio=False) + extra + ws_note + DOC_TEP_LON + pm_mac_dinh + SKILL_NGANH.format(skills=skill_index()) + tiet_kiem.huong_dan(shell) + mcp_goi_y
+    append_text = system_append(gio=False) + extra + ws_note + DOC_TEP_LON + pm_mac_dinh + SKILL_NGANH.format(skills=skill_index(gon=True), thu_muc=(config.BRAIN / ".claude" / "skills").as_posix()) + tiet_kiem.huong_dan(shell) + mcp_goi_y
     extra_args: dict[str, str | None] = {"strict-mcp-config": None}
     if os.name == "nt" and len(append_text) > 26000:
         # Tránh WinError 206 (CreateProcessW giới hạn 32.767 ký tự) khi agent chuyên trách có system prompt lớn
@@ -727,7 +727,7 @@ def skill_an() -> set[str]:
     return SKILL_AN | {s.strip() for s in os.getenv("KURO_SKILL_AN", "").split(",") if s.strip()}
 
 
-def skill_index(duong_dan: bool = True) -> str:
+def skill_index(duong_dan: bool = True, gon: bool = False) -> str:
     """Danh mục skill cho bộ não không tự nạp .claude/skills: tên, mô tả, đường dẫn để nó tự mở SKILL.md."""
     out = []
     an = skill_an()
@@ -741,6 +741,9 @@ def skill_index(duong_dan: bool = True) -> str:
             meta = {}
         desc = str((meta or {}).get("description") or "").replace("\n", " ")[:140]   # 63 skill: 220 ký tự mỗi mô tả tốn ~5k token mỗi lượt
         # đường dẫn tuyệt đối: cwd của AI là thư mục dự án, không phải brain; bộ não đọc skill bằng tên (doc_skill_nganh) thì bỏ
+        if gon:   # danh mục gọn cho lượt Claude: tên + mô tả 100 ký tự, đường dẫn đã nêu một lần ở SKILL_NGANH
+            out.append(f"- {p.parent.name}: {desc[:100]}")
+            continue
         out.append(f"- {p.parent.name}: {desc}" + (f" (file: {p.as_posix()})" if duong_dan else ""))
     return "\n".join(out)
 
@@ -833,7 +836,8 @@ def cli_prompt(text: str, first: bool, agent: str = "kuro-core", ws_dir: str | N
         kho_hd = (f"mục lục `{kho.MUC_LUC}` (id, ten, mo_ta tiếng Anh, duong_dan), đọc SKILL.md ở "
                   f"`{config.ROOT}/<duong_dan>`. CHỈ chạy mã của skill có trong `{kho.SO_GOC}`.")
     pm_mac_dinh = goi.cong_cu_mac_dinh_prompt()
-    return (f"<huong_dan_kuro>\n{system_append()}{agent_info}{ws_note}{pm_mac_dinh}\n\n## Skill ngành\n{doc_skill_hd}\n{skill_index(duong_dan=not kuro_mcp)}"
+    thu_muc_hd = "" if kuro_mcp else f" Thư mục skill: {(config.BRAIN / '.claude' / 'skills').as_posix()}; mỗi skill là <tên>/SKILL.md."   # đường dẫn nêu một lần, không lặp ở từng skill
+    return (f"<huong_dan_kuro>\n{system_append()}{agent_info}{ws_note}{pm_mac_dinh}\n\n## Skill ngành\n{doc_skill_hd}{thu_muc_hd}\n{skill_index(gon=True)}"
             f"\n\n## Kho skill (specs/002)\nSkill trên không phủ việc thì tra kho 230 skill (DDC xây dựng, archify, "
             f"anatomy...): {kho_hd} Ghi tên skill và repo đã dùng. Dữ liệu giá CWICR cấm dùng thương mại: báo trước khi dùng.\n\n"
             f"## Tính toán\n{calc_rule}{tiet_kiem.huong_dan(can_shell)}\n</huong_dan_kuro>\n\n"
