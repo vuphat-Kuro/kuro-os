@@ -613,6 +613,14 @@ DEFAULT_AGY_MODELS = [
     {"id": "claude-sonnet-5-5-high", "ten": "Claude Sonnet 5.5 (High)"},
 ]
 
+# Model cố định cho hãng API key Anthropic (provider "anthropic"); ID theo tên đầy đủ của API.
+ANTHROPIC_MODELS = [
+    {"id": "claude-opus-5-5", "ten": "Claude Opus 5.5"},
+    {"id": "claude-sonnet-5-5", "ten": "Claude Sonnet 5.5"},
+    {"id": "claude-fable-5-2", "ten": "Claude Fable 5.2"},
+    {"id": "claude-haiku-5-5", "ten": "Claude Haiku 5.5"},
+]
+
 
 async def _models_for_provider(p: str) -> list[dict]:
     """Lấy danh sách model khả dụng cho một nhà cung cấp AI cụ thể."""
@@ -654,6 +662,12 @@ async def _models_for_provider(p: str) -> list[dict]:
         if not config.provider_kha_dung("model_free"):
             return []
         return await model_free.list_models()
+    if p == "anthropic":
+        items = [dict(m) for m in ANTHROPIC_MODELS]
+        cur = config.get_provider_model("anthropic")
+        if cur and not any(m["id"] == cur for m in items):
+            items.append({"id": cur, "ten": cur})
+        return items
     # Các hãng API key / Ollama / Custom: nếu người dùng đã cấu hình model mặc định thì đưa lên để chọn nhanh
     cur = config.get_provider_model(p)
     return [{"id": cur, "ten": cur}] if cur else []

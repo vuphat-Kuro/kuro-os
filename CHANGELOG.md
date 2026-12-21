@@ -1,5 +1,8 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.09] - 2026-12-21
+- **Hãng Anthropic API key (`anthropic`) chọn được nhiều model:** thêm danh sách cố định `ANTHROPIC_MODELS` (Opus 5.5, Sonnet 5.5, Fable 5.2, Haiku 5.5, ID `claude-*-5-5` / `claude-fable-5-2`) trong `server/main.py`; trước đây chỉ hiện model mặc định. ID chưa kiểm trên API thật.
+
 ## [1.10.08] - 2026-12-21
 Gộp các sửa cục bộ 16-17/12/2026 bị bộ cập nhật cất vào `git stash` khi kéo 1.10.07 (xung đột duy nhất ở `VERSION`), áp lại trên 1.10.07.
 - **Sửa bộ cập nhật (`server/updater.py`):** trả stash bị xung đột thì chỉ tệp xung đột lấy bản mới, tệp khác giữ sửa cục bộ (trước đây `reset --hard` bỏ cả bộ, ví dụ 41 tệp vì 1 tệp `VERSION`); không tách được thì vẫn về bản mới như cũ, stash luôn giữ làm bản sao lưu. Test `tests/test_updater_stash.py` (kho git tạm, đạt; bản cũ không đạt).
