@@ -1199,6 +1199,12 @@ class Origin(unittest.TestCase):
 class Providers(unittest.TestCase):
     def setUp(self):
         self.keep = (config.PROVIDER, config.AI_KEY, config.BASE_URL, config.MODEL)
+        # Máy thật có thể đã lưu khóa/URL/model riêng từng hãng (KURO_AI_KEY_ANTHROPIC...): bỏ khỏi môi trường test.
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        for k in [k for k in os.environ if k.startswith(("KURO_AI_KEY_", "KURO_BASE_URL_", "KURO_MODEL_"))]:
+            del os.environ[k]
 
     def tearDown(self):
         config.PROVIDER, config.AI_KEY, config.BASE_URL, config.MODEL = self.keep
