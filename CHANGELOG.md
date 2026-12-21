@@ -1,5 +1,12 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.10] - 2026-12-21
+- **Agent `XNKL thanh, quyết toán` tra hợp đồng qua kho HĐ công ty, không hỏi đường dẫn nữa:**
+  - Nguyên nhân: cấu hình gói để `index_cong_ty: null` và agent bị buộc hỏi khi giá trị này `null`; thư mục `HOP DONG` của dự án XL01 chỉ có `1.pdf`..`5.pdf` nên không thấy HĐ 313/HĐTC.2026 (Habico) dù HĐ có trong `TỔNG HỢP.xlsx`.
+  - Agent (`agents/xac-nhan-thanh-quyet-toan.md`, mục Tra cứu hợp đồng): nguồn chính là `TỔNG HỢP.xlsx` (sheet `HĐ Phương Thành`, `HĐ Đối Tác`), lọc số HĐ và mã công trình, mở bản scan theo cột Link hoặc `Năm <năm>\<thư mục gói>\{PHƯƠNG THÀNH | 1 DẤU}\`, mỗi cấp chỉ liệt kê 1 cấp; thư mục `HOP DONG` của dự án chỉ là nguồn phụ; chỉ hỏi khi đã tra hết và nêu rõ đã tra những đâu.
+  - Gói dùng chung trên ổ NGHIA lên 8.1.4-kuro (cập nhật trực tiếp trên ổ, không qua git): `config/cau-hinh.json` 3.2.0-kuro thêm `index_cong_ty`, `index_hd_du_an`, `index_cong_trinh` và `thu_muc_hd_cong_ty` từng dự án; `references/cau-hinh-ghi-chu.md`, `CHANGELOG_KURO.md`, `MANIFEST.json` cập nhật; bản cũ sao lưu ở `_backup/`.
+  - **Kiểm thử:** mô phỏng đúng các bước mới tìm ra bản scan HĐ 313/HĐTC.2026 và 372/HĐTC.2026 (XL01, năm 2026); chưa chạy thử agent trong Kuro.
+
 ## [1.10.09] - 2026-12-21
 - **Hãng Anthropic API key (`anthropic`) chọn được nhiều model:** thêm danh sách cố định `ANTHROPIC_MODELS` (Opus 5.5, Sonnet 5.5, Fable 5.2, Haiku 5.5, ID `claude-*-5-5` / `claude-fable-5-2`) trong `server/main.py`; trước đây chỉ hiện model mặc định. ID chưa kiểm trên API thật.
 
