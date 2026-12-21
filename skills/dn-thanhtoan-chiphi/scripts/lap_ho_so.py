@@ -2,8 +2,9 @@
 # Chạy: python lap_ho_so.py <cau_hinh.json>
 #   Trong Kuro: tool tinh_python ->  import runpy,sys; sys.argv=['x', r'<cau_hinh.json>']; runpy.run_path(r'<skill>/scripts/lap_ho_so.py', run_name='__main__')
 # Cần: Windows + MS Word + MS Excel, python-docx, pywin32, Pillow, pypdfium2 (đều có trong môi trường tinh_python của Kuro).
-import sys, json, copy, shutil, pathlib, tempfile
+import sys, os, json, copy, shutil, pathlib, tempfile
 import win32com.client as w32, pythoncom
+from contextlib import nullcontext
 from docx import Document
 from docx.text.paragraph import Paragraph
 from docx.enum.text import WD_TAB_ALIGNMENT
@@ -232,6 +233,19 @@ def gop_pdf(tep, out):
     return n
 
 
+def _nap_office_an():
+    """Tìm và nạp module server/office_an.py của Kuro để xuất PDF chạy ngầm."""
+    roots = [os.environ.get('KURO_ROOT', '')] + [str(p) for p in pathlib.Path(__file__).resolve().parents]
+    for r in roots:
+        if r and (pathlib.Path(r) / 'server' / 'office_an.py').is_file():
+            srv = str(pathlib.Path(r) / 'server')
+            if srv not in sys.path:
+                sys.path.insert(0, srv)
+            import office_an
+            return office_an
+    return None
+
+
 def main(f_cau_hinh):
     c = doc_cau_hinh(f_cau_hinh)
     out = pathlib.Path(c['thu_muc_ra']); (out / '_pdf').mkdir(parents=True, exist_ok=True)
@@ -242,16 +256,25 @@ def main(f_cau_hinh):
     co_bc = bool(c.get('bao_cao_cong_tac'))
     lap_de_nghi(c, f_dn)
     if co_bc: lap_bao_cao(c, f_bc)
-    pythoncom.CoInitialize()
-    xl = w32.DispatchEx('Excel.Application'); xl.Visible = False; xl.DisplayAlerts = False
-    try: lap_bang_ke(c, f_bk, out / '_pdf' / (f_bk.stem + '.pdf'), xl)
-    finally: xl.Quit()
-    wd = w32.DispatchEx('Word.Application'); wd.Visible = False
-    try:
-        for f in [f_dn] + ([f_bc] if co_bc else []):
-            doc = wd.Documents.Open(str(f), ReadOnly=True)
-            doc.ExportAsFixedFormat(str(out / '_pdf' / (f.stem + '.pdf')), 17); doc.Close(False)
-    finally: wd.Quit()
+    office_an = _nap_office_an()
+    if office_an:
+        with office_an.excel_an() as xl:
+            lap_bang_ke(c, f_bk, out / '_pdf' / (f_bk.stem + '.pdf'), xl)
+        with office_an.word_an() as wd:
+            for f in [f_dn] + ([f_bc] if co_bc else []):
+                doc = wd.Documents.Open(str(f), ReadOnly=True)
+                doc.ExportAsFixedFormat(str(out / '_pdf' / (f.stem + '.pdf')), 17); doc.Close(False)
+    else:
+        pythoncom.CoInitialize()
+        xl = w32.DispatchEx('Excel.Application'); xl.Visible = False; xl.DisplayAlerts = False; xl.ScreenUpdating = False
+        try: lap_bang_ke(c, f_bk, out / '_pdf' / (f_bk.stem + '.pdf'), xl)
+        finally: xl.Quit()
+        wd = w32.DispatchEx('Word.Application'); wd.Visible = False; wd.DisplayAlerts = 0; wd.ScreenUpdating = False
+        try:
+            for f in [f_dn] + ([f_bc] if co_bc else []):
+                doc = wd.Documents.Open(str(f), ReadOnly=True)
+                doc.ExportAsFixedFormat(str(out / '_pdf' / (f.stem + '.pdf')), 17); doc.Close(False)
+        finally: wd.Quit()
     ct_dir = out / '_chung_tu'; ct_dir.mkdir(exist_ok=True)
     ct = []
     for i, x in enumerate(c.get('chung_tu', []), 1):

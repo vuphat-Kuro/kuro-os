@@ -67,14 +67,16 @@ class TepVe:
         for ly in layers:
             self.f.write('L|%s|%d|%d|%d\n' % tuple(ly))
 
-    def pline(self, layer, pts, kin, nd=5):
-        self.f.write('P|%s|%d|' % (layer, 1 if kin else 0) + ';'.join(_so(a, nd) + ',' + _so(b, nd) for a, b in pts) + '\n')
+    def pline(self, layer, pts, kin, nd=5, khoa=None):
+        """khoa: mã trắc ngang (cọc@lý trình), ghi thêm cột cuối để plugin gắn XDATA; LISP bỏ qua cột này."""
+        self.f.write('P|%s|%d|' % (layer, 1 if kin else 0) + ';'.join(_so(a, nd) + ',' + _so(b, nd) for a, b in pts)
+                     + ('|' + khoa if khoa else '') + '\n')
         self.dem[layer] += 1
 
-    def chu(self, layer, cao, x, y, noi_dung, nd=5):
+    def chu(self, layer, cao, x, y, noi_dung, nd=5, khoa=None):
         noi_dung = str(noi_dung)
         assert noi_dung.isascii() and '|' not in noi_dung, 'Chữ trên bản vẽ chỉ là số lớp (ASCII)'
-        self.f.write('T|%s|%s|%s,%s|%s\n' % (layer, cao, _so(x, nd), _so(y, nd), noi_dung))
+        self.f.write('T|%s|%s|%s,%s|%s%s\n' % (layer, cao, _so(x, nd), _so(y, nd), noi_dung, ('|' + khoa) if khoa else ''))
         self.dem[layer] += 1
 
     def dong(self):

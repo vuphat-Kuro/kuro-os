@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0" ProductType="Application" Name="PKTTC Nen duong" AppVersion="0.1.0" FriendlyVersion="0.1.0" Description="Phan lop dap nen duong tren trac ngang (vo .NET goi loi Python pldd cua skill phan-lop-dat-dap)" Author="Phong Ky thuat - Thi cong (Phuong Thanh)" ProductCode="{6C1E2F3A-4B5D-4E6F-8A9B-0C1D2E3F4A51}" UpgradeCode="{7D2F3A4B-5C6E-4F70-9B8C-1D2E3F4A5B62}" AutodeskProduct="AutoCAD" SupportedLocales="Enu">
+  <CompanyDetails Name="Cong ty CP Dau tu va Xay dung Giao thong Phuong Thanh - Phong KT-TC" />
+  <Components Description="AutoCAD 2020 - 2024 (.NET Framework 4.8)">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD|Civil3D|Map|ADT|ACADM|MEP|ACADE|Plant3D" SeriesMin="R23.1" SeriesMax="R24.3" />
+    <ComponentEntry AppName="PKTTC.NenDuong.Net48" Version="0.1.0" ModuleName="./Contents/Win_net48/Pkttc.NenDuong.dll" AppDescription="PKTTC Nen duong - phan lop dap" LoadOnAutoCADStartup="True">
+      <Commands GroupName="PKTTC_NENDUONG">
+        <Command Local="PKPL_THIETLAP" Global="PKPL_THIETLAP" />
+        <Command Local="PKPL_KIEM" Global="PKPL_KIEM" />
+        <Command Local="PKPL_TINH" Global="PKPL_TINH" />
+        <Command Local="PKPL_XOA" Global="PKPL_XOA" />
+        <Command Local="PKPL_XUAT" Global="PKPL_XUAT" />
+        <Command Local="PKPL_HANGLOAT" Global="PKPL_HANGLOAT" />
+        <Command Local="PKPL_NHANDANG" Global="PKPL_NHANDANG" />
+      </Commands>
+    </ComponentEntry>
+  </Components>
+  <Components Description="AutoCAD 2025+ (.NET 8)">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD|Civil3D|Map|ADT|ACADM|MEP|ACADE|Plant3D" SeriesMin="R25.0" SeriesMax="R29.0" />
+    <ComponentEntry AppName="PKTTC.NenDuong.Net8" Version="0.1.0" ModuleName="./Contents/Win_net8/Pkttc.NenDuong.dll" AppDescription="PKTTC Nen duong - phan lop dap" LoadOnAutoCADStartup="True">
+      <Commands GroupName="PKTTC_NENDUONG">
+        <Command Local="PKPL_THIETLAP" Global="PKPL_THIETLAP" />
+        <Command Local="PKPL_KIEM" Global="PKPL_KIEM" />
+        <Command Local="PKPL_TINH" Global="PKPL_TINH" />
+        <Command Local="PKPL_XOA" Global="PKPL_XOA" />
+        <Command Local="PKPL_XUAT" Global="PKPL_XUAT" />
+        <Command Local="PKPL_HANGLOAT" Global="PKPL_HANGLOAT" />
+        <Command Local="PKPL_NHANDANG" Global="PKPL_NHANDANG" />
+      </Commands>
+    </ComponentEntry>
+  </Components>
+</ApplicationPackage>

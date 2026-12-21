@@ -51,8 +51,8 @@ def momen(L, q, goi, R, lo_xo, Fl, n=40000):
     for (xl, _), f in zip(lo_xo, Fl): M -= f * np.clip(x - xl, 0, None)
     return x, -M
 
-def lo_xo_cua(dat, c, gd, s, gc, b):
-    dinh, toe, dd = dat.geom['el_top'], dat.toe, gd['day_dao']; Le = dd - toe
+def lo_xo_cua(dat, c, gd, s, gc, b, toe_el=None):
+    dinh, toe, dd = dat.geom['el_top'], (dat.toe if toe_el is None else toe_el), gd['day_dao']; Le = dd - toe
     lop = []
     ds = sorted(c['soils'], key=lambda K: -K['top'])
     for i, K in enumerate(ds):
@@ -89,8 +89,10 @@ def main():
     for gd in t['giai_doan']:
         for d in gd.get('goi_dan_hoi') or []:
             n += 1; sd = d['so_do']; e = next(x for x in gd['bao'] if x['so_do'] == sd)
-            q = lambda x: sum(dat.ap_luc(dinh - x, gd, sd)[:2]) if x <= L else 0.0             # p_w + p_a, bỏ p_p
-            goi = sorted(dinh - k['cao_do'] for k in gd['chong'] + gd['goi_them']); lx, lop, Le = lo_xo_cua(dat, c, gd, s, gc, b)
+            bot_el = e.get('goi_duoi') if e.get('goi_duoi') is not None else toe
+            L = dinh - bot_el
+            q = lambda x, _L=L: sum(dat.ap_luc(dinh - x, gd, sd)[:2]) if x <= _L else 0.0             # p_w + p_a, bỏ p_p
+            goi = sorted(dinh - k['cao_do'] for k in gd['chong'] + gd['goi_them']); lx, lop, Le = lo_xo_cua(dat, c, gd, s, gc, b, bot_el)
             moc = [dinh - z for z in [dat.mn, gd['nuoc_trong'], gd['day_dao']] + [K['top'] for K in dat.soils] + [K['bot'] for K in dat.soils] if 0 < dinh - z < L]
             # Khung v1.5: tầng chống, gối chèn bệ chỉ tì. Bỏ gối kéo lớn nhất rồi giải lại; gối đã bỏ mà cừ lại dịch vào phía hố tại đó thì cho làm việc lại
             bo = []

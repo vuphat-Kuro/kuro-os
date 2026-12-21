@@ -1856,6 +1856,10 @@ html[data-theme="dark"] .brand-mark { filter: invert(1) hue-rotate(180deg); }
                     <th class="v34-col" style="width:52px;" title="Độ sệt I_L (đất dính), để chọn nhóm theo Bảng A.1 TCVN 10304:2014. Chỉ dùng khi chọn gối đàn hồi (mục 2 (Phân tầng địa chất))">I_L</th>
                     <th class="v34-col" style="width:122px;" title="Nhóm đất theo Bảng A.1 TCVN 10304:2014 (hệ số tỷ lệ k của (A.1)). Chỉ dùng khi chọn gối đàn hồi (mục 2 (Phân tầng địa chất))">Nhóm Bảng A.1</th>
                     <th class="v34-col" style="width:70px;" title="Hệ số tỷ lệ k (kN/m⁴) của (A.1), anh chọn trong khoảng Bảng A.1. Chỉ dùng khi chọn gối đàn hồi (mục 2 (Phân tầng địa chất))">k (kN/m⁴)</th>
+                    <th class="v37-col" style="width:50px;" title="Đất phía TRONG hố đã xử lý (cọc CDM quy đổi): góc ma sát trong. Bỏ trống thì như phía ngoài (khung v1.6)">φ trong (°)</th>
+                    <th class="v37-col" style="width:54px;" title="Đất phía trong hố đã xử lý: lực dính (T/m²)">c trong</th>
+                    <th class="v37-col" style="width:54px;" title="Đất phía trong hố đã xử lý: dung trọng tự nhiên (T/m³)">γ trong</th>
+                    <th class="v37-col" style="width:54px;" title="Đất phía trong hố đã xử lý: dung trọng đẩy nổi (T/m³)">γ_đn trong</th>
                     <th style="width:34px;">Xóa</th>
                   </tr>
                 </thead>
@@ -2072,7 +2076,7 @@ html[data-theme="dark"] .brand-mark { filter: invert(1) hue-rotate(180deg); }
               </div>
               <div class="form-group">
                 <label title="Hình dạng vòng vây trên mặt bằng (Điều 7.3.2.10, 7.3.4.1)">Hình dạng mặt bằng:</label>
-                <select class="form-control" id="cfg_plan_shape"><option value="rect">Chữ nhật</option><option value="circle">Tròn</option></select>
+                <select class="form-control" id="cfg_plan_shape" onchange="v36ShapeChanged()" title="Hố dài 2 hàng cừ: a là khoảng cách tim hai hàng cừ, b là chiều dài đốt; hai đầu hở, chỉ dùng trên cạn (khung v1.6)"><option value="rect">Chữ nhật</option><option value="circle">Tròn</option><option value="strip">Hố dài 2 hàng cừ song song (đốt hầm, cống)</option></select>
               </div>
               <div class="form-group">
                 <label title="Hệ số vượt tải áp lực đất chủ động">Vượt tải đất n_a:</label>
@@ -2834,6 +2838,7 @@ function v34GdhSet(key, val) {
   const sp = currentConfig.sheet_pile; sp.gdh = sp.gdh || { on: false, s: 0.4, gc: 3, b: 1, a7: true };
   if (key === 'on') sp.gdh.on = !!val;
   else if (key === 'a7') sp.gdh.a7 = !!val;
+  else if (key === 'depth_mode') sp.gdh.depth_mode = (val === 't_min' ? 't_min' : 'toe');
   else { const n = parseFloat(val); if (isFinite(n) && n > 0) sp.gdh[key] = n; }
   v34RenderGdh(); renderSoilsTable();
   if (typeof calcResults !== 'undefined' && calcResults) runCalculation();
@@ -2858,6 +2863,12 @@ function v34RenderGdh() {
       <div class="form-group"><label title="γc là hệ số điều kiện làm việc trong C_z = k·z/γc (TCVN 10304:2014, công thức A.1, điều A.2). A.2 ghi γc = 3 cho cọc độc lập, không có trị số riêng cho tường cừ; đã chốt dùng 3 (10/11/2026). Tăng γc thì lò xo mềm hơn.">γc (A.2):</label>${num('gc', g.gc, 0.1, 70, 'Mặc định 3')}</div>
       <div class="form-group"><label title="Bề rộng dải tính (m); I_x của cừ tính trên mét dài nên lấy 1 m">Bề rộng dải b (m):</label>${num('b', g.b, 0.1, 70, 'Mặc định 1')}</div>
       <div class="form-group"><label style="display:flex; gap:4px; align-items:center;" title="Kiểm tra ổn định nền xung quanh theo (A.7), (A.8)"><input type="checkbox" ${g.a7 !== false ? 'checked' : ''} onchange="v34GdhSet('a7', this.checked)"> Kiểm tra (A.7)</label></div>
+    </div>
+    <div class="form-group" style="margin-bottom:6px;"><label title="Chọn phạm vi đặt lò xo nền dưới đáy đào">Phạm vi đặt lò xo nền:</label>
+      <select class="form-control" style="max-width:420px; display:inline-block;" onchange="v34GdhSet('depth_mode', this.value)">
+        <option value="toe" ${g.depth_mode !== 't_min' ? 'selected' : ''}>Đến chân (mũi) cọc ván thép (mặc định khung v1.4)</option>
+        <option value="t_min" ${g.depth_mode === 't_min' ? 'selected' : ''}>Theo chiều sâu ngàm tối thiểu t như gối cố định (Điều 7.3.5.3)</option>
+      </select>
     </div>
     <div class="pr-note"><b>γc</b> là hệ số điều kiện làm việc trong công thức hệ số nền <b>C_z = k·z/γc</b> (TCVN 10304:2014, A.1). Căn cứ: điều A.2 ghi <b>γc = 3 đối với cọc độc lập</b>; tiêu chuẩn không có trị số riêng cho tường cừ, anh đã chốt dùng 3 (10/11/2026). Không đo từ đất: tăng γc thì lò xo mềm hơn (chuyển vị lớn hơn), giảm γc thì cứng hơn; đổi khỏi 3 phải có căn cứ riêng của hồ sơ. <b>s</b>: khoảng cách giữa các lò xo (tiêu chuẩn không quy định, kết quả có kiểm hội tụ theo s/2). <b>b</b>: bề rộng dải tính, lấy 1 m vì I_x của cừ tính trên mét dài.</div>
     <div class="pr-note">Hệ số k nhập ở bảng lớp đất (cột <b>k</b>, theo nhóm Bảng A.1 bên dưới). Tải lên cừ: áp lực chủ động phía sau và áp lực nước, đất bị động phía hố thay bằng lò xo chỉ chịu nén. Chuyển vị cừ kiểm theo L/400 (L: đoạn giữa các gối), không kiểm góc xoay. Kết quả có kiểm hội tụ theo s/2, ngưỡng 1%. Các giả thiết xem khung v1.4 (dự thảo), phần C.</div>
@@ -2900,6 +2911,7 @@ function renderSoilsTable() {
         <td style="text-align:center;"><input type="checkbox" ${s.t_min_2m ? 'checked' : ''} onchange="updateSoil(${idx}, 't_min_2m', this.checked)"></td>
         <td style="text-align:center;"><input type="checkbox" ${s.is_weak ? 'checked' : ''} onchange="updateSoil(${idx}, 'is_weak', this.checked)"></td>
         ${v34SoilCells(s, idx)}
+        ${V37_KEYS.map(k => `<td><input type="number" step="0.01" class="form-control text-center" value="${v37Has(s['in_' + k]) ? s['in_' + k] : ''}" placeholder="như ngoài" onchange="updateSoilIn(${idx}, '${k}', this.value)" style="width:54px;"></td>`).join('')}
         <td style="text-align:center;">
           <button type="button" class="btn btn-danger btn-sm" onclick="deleteSoilLayerRow(${idx})" style="padding:2px 6px; font-size:11px;" title="Xóa lớp đất này">✕</button>
         </td>
@@ -2916,6 +2928,12 @@ function toggleSoilType(idx) {
   }
 }
 
+function updateSoilIn(idx, key, txt) {
+  const s = currentConfig.soils[idx]; if (!s) return;
+  const v = parseFloat(String(txt).replace(',', '.'));
+  if (isFinite(v)) s['in_' + key] = v; else delete s['in_' + key];
+  updateLiveInputDiagram();
+}
 function updateSoil(idx, key, val) {
   if (currentConfig.soils[idx]) {
     currentConfig.soils[idx][key] = val;
@@ -3714,6 +3732,7 @@ function ensureStrutPlanConfig(st, geom) {
   if (!st.plan_config.joint_v1) { ['waler_connection', 'intersection_connection', 'corner_connection', 'brace_strut_connection', 'brace_waler_connection'].forEach(k => { st.plan_config[k] = 'rigid'; }); st.plan_config.joint_v1 = true; }
   ['waler_connection', 'intersection_connection', 'corner_connection', 'brace_strut_connection', 'brace_waler_connection'].forEach(k => { if (st.plan_config[k] !== 'hinged' && st.plan_config[k] !== 'rigid') st.plan_config[k] = 'rigid'; });
   if (!st.plan_config.bc_v14) { st.plan_config.corner_support_type = "self_eq"; st.plan_config.bc_v14 = true; } // G2 Đợt 2
+  if (geom && geom.plan_shape === 'strip') v36NormStrip(currentConfig); // khung v1.6: hố 2 hàng cừ không có thanh chéo góc
   syncKingPostFEMState(st, geom);
 }
 
@@ -3724,7 +3743,7 @@ function ensureStrutPlanConfig(st, geom) {
 function v30ParseSteps(str) { return String(str === undefined || str === null ? '' : str).split(/[;,\s]+/).map(Number).filter(v => isFinite(v) && v > 0); }
 function v31Steps(cfg) {
   const out = { 1: [], 2: [], 3: [], 4: [] };
-  if (!cfg) return out;
+  if (!cfg || v36Strip()) return out; // khung v1.6: hố 2 hàng cừ không có góc
   if (cfg.corner_braces && typeof cfg.corner_braces === 'object') {
     [1, 2, 3, 4].forEach(c => { out[c] = (cfg.corner_braces[c] || []).map(t => ({ dx: Number(t.dx), dy: Number(t.dy) })).filter(t => t.dx > 0 && t.dy > 0); });
     return out;
@@ -5489,6 +5508,7 @@ function v11MigrateFields(c) {
   if (c.geometry.footing_b === undefined) c.geometry.footing_b = 0;
   if (c.sheet_pile.gamma_M === undefined) c.sheet_pile.gamma_M = 1.0;
   if (c.sheet_pile.strut_fy === undefined) c.sheet_pile.strut_fy = 2350.0;
+  v36NormStrip(c); // khung v1.6
   (c.soils || []).forEach(s => {
     if (s.gamma_s > 0 && s.e > 0) s.gamma_dn = Math.round(((s.gamma_s - 1.0) / (1 + s.e)) * 10000) / 10000; // (D.2) [D1]
     if (s.sand_class === undefined) s.sand_class = "silty";
@@ -6167,6 +6187,7 @@ function generateAndSolve2DPlanFrame(planConfig, geom, R_reaction, opts) {
   const b = v15FrameDims(geom, planConfig).b;
   const q_line = 1.10 * Math.max(0, R_reaction || 0); // T/m, he so 1,1 theo (7-15)
   
+  const strip = v36Strip(); // khung v1.6: hố 2 hàng cừ, chỉ có hai vành đai trái, phải (dọc cạnh b) và văng ngang; hai đầu vành đai hẫng tự do
   const y_struts = calculateStrutPositions(b, planConfig.strut_x_spacing_mode, planConfig.strut_x_spacing, planConfig.strut_x_s_end, planConfig.strut_x_custom);
   const x_struts = planConfig.has_strut_y ? calculateStrutPositions(a, planConfig.strut_y_spacing_mode, planConfig.strut_y_spacing, planConfig.strut_y_s_end, planConfig.strut_y_custom) : [];
   // Thanh chống khuỷu 45° ở đầu văng (bản vẽ T11): kneeX = tuyến văng ngang có khuỷu tới vành đai trái/phải, kneeY = tuyến văng dọc có khuỷu tới vành đai trên/dưới
@@ -6200,7 +6221,7 @@ function generateAndSolve2DPlanFrame(planConfig, geom, R_reaction, opts) {
   
   const bottomX = [0];
   v31AllFeet(cbr).xs.forEach(x => bottomX.push(x, a - x));
-  x_struts.forEach(x => bottomX.push(x));
+  if (!strip) x_struts.forEach(x => bottomX.push(x));
   kneeY.forEach(x => { if (x - kLx > 0.05) bottomX.push(x - kLx); if (x + kLx < a - 0.05) bottomX.push(x + kLx); });
   bottomX.push(a);
   const sortedBottomX = Array.from(new Set(bottomX)).sort((m, n) => m - n);
@@ -6209,7 +6230,7 @@ function generateAndSolve2DPlanFrame(planConfig, geom, R_reaction, opts) {
   const rightY = [0];
   v31AllFeet(cbr).ys.forEach(y => rightY.push(y, b - y));
   y_struts.forEach(y => rightY.push(y));
-  kneeX.forEach(y => { if (y - kLy > 0.05) rightY.push(y - kLy); if (y + kLy < b - 0.05) rightY.push(y + kLy); });
+  kneeX.forEach(y => { const lo = strip ? -0.02 : 0.05, hi = strip ? b + 0.02 : b - 0.05; if (y - kLy > lo) rightY.push(Math.max(0, y - kLy)); if (y + kLy < hi) rightY.push(Math.min(b, y + kLy)); });
   rightY.push(b);
   const sortedRightY = Array.from(new Set(rightY)).sort((m, n) => m - n);
   const rightNodes = sortedRightY.map(y => addNode(a, y, 'waler_right'));
@@ -6232,7 +6253,7 @@ function generateAndSolve2DPlanFrame(planConfig, geom, R_reaction, opts) {
   // J1: liên kết giữa các cấu kiện (mặc định cứng). 'hinged' = nhả xoay tại đầu thanh, 'rigid' = truyền mômen.
   const jt = k => (planConfig[k] === 'hinged' ? 'hinged' : 'rigid');
   const cornerSet = new Set([c0, c1, c2, c3]);
-  const walerRel = (n1, n2) => { if (jt('corner_connection') !== 'hinged') return 'none'; const sT = cornerSet.has(n1), eT = cornerSet.has(n2); return sT && eT ? 'both' : (sT ? 'start' : (eT ? 'end' : 'none')); };
+  const walerRel = (n1, n2) => { if (strip || jt('corner_connection') !== 'hinged') return 'none'; const sT = cornerSet.has(n1), eT = cornerSet.has(n2); return sT && eT ? 'both' : (sT ? 'start' : (eT ? 'end' : 'none')); };
   const relOf = (hs, he) => hs && he ? 'both' : (hs ? 'start' : (he ? 'end' : 'none'));
 
   function getSectionProps(secMap, name, orient) {
@@ -6264,8 +6285,8 @@ function generateAndSolve2DPlanFrame(planConfig, geom, R_reaction, opts) {
   const braceProps = getSectionProps(STRUT_SECTIONS, planConfig.corner_brace_profile, planConfig.corner_brace_orient);
   
   const elements = [];
-  
-  for (let k = 0; k < bottomNodes.length - 1; k++) {
+
+  for (let k = 0; k < (strip ? 0 : bottomNodes.length - 1); k++) {
     elements.push({
       node1: bottomNodes[k], node2: bottomNodes[k+1],
       type: 'waler', name: 'Dầm biên dưới ' + (k+1), profile: planConfig.waler_profile, orient: planConfig.waler_orient,
@@ -6283,7 +6304,7 @@ function generateAndSolve2DPlanFrame(planConfig, geom, R_reaction, opts) {
       q: q_line, q_self: walerProps.q_self, release: walerRel(rightNodes[k], rightNodes[k+1])
     });
   }
-  for (let k = 0; k < topNodes.length - 1; k++) {
+  for (let k = 0; k < (strip ? 0 : topNodes.length - 1); k++) {
     elements.push({
       node1: topNodes[k], node2: topNodes[k+1],
       type: 'waler', name: 'Dầm biên trên ' + (k+1), profile: planConfig.waler_profile, orient: planConfig.waler_orient,
@@ -6349,7 +6370,7 @@ function generateAndSolve2DPlanFrame(planConfig, geom, R_reaction, opts) {
   
   if (planConfig.has_strut_y && x_struts.length > 0) {
     x_struts.forEach((x, i) => {
-      const pts = [{ s: 0, n: addNode(x, 0), k: 'w' }, { s: b, n: addNode(x, b), k: 'w' }];
+      const pts = strip ? [] : [{ s: 0, n: addNode(x, 0), k: 'w' }, { s: b, n: addNode(x, b), k: 'w' }];
       y_struts.forEach((y, j) => pts.push({ s: y, n: gridNodeMap[i][j], k: 'g' }));
       if (kneeY.some(v => Math.abs(v - x) < 1e-6)) { pts.push({ s: kLy, n: addNode(x, kLy), k: 'k' }); pts.push({ s: b - kLy, n: addNode(x, b - kLy), k: 'k' }); }
       pts.sort((p, r) => p.s - r.s);
@@ -6379,14 +6400,23 @@ function generateAndSolve2DPlanFrame(planConfig, geom, R_reaction, opts) {
     const kneeProps = getSectionProps(STRUT_SECTIONS, planConfig.knee_brace_profile, planConfig.knee_brace_orient);
     const addKnee = (p1, p2, name) => elements.push({ node1: addNode(p1[0], p1[1]), node2: addNode(p2[0], p2[1]), type: 'brace', name, profile: planConfig.knee_brace_profile, orient: planConfig.knee_brace_orient,
       A: kneeProps.A, E: kneeProps.E, I: kneeProps.I_in, W: kneeProps.W_in, I_out: kneeProps.I_out, W_out: kneeProps.W_out, i_in: kneeProps.i_in, i_out: kneeProps.i_out, q: 0, q_self: kneeProps.q_self, release: relOf(jt('brace_strut_connection') === 'hinged', jt('brace_waler_connection') === 'hinged'), knee: true });
-    kneeX.forEach(y => [[0, kLx], [a, a - kLx]].forEach(([xw, xs]) => [-1, 1].forEach(sg => { const yw = y + sg * kLy; if (yw > 0.05 && yw < b - 0.05) addKnee([xs, y], [xw, yw], `Chống khuỷu văng ngang y=${y}m (${xw === 0 ? 'trái' : 'phải'}, ${sg < 0 ? 'dưới' : 'trên'})`); })));
+    kneeX.forEach(y => [[0, kLx], [a, a - kLx]].forEach(([xw, xs]) => [-1, 1].forEach(sg => { const yw = y + sg * kLy, lo = strip ? -0.02 : 0.05, hi = strip ? b + 0.02 : b - 0.05; if (yw > lo && yw < hi) addKnee([xs, y], [xw, Math.max(0, Math.min(b, yw))], `Chống khuỷu văng ngang y=${y}m (${xw === 0 ? 'trái' : 'phải'}, ${sg < 0 ? 'dưới' : 'trên'})`); })));
     kneeY.forEach(x => [[0, kLy], [b, b - kLy]].forEach(([yw0, ys]) => [-1, 1].forEach(sg => { const xw = x + sg * kLx; if (xw > 0.05 && xw < a - 0.05) addKnee([x, ys], [xw, yw0], `Chống khuỷu văng dọc x=${x}m (${yw0 === 0 ? 'dưới' : 'trên'}, ${sg < 0 ? 'trái' : 'phải'})`); })));
   }
 
-  const cornerSupType = planConfig.corner_support_type || 'self_eq';
+  const cornerSupType = strip ? 'self_eq' : (planConfig.corner_support_type || 'self_eq');
   const fixCornerTheta = (cornerSupType === 'fixed_6dof' || cornerSupType === 'fixed_inplane');
   let supports, bc_desc;
-  if (cornerSupType === 'self_eq') {
+  if (strip) {
+    // Khung v1.6: hai vành đai chịu tải bằng nhau, ngược chiều, tự cân bằng qua thanh chống; chỉ khử 3 bậc chuyển vị cứng.
+    // Thanh chống nối khớp với vành đai thì hệ hai vành đai và thanh chống một phương là hệ biến hình theo phương dọc tuyến (hình bình hành): ghim thêm u tại C4 để giải được và báo cảnh báo cấu tạo.
+    supports = [
+      { node: c0, fix_u: true, fix_v: true, fix_theta: false, cornerType: 'self_eq' },
+      { node: c1, fix_u: false, fix_v: true, fix_theta: false, cornerType: 'self_eq' }
+    ];
+    if (jt('waler_connection') === 'hinged') supports.push({ node: c3, fix_u: true, fix_v: false, fix_theta: false, cornerType: 'self_eq' });
+    bc_desc = 'hố 2 hàng cừ: tự cân bằng qua thanh chống (chỉ khử 3 bậc chuyển vị cứng)' + (supports.length > 2 ? '; thanh chống nối khớp nên ghim thêm u tại đầu vành đai trái để hệ không biến hình dọc tuyến' : '');
+  } else if (cornerSupType === 'self_eq') {
     // G2 (Đợt 2): khung kín chịu tải 4 cạnh tự cân bằng; chỉ khử 3 bậc chuyển vị cứng nên phản lực gối xấp xỉ 0
     supports = [
       { node: c0, fix_u: true, fix_v: true, fix_theta: false, cornerType: 'self_eq' },
@@ -6586,6 +6616,21 @@ function v11SoilAt(el) {
   return soils.length ? soils[soils.length - 1] : { name: "Chưa khai báo", gamma: 1.8, gamma_dn: 0.8, phi: 20, c: 0, type_group: "cohesionless" };
 }
 function v11IsCoh(s) { return s && s.type_group === "cohesive"; }
+// Khung v1.6 (anh chốt 16/12/2026): đất phía TRONG hố đã xử lý (cọc CDM quy đổi) khác đất phía ngoài. Lớp đất khai thêm in_phi, in_c, in_gamma, in_gamma_dn (bỏ trống = như ngoài hố).
+// Dùng cho áp lực bị động và ứng suất đứng phía trong hố; áp lực chủ động phía ngoài giữ nguyên số liệu lớp. Quy đổi CDM do người dùng khai, TCVN 11815 không có quy đổi này.
+const V37_KEYS = ['phi', 'c', 'gamma', 'gamma_dn'], V37_CACHE = new Map();
+function v37Has(x) { return x !== undefined && x !== null && x !== '' && isFinite(Number(x)); }
+function v37HasIn(s) { return !!s && V37_KEYS.some(k => v37Has(s['in_' + k])); }
+function v37Alt(s) {
+  if (!v37HasIn(s)) return null;
+  const g = k => v37Has(s['in_' + k]) ? Number(s['in_' + k]) : s[k], sig = [g('phi'), g('c'), g('gamma'), g('gamma_dn'), s.name, s.type_group, s.top, s.bot].join('|'), old = V37_CACHE.get(s);
+  if (old && old.sig === sig) return old.obj;
+  const obj = Object.assign({}, s, { name: s.name + ' (đã xử lý, phía trong hố)', phi: g('phi'), c: g('c'), gamma: g('gamma'), gamma_dn: g('gamma_dn'), gamma_s: 0, e: 0, _alt: true });
+  V37_CACHE.set(s, { sig, obj }); return obj;
+}
+function v37In(s) { return v37Alt(s) || s; }
+// Danh sách lớp đất cho bảng thuyết minh: lớp gốc (từ trên xuống) rồi các lớp đã xử lý phía trong hố
+function v37SoilsAll(c) { const base = [...c.soils].sort((a, b) => b.top - a.top); return base.concat(base.map(v37Alt).filter(x => x)); }
 function v11Ka(phi) { const r = phi * Math.PI / 180; return Math.pow(Math.tan(Math.PI / 4 - r / 2), 2); }
 function v11Kp(phi) { const r = phi * Math.PI / 180; return Math.pow(Math.tan(Math.PI / 4 + r / 2), 2); }
 
@@ -6618,8 +6663,8 @@ function v11SigmaIn(el, dredgeEl, waterInEl) {
   if (el >= dredgeEl) return 0;
   let sig = 0;
   const soils = [...currentConfig.soils].sort((a, b) => b.top - a.top);
-  for (const s of soils) {
-    const top = Math.min(s.top, dredgeEl), bot = Math.max(s.bot, el);
+  for (const s0 of soils) {
+    const s = v37In(s0), top = Math.min(s.top, dredgeEl), bot = Math.max(s.bot, el);
     if (top <= bot) continue;
     const above = Math.max(0, top - Math.max(bot, waterInEl)); // B1 (07/11/2026): phần lớp nằm trên mực nước trong hố
     sig += s.gamma * above + s.gamma_dn * ((top - bot) - above);
@@ -6721,17 +6766,17 @@ function v11Pressures(el, ctx, scheme) {
     if (scheme === "clay2" && inClayZone) {
       // Sơ đồ 2 (7.3.2.6) phía trong: cột nước trong hố làm phụ tải; lớp không thấm dùng γ tự nhiên (khung v1.5, thay D1)
       sigIn = hyd.gamma_w * Math.max(0, ctx.waterInEl - Math.min(ctx.dredgeEl, clayTop)); // B7 (07/11/2026): cột nước trong hố đến mặt lớp không thấm
-      [...currentConfig.soils].sort((a, b) => b.top - a.top).forEach(s2 => {
-        const t = Math.min(s2.top, ctx.dredgeEl), b = Math.max(s2.bot, el);
+      [...currentConfig.soils].sort((a, b) => b.top - a.top).forEach(s20 => {
+        const s2 = v37In(s20), t = Math.min(s2.top, ctx.dredgeEl), b = Math.max(s2.bot, el);
         if (t > b) {
           if (s2.top <= clayTop + 1e-9) sigIn += s2.gamma * (t - b); // lớp không thấm nằm dưới mực nước
           else { const ab = Math.max(0, t - Math.max(b, ctx.waterInEl)); sigIn += s2.gamma * ab + s2.gamma_dn * ((t - b) - ab); } // B2 (07/11/2026)
         }
       });
     }
-    const Kp = v11Kp(s.phi);
+    const sP = v37In(s), Kp = v11Kp(sP.phi); // khung v1.6: đất phía trong hố có thể đã xử lý
     // Phụ lục D mục 13 (tr. 151): lớp bề mặt phía bị động, lực dính giảm bậc nhất từ trị số đầy đủ ở độ sâu 1 m về 0 tại mặt đất (đáy đào). Khung v1.5.
-    pp = sigIn * Kp + (v11IsCoh(s) ? 2 * s.c * v35CFac(ctx.dredgeEl - el) * Math.sqrt(Kp) : 0);
+    pp = sigIn * Kp + (v11IsCoh(sP) ? 2 * sP.c * v35CFac(ctx.dredgeEl - el) * Math.sqrt(Kp) : 0);
   }
   return {
     pa: lf.na * pa,
@@ -6757,6 +6802,92 @@ function v11Integrate(fn, elBot, elTop, n) {
   return out;
 }
 
+// =========================================================================
+// KHUNG v1.6 (anh Nghĩa duyệt 16/12/2026): HỐ DÀI 2 HÀNG CỪ SONG SONG (geometry.plan_shape = 'strip'), ví dụ một đốt hầm, cống hộp
+//   pit_a = khoảng cách tim hai hàng cừ (bề rộng hố); pit_b = chiều dài đốt dọc tuyến; hai đầu đốt hở.
+//   Tường cừ vẫn tính theo 1 m dài như vòng vây. Khác vòng vây khép kín: không giảm t (7.3.4.1, 7.3.5.2), m độ bền cừ = 1,0 (7.3.2.10),
+//   khung chống có hai vành đai dọc hai hàng cừ, thanh chống ngang và (khi khai) văng dọc nối các thanh chống cùng cột chống tạm, không có cọc góc và thanh chéo góc, chu vi ma sát bịt đáy C = 2·pit_b.
+//   Hai vách có thể khác phụ tải và cao độ mặt đất: vách A là số liệu chính; vách B lấy phụ tải có side 'B' hoặc 'AB' và side_b.el_ground.
+// =========================================================================
+function v36Strip(c) { c = c || currentConfig; return !!(c && c.geometry && c.geometry.plan_shape === 'strip'); }
+let v36Side = 'A';
+function v36Has(x) { return x !== null && x !== undefined && x !== '' && isFinite(Number(x)); }
+// Hai vách khác nhau khi có phụ tải khai riêng một vách hoặc mặt đất vách B khác vách A (gọi ở trạng thái vách A)
+function v36TwoSides(c) {
+  c = c || currentConfig; if (!v36Strip(c)) return false;
+  const gB = c.side_b && c.side_b.el_ground;
+  return (c.surcharges || []).some(it => it.side === 'A' || it.side === 'B') || (v36Has(gB) && Math.abs(Number(gB) - v11GroundEl()) > 1e-9);
+}
+// Địa tầng vách B: cắt các lớp đến cao độ mặt đất vách B; mặt đất B cao hơn thì kéo đỉnh lớp trên cùng lên [GIẢ THIẾT: phần cao hơn có chỉ tiêu của lớp trên cùng]
+function v36SoilsB(c) {
+  const gB = c.side_b && c.side_b.el_ground, soils = [...(c.soils || [])].sort((p, q) => q.top - p.top);
+  if (!v36Has(gB) || !soils.length) return c.soils;
+  const g = Number(gB);
+  if (g >= soils[0].top) return soils.map((s, i) => i === 0 ? { ...s, top: g } : s);
+  return soils.filter(s => s.bot < g - 1e-9).map(s => s.top > g ? { ...s, top: g } : s);
+}
+// Chạy fn với số liệu vách B rồi trả lại nguyên trạng
+function v36AsSideB(fn) {
+  const c = currentConfig, keep = c.soils;
+  c.soils = v36SoilsB(c); v36Side = 'B'; v13BandCache = null;
+  try { return fn(); } finally { c.soils = keep; v36Side = 'A'; v13BandCache = null; }
+}
+// Phản lực chi phối của hai vách: từng gối lấy trị tuyệt đối lớn hơn, giữ cả hai trị để báo phần chênh
+function v36GovReactions(ra, rb) {
+  return ra.map(x => { const y = (rb || []).find(z => z.name === x.name); const g = (y && Math.abs(y.R) > Math.abs(x.R) + 1e-9) ? y : x; return { ...g, R_A: x.R, R_B: y ? y.R : null, side: g === x ? 'A' : 'B' }; });
+}
+// Cao độ các gối chèn hoặc mặt đắp trả giữa kết cấu và cừ, từ thấp lên cao: đỉnh bệ hoặc đỉnh bản đáy (footing.el_top) và danh sách footing.wedge_els, ví dụ "-4,5; -1,0"
+function v36Wedges(c) {
+  c = c || currentConfig; const ft = c.footing || {}, out = [];
+  if (v36Has(ft.el_top)) out.push(Number(ft.el_top));
+  if (v36Strip(c)) String(ft.wedge_els === undefined || ft.wedge_els === null ? '' : ft.wedge_els).split(/[;\s]+/).map(s => parseFloat(s.replace(',', '.'))).filter(isFinite).forEach(v => { if (!out.some(x => Math.abs(x - v) < 1e-6)) out.push(v); });
+  return out.sort((p, q) => p - q);
+}
+function v36WedgeSup(els) { const ft = currentConfig.footing || {}; return els.map(el => ({ name: (v36Has(ft.el_top) && Math.abs(el - Number(ft.el_top)) < 1e-6) ? 'Chèn bệ' : `Chèn ${el.toFixed(2)}`, el })); }
+// Vành đai hố 2 hàng cừ: dầm liên tục gối tại các thanh chống, hai đầu hẫng tự do (không có vành đai đầu hố đỡ). Phương trình ba mômen với mômen hai gối biên đã biết = -q·c²/2.
+function v36OverhangBeam(len, pts, q) {
+  const xs = [...new Set(pts.filter(x => x > 1e-9 && x < len - 1e-9).map(x => +x.toFixed(4)))].sort((p, r) => p - r);
+  const m = xs.length; if (m < 1) return null;
+  const c1 = xs[0], c2 = len - xs[m - 1], L = []; for (let i = 0; i < m - 1; i++) L.push(xs[i + 1] - xs[i]);
+  const M = new Array(m).fill(0); M[0] = -q * c1 * c1 / 2; M[m - 1] = m === 1 ? -q * Math.max(c1, c2) * Math.max(c1, c2) / 2 : -q * c2 * c2 / 2;
+  if (m > 2) {
+    const n = m - 2, a = [], b = [], c = [], d = [];
+    for (let k = 1; k <= n; k++) { a.push(L[k - 1]); b.push(2 * (L[k - 1] + L[k])); c.push(L[k]); d.push(-q * (Math.pow(L[k - 1], 3) + Math.pow(L[k], 3)) / 4); }
+    d[0] -= a[0] * M[0]; d[n - 1] -= c[n - 1] * M[m - 1];
+    for (let i = 1; i < n; i++) { const w = a[i] / b[i - 1]; b[i] -= w * c[i - 1]; d[i] -= w * d[i - 1]; }
+    const sol = new Array(n); sol[n - 1] = d[n - 1] / b[n - 1];
+    for (let i = n - 2; i >= 0; i--) sol[i] = (d[i] - c[i] * sol[i + 1]) / b[i];
+    for (let k = 1; k <= n; k++) M[k] = sol[k - 1];
+  }
+  const R = xs.map((_, k) => {
+    if (m === 1) return q * len;
+    let r = (k === 0 ? q * c1 : 0) + (k === m - 1 ? q * c2 : 0);
+    if (k > 0) r += q * L[k - 1] / 2 + (M[k - 1] - M[k]) / L[k - 1];
+    if (k < m - 1) r += q * L[k] / 2 + (M[k + 1] - M[k]) / L[k];
+    return r;
+  });
+  let Mspan = 0;
+  for (let i = 0; i < m - 1; i++) {
+    const x0 = Math.min(L[i], Math.max(0, L[i] / 2 + (M[i + 1] - M[i]) / (q * L[i] || 1e-9)));
+    Mspan = Math.max(Mspan, M[i] + (M[i + 1] - M[i]) * x0 / L[i] + q * x0 * (L[i] - x0) / 2);
+  }
+  const Msup = Math.max(0, ...M.map(v => -v));
+  return { xs, L, M, R, Mspan, Msup, Mmax: Math.max(Mspan, Msup), c1, c2, unbalanced: m === 1 && Math.abs(c1 - c2) > 1e-6 };
+}
+// Đổi dạng mặt bằng trên màn nhập: chuẩn hóa rồi vẽ lại các bảng nhập phụ thuộc dạng hố
+function v36ShapeChanged() {
+  syncFormToConfig(); v11MigrateFields(currentConfig); syncConfigToForm();
+  v13RenderAll(); renderStrutsTable(); updateLiveInputDiagram();
+  if (typeof calcResults !== 'undefined' && calcResults) runCalculation();
+}
+// Chuẩn hóa cấu hình khi chọn hố 2 hàng cừ: không khép kín, không văng dọc, không thanh chéo góc
+function v36NormStrip(c) {
+  if (!v36Strip(c)) return;
+  c.geometry.closed = false;
+  c.side_b = c.side_b || { el_ground: null };
+  (c.struts || []).forEach(st => { const pc = st.plan_config; if (!pc) return; if (pc.corner_brace_mode !== 'none') pc.corner_brace_mode = 'none'; if (pc.corner_support_type !== 'self_eq') pc.corner_support_type = 'self_eq'; });
+}
+
 // ---------- Các hệ số tra theo điều kiện (Module 4.2) ----------
 function v11Coefficients() {
   const c = currentConfig, geom = c.geometry, hyd = c.hydrology, sp = c.sheet_pile;
@@ -6769,6 +6900,7 @@ function v11Coefficients() {
   const eta_w = weak ? (nStruts > 0 ? 0.8 : 0.7) : 1.0;
   let m_str = 1.0, m_str_ref = "Điều 4.3.5 (trường hợp còn lại)";
   if (geom.plan_shape === "circle") { m_str = 1.15; m_str_ref = "Điều 7.3.2.10 (vòng vây tròn)"; }
+  else if (geom.plan_shape === "strip") { m_str_ref = "Điều 7.3.2.10: hố 2 hàng cừ không khép kín, lấy 1,0 (khung v1.6)"; }
   else if (Math.max(geom.pit_a, geom.pit_b) < 5.0 && nStruts > 0) { m_str = 1.10; m_str_ref = "Điều 7.3.2.10 (cừ dài < 5 m, khép kín chữ nhật, có tầng chống)"; }
   const gammaM = sp.gamma_M !== undefined ? sp.gamma_M : 1.0;
   const fyd = sp.R / gammaM;
@@ -6826,7 +6958,7 @@ function v11OverturnAt(toeEl, ctx, stageScheme, pivotEl, m, pScheme) {
     const holdExtra = use717 ? WxR : term;
     const M1 = Ma + Math.max(0, MwBelow) + Math.max(0, -MwAbove);
     const Mg = Mn + holdExtra;
-    return { M1, Mg, Mn, M_upper_a: aboveA, M_upper_B: aboveB, M_w_below: MwBelow, M_w_above: MwAbove, WxR, formula: use717 ? "(7-17)" : "(7-16)", ratio: M1 / Math.max(1e-6, m * Mg) };
+    return { M1, Mg, Mn, Ma_below: Ma, M_upper_a: aboveA, M_upper_B: aboveB, M_w_below: MwBelow, M_w_above: MwAbove, WxR, formula: use717 ? "(7-17)" : "(7-16)", ratio: M1 / Math.max(1e-6, m * Mg) };
   }
   if (stageScheme === "S2") {
     // Q1 (07/11/2026): M1 = chủ động + hiệu mômen nước (ngoài - trong) khi dương; Mg = bị động + |hiệu| khi âm (Hình 7.13)
@@ -6953,9 +7085,9 @@ function calculateModuleB_BaseStability() {
   let K_I4 = null, K_I8 = null;
   const heave_applies = v11IsCoh(soil_bottom);
   if (heave_applies) {
-    const B = Math.min(geom.pit_a, geom.pit_b);
+    const B = v36Strip() ? geom.pit_a : Math.min(geom.pit_a, geom.pit_b); // khung v1.6: hố 2 hàng cừ, B là khoảng cách hai hàng cừ
     const T = Math.max(0.01, dredge - soil_bottom.bot);
-    const B1 = Math.min(Math.sqrt(B / 2), T);
+    const B1 = Math.min(B / Math.SQRT2, T); // khung v1.6 (anh chốt 16/12/2026): B1 theo Hình I1, I2 TCVN 10400 Phụ lục I = B/√2, không theo chữ (B/2)^0,5
     const H = Math.max(0, ground - dredge), H1 = Math.max(0, hyd.mntc - ground), D = t_embed, alpha = (geom.alpha_I > 0 ? geom.alpha_I : 0.5); // 3D-32 (09/11/2026): α có ô nhập
     const Cu = soil_bottom.c, gbh = soil_bottom.gamma, gn = hyd.gamma_w;
     const denI4 = (gbh - gn) * H * B1 + gn * H1 * B1;
@@ -6999,7 +7131,7 @@ function calculateModuleA_SealSlab() {
   const K = geom.K_dn !== undefined ? geom.K_dn : 1.05;
   const A_pile = (geom.n_bored || 0) * Math.PI * Math.pow(geom.d_bored / 2, 2); // diện tích cọc khoan nhồi chiếm chỗ trong hố
   const F = Math.max(1.0, geom.pit_a * geom.pit_b - A_pile);  // diện tích hiệu dụng F_hm = a×b - n×π×D²/4 (I10, bảng tính T11-T12)
-  const C = 2 * (geom.pit_a + geom.pit_b);                    // chu vi khung vây theo tim cừ (I13)
+  const C = v36Strip() ? 2 * geom.pit_b : 2 * (geom.pit_a + geom.pit_b); // chu vi khung vây theo tim cừ (I13); khung v1.6: hố 2 hàng cừ chỉ có hai hàng dài pit_b
   const u = Math.PI * geom.d_bored;                            // chu vi 1 cọc móng
   const H0 = Math.max(0.0, hyd.mntc - geom.el_seal_top);      // MNTC đến mặt trên bịt đáy
   const Slope_P_dn = hyd.beta * hyd.gamma_w * F * lf.nw;
@@ -7079,7 +7211,7 @@ function calculateStageOverturning(stageNum, pivotStrut, waterInsideEl, dredgeEl
       // Q1 (07/11/2026): hiệu mômen nước ngoài - trong phía trên trục (Hình 7.13)
       const r = v11Integrate(el => { const p = v11Pressures(el, ctx, ps); return { f: 0, m: p.pa * (el - axis) }; }, axis, geom.el_top);
       const Mw = v11Integrate(el => { const p = v11Pressures(el, ctx, ps); return { f: 0, m: (p.pw_out - p.pw_in) * (el - axis) }; }, axis, geom.el_top).M;
-      const sToe = v11SoilAt(geom.el_toe + 0.01);
+      const sToe = v37In(v11SoilAt(geom.el_toe + 0.01));
       const pmax = currentConfig.load_factors.nb * v11SigmaOut(geom.el_toe) * v11Kp(sToe.phi);
       const L = Math.max(0, axis - geom.el_toe);
       const M1s = r.M + Math.max(0, Mw);
@@ -7090,7 +7222,7 @@ function calculateStageOverturning(stageNum, pivotStrut, waterInsideEl, dredgeEl
       if (t0 !== null) {
         const elp = dredgeEl - t0;
         const ov = v11OverturnAt(elp, ctx, "S1", null, 0.95, ps);
-        const s0 = v11SoilAt(elp);
+        const s0 = v37In(v11SoilAt(elp));
         const Pn = currentConfig.load_factors.nb * (v11SigmaOut(elp) * v11Kp(s0.phi) + (v11IsCoh(s0) ? 2 * s0.c * Math.sqrt(v11Kp(s0.phi)) : 0));
         const En_net = ov.F_in - ov.F_out;               // E'n = En - (Ea + EB)  (7-12)
         dt = Pn > 0 ? Math.max(0, En_net) / (2 * Pn) : 0; // (7-11)
@@ -7114,7 +7246,7 @@ function calculateStageOverturning(stageNum, pivotStrut, waterInsideEl, dredgeEl
   });
 
   let red = 1.0, red_ref = "";
-  if (schemeS !== "S1" && geom.closed !== false) {
+  if (schemeS !== "S1" && geom.closed !== false && geom.plan_shape !== "strip") { // khung v1.6: hố 2 hàng cừ không khép kín, không giảm t
     if (geom.plan_shape === "circle" && (geom.radius || 99) < 5) { red = 0.85; red_ref = "giảm 15% (vòng tròn R < 5 m, 7.3.4.1)"; }
     else if (geom.plan_shape !== "circle" && Math.max(geom.pit_a, geom.pit_b) < 5) { red = 0.90; red_ref = "giảm 10% (chữ nhật cạnh < 5 m, 7.3.4.1)"; }
   }
@@ -7138,7 +7270,7 @@ function calculateStageOverturning(stageNum, pivotStrut, waterInsideEl, dredgeEl
     M_l: res.M1, M_g: res.Mg, m_work, m_Mg, FS_overturn: FS, is_safe: okStab, reduction_ok, non_monotone,
     t_avail, t_stab: worst.t_stab, t_stab_red, red_ref, t0: worst.t0, dt: worst.dt,
     per_scheme: cands.map(cd => ({ ps: cd.ps, t_stab: cd.t_stab, t_stab_red: cd.t_stab === null ? null : cd.t_stab * red, t0: cd.t0 })),
-    WxR: res.WxR, M_upper_a: res.M_upper_a, M_upper_B: res.M_upper_B, Mn: res.Mn,
+    WxR: res.WxR, M_upper_a: res.M_upper_a, M_upper_B: res.M_upper_B, Mn: res.Mn, Ma_below: res.Ma_below, M_w_below: res.M_w_below, M_w_above: res.M_w_above,
     Mm: mObj.Mm !== undefined ? mObj.Mm : 0, phi: v11SoilAt(dredgeEl - 0.01).phi,
     M_soil_act: res.M1, M_soil_pass: res.Mg
   };
@@ -7423,7 +7555,7 @@ function v33TMin(dredgeEl, ot) {
   const geom = currentConfig.geometry, hyd = currentConfig.hydrology;
   const hasSealProj = geom.seal_thick > 0;
   const dS = v11SoilAt(dredgeEl - 0.01);
-  const stab = (ot && ot.t_stab_red !== null && ot.t_stab_red !== undefined) ? ot.t_stab_red : null;
+  const stab = (ot && ot.is_safe !== false && ot.t_stab_red !== null && ot.t_stab_red !== undefined) ? ot.t_stab_red : null;
   const struct = hasSealProj ? 1.0 : (dS.t_min_2m ? 2.0 : 1.0);
   let boil = 0;
   if (!hasSealProj && !v11IsCoh(dS)) {
@@ -7459,7 +7591,7 @@ function v34Group(id) { return V34_A1.find(g => g.id === id) || null; }
 function v34Cfg() {
   const g = currentConfig && currentConfig.sheet_pile && currentConfig.sheet_pile.gdh;
   if (!g || !g.on) return null;
-  return { s: g.s > 0 ? +g.s : 0.4, gc: g.gc > 0 ? +g.gc : 3.0, b: g.b > 0 ? +g.b : 1.0, a7: g.a7 !== false };
+  return { s: g.s > 0 ? +g.s : 0.4, gc: g.gc > 0 ? +g.gc : 3.0, b: g.b > 0 ? +g.b : 1.0, a7: g.a7 !== false, depth_mode: g.depth_mode === 't_min' ? 't_min' : 'toe' };
 }
 // Các lớp đất nằm dưới đáy hố, theo độ sâu z kể từ đáy hố (z = 0 tại đáy hố, z = Le tại mũi cừ)
 function v34Layers(dredgeEl, Le) {
@@ -7514,8 +7646,9 @@ function v34Elastic(cx) {
   const { geom, sp, coef, ctx, pScheme, L_beam, EI, gdh, dredgeEl } = cx;
   let supports = cx.supports; // khung v1.5: sau v35Unilateral chỉ còn các gối chốt đang làm việc
   const q = x => { const p = v11Pressures(geom.el_top - x, ctx, pScheme); return p.pa + p.pw; }; // bỏ p_p: đất phía hố thay bằng lò xo
+  const botGdhEl = (cx.el_bot_sup !== undefined && cx.el_bot_sup !== null) ? cx.el_bot_sup : geom.el_toe;
   const run = (ss, load) => {
-    const bs = v34BuildSprings(dredgeEl, geom.el_toe, geom.el_top, ss, gdh.gc, gdh.b);
+    const bs = v34BuildSprings(dredgeEl, botGdhEl, geom.el_top, ss, gdh.gc, gdh.b);
     const fem = solveBeamFEM1D(L_beam, EI, supports, load, 100, [load], { springs: bs.springs.map(z => ({ pos: z.pos, kv: z.kv })) });
     return { bs, fem };
   };
@@ -7594,7 +7727,7 @@ function v34Elastic(cx) {
     ratio: sigma / coef.sigma_allow, is_safe: ok, is_safe_sigma: sigOk, max_defl: uMax, is_override: false, mct: fem.mct,
     coef, rule: cx.rule + v35Note(uni), combo: 'Tổng tải, không áp hệ số 0,75 của sơ đồ gối cố định', el_bot_sup: cx.el_bot_sup, t_used: cx.t_used, t_parts: null, L_beam,
     pressure_scheme: pScheme, blum: null, tension_released: uni.released, tension_kept: uni.kept,
-    gdh: { s: gdh.s, gc: gdh.gc, b: gdh.b, n: spr.length, Le, layers: bs.layers.map(g => ({ name: g.s.name, k: g.k, zA: g.zA, zB: g.zB })), springs: spr,
+    gdh: { s: gdh.s, gc: gdh.gc, b: gdh.b, depth_mode: gdh.depth_mode || 'toe', el_bot: botGdhEl, n: spr.length, Le, layers: bs.layers.map(g => ({ name: g.s.name, k: g.k, zA: g.zA, zB: g.zB })), springs: spr,
       stable: fem.stable, iters: fem.iters, resid: fem.resid, n_on: spr.filter(z => z.on).length, R_spr_total: Rspr, R_pins: Rpins, Q_total: Qtot, eq_res, u_max: uMax, sig_max: sg1,
       defl, a7, hoi_tu, solverOk }
   };
@@ -7619,7 +7752,9 @@ function v34StageHtml(bm) {
 function solveDynamicBeamStage(stageNum, activeStruts, waterInsideEl, dredgeEl, hasSeal, overturnRes, extraSupports) {
   const geom = currentConfig.geometry, sp = currentConfig.sheet_pile, hyd = currentConfig.hydrology, lf = currentConfig.load_factors;
   const nAct = (activeStruts || []).length;
-  const ctx = v11Ctx(dredgeEl, waterInsideEl, hasSeal, nAct);
+  const nExtra = v36Strip() ? (extraSupports || []).length : 0; // khung v1.6: hố 2 hàng cừ, gối chèn là điểm tựa như tầng chống (kể cả khi đã tháo hết tầng chống)
+  const nS = nAct + nExtra;
+  const ctx = v11Ctx(dredgeEl, waterInsideEl, hasSeal, nS);
   const coef = v11Coefficients();
   const EI = 0.21 * sp.Ix; // T.m² (E = 2,1.10^6 kg/cm², I cm⁴/m)
   const pScheme = overturnRes && overturnRes.pressure_scheme ? overturnRes.pressure_scheme : v11PressureSchemes(ctx)[0];
@@ -7633,14 +7768,24 @@ function solveDynamicBeamStage(stageNum, activeStruts, waterInsideEl, dredgeEl, 
   if (gdhCfg && !ctx.hasSeal) { const miss = v34Missing(dredgeEl, geom.el_toe); if (miss.length) gdhBlocked = `Chưa có căn cứ: thiếu hệ số k (Bảng A.1) của lớp đất ${miss.join(", ")}; giai đoạn này tính theo gối cố định`; }
   const useGdh = !!(gdhCfg && !ctx.hasSeal && !gdhBlocked);
   if (useGdh) {
-    el_bot_sup = geom.el_toe; botSupType = "gdh"; supName = "Lò xo nền";
-    t_used = Math.max(0, dredgeEl - geom.el_toe);
-    rule = `Gối đàn hồi TCVN 10304:2014 Phụ lục A: C_z = k·z/γc (A.1), lò xo cách ${gdhCfg.s} m, γc = ${gdhCfg.gc}, b = ${gdhCfg.b} m; tải = p_a + p_w, bỏ p_p dưới đáy hố; giải tổng tải`;
+    botSupType = "gdh"; supName = "Lò xo nền";
+    if (gdhCfg.depth_mode === 't_min') {
+      const tp = v33TMin(dredgeEl, overturnRes);
+      const t = (tp.t !== null && tp.t !== undefined) ? tp.t : Math.max(0, dredgeEl - geom.el_toe);
+      t_used = t; t_parts = tp;
+      el_bot_sup = Math.max(geom.el_toe, dredgeEl - t);
+      t_used = Math.max(0, dredgeEl - el_bot_sup);
+      rule = `Gối đàn hồi TCVN 10304:2014 Phụ lục A đến chiều sâu ngàm tối thiểu t = ${v11f(t_used, 2)} m (cao độ ${v11f(el_bot_sup, 2)} m${tp.t === null ? ', ổn định lật không đạt nên lấy đến mũi cừ' : ''}): C_z = k·z/γc (A.1), lò xo cách ${gdhCfg.s} m, γc = ${gdhCfg.gc}, b = ${gdhCfg.b} m; tải = p_a + p_w, bỏ p_p dưới đáy hố; giải tổng tải`;
+    } else {
+      el_bot_sup = geom.el_toe;
+      t_used = Math.max(0, dredgeEl - geom.el_toe);
+      rule = `Gối đàn hồi TCVN 10304:2014 Phụ lục A: C_z = k·z/γc (A.1), lò xo cách ${gdhCfg.s} m, γc = ${gdhCfg.gc}, b = ${gdhCfg.b} m; tải = p_a + p_w, bỏ p_p dưới đáy hố; giải tổng tải`;
+    }
   } else if (ctx.hasSeal) {
     el_bot_sup = geom.el_seal_top - 0.5;
     supName = "Gối 0,5 m dưới mặt bịt đáy";
-    rule = nAct === 0 ? "Điều 7.3.3.4: mômen lớn nhất lấy bằng M1" : (nAct === 1 ? "Điều 7.3.4.3 (sau bịt đáy)" : "Điều 7.3.5.4");
-  } else if (nAct === 0) {
+    rule = nS === 0 ? "Điều 7.3.3.4: mômen lớn nhất lấy bằng M1" : (nS === 1 ? "Điều 7.3.4.3 (sau bịt đáy)" : "Điều 7.3.5.4");
+  } else if (nS === 0) {
     const t0 = overturnRes && overturnRes.t0 !== null && overturnRes.t0 !== undefined ? overturnRes.t0 : Math.max(0.5, dredgeEl - geom.el_toe);
     el_bot_sup = dredgeEl - t0; botSupType = "fixed"; t_used = t0;
     supName = "Ngàm tại độ sâu t0"; rule = "Điều 7.3.3.2 (công xôn ngàm tại t0)";
@@ -7652,7 +7797,7 @@ function solveDynamicBeamStage(stageNum, activeStruts, waterInsideEl, dredgeEl, 
     t_used = t; t_parts = tp;
     el_bot_sup = Math.max(geom.el_toe, dredgeEl - t / 2);
     supName = "Gối tại t/2 dưới đáy đào";
-    rule = (nAct === 1 ? "Điều 7.3.4.3 (dầm đơn giản, gối t/2)" : "Điều 7.3.5.3 (dầm liên tục, gối t/2)") + (tp.t === null ? "; ổn định lật không đạt trong chiều dài cừ, t lấy bằng chiều sâu ngập thật" : `; t = chiều sâu đóng cọc tối thiểu 7.3.5.3 = max(ổn định ${v11f(tp.stab, 2)}; cấu tạo 7.3.2.1 ${v11f(tp.struct, 2)}; đất chồi 7.3.2.2 ${v11f(tp.boil, 2)}) = ${v11f(tp.t, 2)} m`);
+    rule = (nS === 1 ? "Điều 7.3.4.3 (dầm đơn giản, gối t/2)" : "Điều 7.3.5.3 (dầm liên tục, gối t/2)") + (nExtra ? "; gối chèn hoặc mặt đắp trả là gối tì một chiều (khung v1.6)" : "") + (tp.t === null ? "; ổn định lật không đạt trong chiều dài cừ, t lấy bằng chiều sâu ngập thật" : `; t = chiều sâu đóng cọc tối thiểu 7.3.5.3 = max(ổn định ${v11f(tp.stab, 2)}; cấu tạo 7.3.2.1 ${v11f(tp.struct, 2)}; đất chồi 7.3.2.2 ${v11f(tp.boil, 2)}) = ${v11f(tp.t, 2)} m`);
   }
   const L_beam = Math.max(0.5, geom.el_top - el_bot_sup);
 
@@ -7688,7 +7833,7 @@ function solveDynamicBeamStage(stageNum, activeStruts, waterInsideEl, dredgeEl, 
   const uni = v35Unilateral(su => solveBeamFEM1D(L_beam, EI, su, x => comp(x, "t"), 100, jf), supports, 1, botSupType === "fixed" ? 1 : 2);
   const femT = uni.fem, supU = uni.sup;
   let M_max = femT.M_max, moments = femT.moments, combo = "Tổng tải";
-  if (nAct === 1) {
+  if (nAct === 1 && nExtra === 0) { // khung v1.6: hố 2 hàng cừ có thêm gối chèn thì là dầm nhiều nhịp, không áp (7-14)
     // (7-14): M = M_B + 0,75 M_m
     const fw = solveBeamFEM1D(L_beam, EI, supU, x => comp(x, "w"), 100, jf);
     const fs = solveBeamFEM1D(L_beam, EI, supU, x => comp(x, "s"), 100, jf);
@@ -7697,7 +7842,7 @@ function solveDynamicBeamStage(stageNum, activeStruts, waterInsideEl, dredgeEl, 
     M_max = Math.max(...moments.map(mm => Math.abs(mm.M)));
     combo = "(7-14): M = M_B + 0,75 × M_m";
   }
-  if (ctx.hasSeal && nAct === 0 && overturnRes) { M_max = overturnRes.M_l; combo = "7.3.3.4: M_max = M1"; }
+  if (ctx.hasSeal && nS === 0 && overturnRes) { M_max = overturnRes.M_l; combo = "7.3.3.4: M_max = M1"; }
 
   // Đối chứng Blum u0 (chỉ trước khi bịt đáy, có tầng chống)
   let blum = null;
@@ -7832,7 +7977,11 @@ function calculateStep0_Constructive() {
     const scour = geom.el_scour !== undefined && geom.el_scour !== null ? geom.el_scour : ground;
     items.push({ name: "Chân cừ thấp hơn đường xói cục bộ ≥ 2 m", value: scour - geom.el_toe, req: 2.0, ok: scour - geom.el_toe >= 2.0 - 1e-9, ref: "TCVN 10400 5.5.2.3.2; TCVN 11815 4.1.5", note: geom.el_scour === undefined || geom.el_scour === null ? "Chưa nhập cao độ xói, tạm lấy mặt đất tự nhiên [GIẢ THIẾT]" : "" });
   }
-  if (geom.footing_a > 0 && geom.footing_b > 0) {
+  if (v36Strip()) {
+    // Khung v1.6: hố 2 hàng cừ hai đầu hở không ngăn được nước mặt, chỉ dùng trên cạn (khô hoặc có nước ngầm)
+    items.push({ name: "Hố 2 hàng cừ hai đầu hở: MNTC không cao hơn mặt đất", value: flooded ? ground - hyd.mntc : Math.max(ground - hyd.mntc, 1e-6), req: 0, ok: !flooded, ref: "Khung v1.6 mục 2 [GIẢ THIẾT: hai đầu đốt hở không ngăn nước mặt]", note: flooded ? "Ngoài phạm vi áp dụng của dạng hố 2 hàng cừ: cần vòng vây khép kín hoặc tường chắn đầu" : "" });
+    if (geom.footing_a > 0) { const gapS = (geom.pit_a - geom.footing_a) / 2; items.push({ name: "Hố rộng hơn kết cấu ≥ 0,30 m mỗi phía (theo bề rộng)", value: gapS, req: 0.3, ok: gapS >= 0.3 - 1e-9, ref: "TCVN 11815 7.3.1 mục 1" }); }
+  } else if (geom.footing_a > 0 && geom.footing_b > 0) {
     const gap = Math.min(geom.pit_a - geom.footing_a, geom.pit_b - geom.footing_b) / 2;
     items.push({ name: "Vòng vây rộng hơn móng ≥ 0,30 m mỗi phía", value: gap, req: 0.3, ok: gap >= 0.3 - 1e-9, ref: "TCVN 11815 7.3.1 mục 1" });
     items.push({ name: "Khoảng cách mép bệ đến chân vòng vây 0,75 đến 1,0 m", value: gap, req: 0.75, ok: gap >= 0.75 - 1e-9 && gap <= 1.0 + 1e-9, ref: "TCVN 10400 5.5.2.3.2", advisory: true });
@@ -7878,6 +8027,8 @@ function runCalculation() {
   // Phần II: theo giai đoạn
   v13MigrateM0(c); v13BandCache = null;
   const dynamicStages = v13GetStages();
+  const strip36 = v36Strip(c), two36 = v36TwoSides(c); // khung v1.6: hố 2 hàng cừ, hai vách khác tải hoặc khác mặt đất thì tính cả hai
+  const modB_B = two36 ? v36AsSideB(calculateModuleB_BaseStability) : null;
   const pressureStages = [];
   let max_pile_stress = 0.0, max_pile_stage = 1, max_pile_allow = coef.sigma_allow, max_pile_safe = true;
   let max_strut_stress = 0.0, max_strut_safe = true, max_strut_ratio = 0.0, max_defl_all = 0.0;
@@ -7886,21 +8037,36 @@ function runCalculation() {
   dynamicStages.forEach(stg => {
     const act = (stg.active_struts && stg.active_struts.length) ? stg.active_struts : (stg.pivot_strut ? [stg.pivot_strut] : []);
     stg.calc_struts = act;
-    const lowest = act.length ? [...act].sort((a, b) => a.el - b.el)[0] : null;
-    const ot = stg.skip_overturn ? v13NotRequiredOverturn(stg) : calculateStageOverturning(stg.stage_num, lowest, stg.water_inside, stg.dredge_el, stg.has_seal, act.length);
+    const sups = strip36 ? act.concat(stg.extra_supports || []) : act; // khung v1.6: hố 2 hàng cừ, gối chèn cũng là điểm tựa khi kiểm lật
+    const lowest = sups.length ? [...sups].sort((a, b) => a.el - b.el)[0] : null;
+    const wall36 = () => {
+      const ot = stg.skip_overturn ? v13NotRequiredOverturn(stg) : calculateStageOverturning(stg.stage_num, lowest, stg.water_inside, stg.dredge_el, stg.has_seal, sups.length);
+      const pr = calculateModule1_Pressures(stg.stage_num, stg.water_inside, stg.dredge_el, stg.has_seal, act.length, ot.pressure_scheme);
+      return { ot, pr, bm: v15BeamEnvelope(stg, act, ot) }; // bao các sơ đồ áp lực khi giai đoạn không có sơ đồ chi phối từ kiểm tra lật
+    };
+    const wA = wall36(), ot = wA.ot, pr = wA.pr, bm = wA.bm;
     stg.overturn = ot;
-    const pr = calculateModule1_Pressures(stg.stage_num, stg.water_inside, stg.dredge_el, stg.has_seal, act.length, ot.pressure_scheme);
     pressureStages.push(pr);
-    const bm = v15BeamEnvelope(stg, act, ot); // bao các sơ đồ áp lực khi giai đoạn không có sơ đồ chi phối từ kiểm tra lật
-    stg.beam = { ...bm, name: stg.name, supports_desc: `${bm.rule}; ${act.map(s => s.name).join(", ") || "không có tầng chống"}` };
+    const supTxt = bx => `${bx.rule}; ${act.map(s => s.name).join(", ") || "không có tầng chống"}`;
+    stg.beam = { ...bm, name: stg.name, supports_desc: supTxt(bm) };
     if (bm.sigma > max_pile_stress) { max_pile_stress = bm.sigma; max_pile_stage = stg.stage_num; max_pile_allow = bm.sigma_allow; max_pile_safe = bm.is_safe; }
     if (!bm.is_safe) max_pile_safe = false;
     if (bm.max_defl > max_defl_all) max_defl_all = bm.max_defl;
+    let rxs = bm.reactions;
+    if (two36) {
+      const wB = v36AsSideB(wall36), bB = wB.bm;
+      stg.sideB = { overturn: wB.ot, pressures: wB.pr, beam: { ...bB, name: stg.name, supports_desc: supTxt(bB) } };
+      if (bB.sigma > max_pile_stress) { max_pile_stress = bB.sigma; max_pile_stage = stg.stage_num; max_pile_allow = bB.sigma_allow; }
+      if (!bB.is_safe) max_pile_safe = false;
+      if (bB.max_defl > max_defl_all) max_defl_all = bB.max_defl;
+      rxs = v36GovReactions(bm.reactions, bB.reactions); // thanh chống, neo, vành đai kiểm theo phản lực lớn hơn của hai vách
+      stg.gov_reactions = rxs;
+    }
     // N1 (07/11/2026): tầng neo vẫn là gối của cọc ván nhưng kiểm tra chịu kéo riêng, không có khung chống mặt bằng
     const actStrut = act.filter(s => !v20IsAnchor(s));
-    const strCheck = calculateStageStruts(actStrut, bm.reactions);
+    const strCheck = calculateStageStruts(actStrut, rxs);
     stg.strutCheck = strCheck;
-    stg.anchorCheck = act.filter(v20IsAnchor).map(st => { const rx = bm.reactions.find(r => r.name === st.name); return v20AnchorCheck(st, rx ? Math.abs(rx.R) : 0.0, coef, c.sheet_pile); });
+    stg.anchorCheck = act.filter(v20IsAnchor).map(st => { const rx = rxs.find(r => r.name === st.name); return v20AnchorCheck(st, rx ? Math.abs(rx.R) : 0.0, coef, c.sheet_pile); });
     stg.anchorCheck.forEach(x => { if (!x.is_safe) max_anchor_safe = false; });
     strCheck.forEach(st => {
       if (st.ratio > max_strut_ratio) { max_strut_ratio = st.ratio; max_strut_stress = st.sigma_total; }
@@ -7908,7 +8074,7 @@ function runCalculation() {
     });
     stg.frame2D_results = {};
     actStrut.forEach(st => {
-      const rx = bm.reactions.find(r => r.name === st.name);
+      const rx = rxs.find(r => r.name === st.name);
       const R_val = rx ? Math.abs(rx.R) : 0.0;
       ensureStrutPlanConfig(st, currentConfig.geometry);
       stg.frame2D_results[st.name] = generateAndSolve2DPlanFrame(st.plan_config, currentConfig.geometry, R_val, { q1: st.el >= Math.max(...currentConfig.struts.map(s => s.el)) - 1e-6 ? 0.05 : 0.025 });
@@ -7917,7 +8083,7 @@ function runCalculation() {
   });
 
   calcResults = {
-    method_version: "v1.1", step0, coef, modA, modB, dynamicStages, pressureStages,
+    method_version: "v1.1", step0, coef, modA, modB, modB_B, two_sides: two36, dynamicStages, pressureStages,
     max_pile_stress, max_pile_stage, max_pile_allow, max_pile_safe,
     max_strut_stress, max_strut_ratio, max_strut_safe, max_defl_all, max_anchor_safe,
     surcharge_bands: v13SurchargeBands(), stages_mode: c.stages_mode, kingPosts: v14KingPostCheck(),
@@ -8026,7 +8192,7 @@ function updateModulesView() {
           <div class="formula-line">P_1 + P_2 + P_3 ≥ K × P_đn (I.2.3), K = ${v11f(mA.K)}; dạng hiện: h_b ≥ K·β·γ_n·H_0·F / [F·γ_b - K·β·γ_n·F + n·u·f_1 + C·f_2]</div>
           <div class="component-list">
             <div class="component-item"><span class="component-tag">F</span> Diện tích hiệu dụng hố móng = a × b - n × π × D² / 4 = ${geom.pit_a} × ${geom.pit_b} - ${geom.n_bored} × π × ${geom.d_bored}² / 4 = <strong>${v11f(mA.F_hm)} m²</strong> (I10, đã trừ phần cọc khoan nhồi chiếm chỗ).</div>
-            <div class="component-item"><span class="component-tag">C</span> Chu vi khung vây theo tim cừ = 2(a + b) = <strong>${v11f(mA.C_perimeter)} m</strong> (I13).</div>
+            <div class="component-item"><span class="component-tag">C</span> Chu vi khung vây theo tim cừ = ${v36Strip() ? '2b (hố 2 hàng cừ, khung v1.6)' : '2(a + b)'} = <strong>${v11f(mA.C_perimeter)} m</strong> (I13).</div>
             <div class="component-item"><span class="component-tag">H_0</span> MNTC - mặt trên bịt đáy = ${v11f(hyd.mntc)} - (${v11f(geom.el_seal_top)}) = <strong>${v11f(mA.H_n_base)} m</strong>; H = H_0 + h_b (I10).</div>
             <div class="component-item"><span class="component-tag">β</span> Hệ số triết giảm áp lực thấm (Bảng I1) = <strong>${hyd.beta}</strong> [NGƯỜI DÙNG KHAI].</div>
             <div class="component-item"><span class="component-tag">P_1, P_2, P_3</span> Trên 1 m chiều dày: F·γ_b = ${v11f(mA.W_concrete_per_m, 1)}; n·u·f_1 = ${geom.n_bored} × ${v11f(mA.u_pile, 3)} × ${geom.f1_bored} = ${v11f(mA.Bored_friction_per_m, 1)}; C·f_2 = ${v11f(mA.C_perimeter)} × ${geom.f2_sheet} = ${v11f(mA.Sheet_friction_per_m, 1)} (T/m). f_1, f_2 [NGƯỜI DÙNG KHAI].</div>
@@ -11109,17 +11275,18 @@ const OpenXlsxEngine = (function() {
 // Công thức sống cho mọi phép tính giải tích; nội lực dầm (FEM 1D hoặc Midas) ghi rõ nguồn.
 // Unicode, Times New Roman [D3]. Biểu đồ chèn dạng ảnh PNG.
 // =========================================================================
-async function v12SvgToPng(svgEl, w, h) {
+async function v12SvgToPng(svgEl, w, h, dpr = 3) {
   try {
+    const sc = Math.max(1, Number(dpr) || 3), cw = Math.round(w * sc), ch = Math.round(h * sc);
     const clone = svgEl.cloneNode(true);
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    clone.setAttribute('width', w); clone.setAttribute('height', h);
+    clone.setAttribute('width', cw); clone.setAttribute('height', ch);
     const xml = new XMLSerializer().serializeToString(clone);
     const img = new Image();
     const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
     await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
-    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-    const ctx = cv.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cw, ch); ctx.drawImage(img, 0, 0, cw, ch);
     const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
     return new Uint8Array(await blob.arrayBuffer());
   } catch (e) { console.warn('Không chuyển được SVG sang PNG:', e); return null; }
@@ -11211,7 +11378,7 @@ async function v12BuildWorkbookTheoMau() {
   nl();
 
   T(1, '2. Dữ liệu về địa chất (Phụ lục D TCVN 11815:2017; γ_đn = (γ_s - 1)/(1 + e) theo D.2)', st.h2); nl();
-  const soils = [...c.soils].sort((a, b) => b.top - a.top);
+  const soils = v37SoilsAll(c);
   const SC = 6; // cột đầu tiên của lớp đất (F)
   const rowSoil = {};
   const soilRow = (label, sym, key, fn, unit) => {
@@ -11281,8 +11448,8 @@ async function v12BuildWorkbookTheoMau() {
     rv('Số cọc khoan nhồi', 'n', geom.n_bored, '(cọc)', 'nb_');
     rv('Đường kính cọc khoan nhồi', 'D', geom.d_bored, '(m)', 'Dc');
     rv('Diện tích hiệu dụng hố móng F = a × b - n × π × D² / 4 (I10)', 'F', mA.F_hm, '(m²)', 'F', `${ref.a}*${ref.b}-${ref.nb_}*PI()*${ref.Dc}^2/4`);
-    rv('Chu vi khung vây theo tim cừ C = 2(a + b) (I13)', 'C', mA.C_perimeter, '(m)', 'C', `2*(${ref.a}+${ref.b})`);
-    rv('Cột nước từ MNTC đến mặt trên bịt đáy H0 = MNTC - EL6', 'H0', mA.H_n_base, '(m)', 'H0', `${ref.mntc}-${ref.sealTop}`);
+    rv(v36Strip() ? 'Chiều dài hai hàng cừ C = 2b (I13), hố 2 hàng cừ' : 'Chu vi khung vây theo tim cừ C = 2(a + b) (I13)', 'C', mA.C_perimeter, '(m)', 'C', v36Strip() ? `2*${ref.b}` : `2*(${ref.a}+${ref.b})`);
+    rv('Cột nước từ MNTC đến mặt trên bịt đáy H0 = MNTC - EL6', 'H0', mA.H_n_base, '(m)', 'H0', `MAX(0,${ref.mntc}-${ref.sealTop})`); // H0 không âm khi MNTC thấp hơn mặt bịt đáy (hàm tính dùng max(0, ...))
     rv('Dung trọng bê tông bịt đáy', 'γ_bt', geom.gamma_bt, '(T/m³)', 'gbt');
     rv('Ma sát đơn vị cọc - bê tông bịt đáy [NGƯỜI DÙNG KHAI]', 'f1', geom.f1_bored, '(T/m²)', 'f1');
     rv('Ma sát đơn vị cừ - bê tông bịt đáy [NGƯỜI DÙNG KHAI]', 'f2', geom.f2_sheet, '(T/m²)', 'f2');
@@ -11428,7 +11595,7 @@ async function v12BuildWorkbookTheoMau() {
         const pp_ = [...bpp].sort((a, b) => b - a);
         let prevP = null, prevPV = 0;
         for (let i = 0; i < pp_.length - 1; i++) {
-          const t = pp_[i], b = pp_[i + 1], s = v11SoilAt((t + b) / 2), sIdx = soils.indexOf(s);
+          const t = pp_[i], b = pp_[i + 1], s = v37In(v11SoilAt((t + b) / 2)), sIdx = soils.indexOf(s);
           T(1, 'Đất bị động (vế giữ)', st.tdl); T(2, s.name, st.tdl); (Math.abs(t - stg.dredge_el) < 1e-9 ? sh.set(R, 3, { f: dRef, v: t, s: st.f2 }) : (isD1(t) ? sh.set(R, 3, { f: `${dRef}-1`, v: t, s: st.f2 }) : N(3, t, st.in2)));
           if (isD1(b)) sh.set(R, 4, { f: `${dRef}-1`, v: b, s: st.f2 }); else lnk(4, b);
           const natP = usePs === 'clay2' && ctx.clayTop !== undefined && t <= ctx.clayTop + 1e-9; // Sơ đồ 2: lớp không thấm dùng γ tự nhiên
@@ -11681,7 +11848,7 @@ function v13MigrateM0(c) {
   c.stages_custom = Array.isArray(c.stages_custom) ? c.stages_custom : [];
   // Dẫn xuất: số cừ, cọc khoan nhồi
   if (c.geometry.pit_a > 0 && c.geometry.pit_b > 0 && c.geometry.sheet_width > 0) {
-    c.geometry.n_sheet = Math.ceil(2 * (c.geometry.pit_a + c.geometry.pit_b) / c.geometry.sheet_width);
+    c.geometry.n_sheet = v36Strip(c) ? 2 * Math.ceil(c.geometry.pit_b / c.geometry.sheet_width - 1e-9) : Math.ceil(2 * (c.geometry.pit_a + c.geometry.pit_b) / c.geometry.sheet_width); // khung v1.6: hai hàng dài pit_b
     const SL9 = (typeof v23SheetLayout === 'function') ? v23SheetLayout(c) : null; // 3D-9: có cọc góc thì đếm từng tấm và bốn cọc góc
     if (SL9 && SL9.mode === 'corner' && SL9.nTotal !== null) c.geometry.n_sheet = SL9.nTotal;
   }
@@ -11766,7 +11933,9 @@ function v13SurchargeBands() {
   if (v13BandCache) return v13BandCache;
   const c = currentConfig, g = v11GroundEl();
   const Hwall = Math.max(1, g - c.geometry.el_toe);
+  const strip36 = v36Strip(c); // khung v1.6: hố 2 hàng cừ, phụ tải khai theo vách (side 'A', 'B', bỏ trống hoặc 'AB' là cả hai)
   v13BandCache = (c.surcharges || []).map((it, idx) => {
+    if (strip36 && (it.side === 'A' || it.side === 'B') && it.side !== v36Side) return { q: 0 };
     const r = v13SurchargeResolve(it);
     let phi;
     if (r.w === null) phi = v13PhiBq(Hwall);   // tải rộng vô hạn: φ bình quân trên toàn chiều cao tường trong đất [GIẢ THIẾT]
@@ -11808,7 +11977,21 @@ function v13AutoStages() {
   }
   // Tháo giằng sau khi đổ bệ và chèn khe bệ - cừ (cần cao độ đỉnh bệ)
   const ft = c.footing || {};
-  if (ft.el_top !== null && ft.el_top !== undefined && isFinite(ft.el_top) && struts.length >= 2) {
+  if (v36Strip(c)) {
+    // Khung v1.6: hố 2 hàng cừ (đốt hầm). Sau giai đoạn đào cuối, tháo từng tầng chống từ dưới lên, kể cả tầng trên cùng (TCVN 11815 7.3.2.1: kiểm cả lúc đắp đất lại và tháo giằng).
+    // Chỉ tháo tầng nào đã có gối chèn hoặc mặt đắp trả nằm dưới nó; gối chèn là gối tì một chiều và là điểm tựa khi kiểm lật.
+    const W = v36Wedges(c), last = st[st.length - 1];
+    let remaining = [...struts];
+    if (last) [...struts].sort((p, q) => p.el - q.el).some(rm => {
+      const sup = W.filter(w => w < rm.el - 1e-9);
+      if (!sup.length) return true;
+      remaining = remaining.filter(s => s.name !== rm.name);
+      const wsup = v36WedgeSup(sup);
+      st.push({ stage_num: 0, bptc_mode: last.bptc_mode, name: `Chèn hoặc đắp trả giữa kết cấu và cừ đến ${sup[sup.length - 1].toFixed(2)} m, tháo tầng chống ${rm.name}`, water_inside: Math.min(last.water_inside, sup[0]), dredge_el: last.dredge_el,
+        pivot_strut: remaining.length ? remaining[remaining.length - 1] : null, active_struts: [...remaining], has_seal: last.has_seal, supports_desc: `${remaining.map(s => s.name).concat(wsup.map(s => s.name)).join(', ')}`, type: 'beam_fem', extra_supports: wsup, origin: 'auto' });
+      return false;
+    });
+  } else if (ft.el_top !== null && ft.el_top !== undefined && isFinite(ft.el_top) && struts.length >= 2) {
     const last = st[st.length - 1];
     const below = struts.filter(s => s.el > ft.el_top).sort((a, b) => a.el - b.el); // từ dưới lên
     let remaining = [...struts];
@@ -11826,6 +12009,15 @@ function v13GetStages() {
   const c = currentConfig;
   if (c.stages_mode === 'custom' && c.stages_custom.length) {
     const byName = n => c.struts.find(s => s.name === n);
+    if (v36Strip(c)) return c.stages_custom.map((cs, i) => {
+      // Khung v1.6: ô "gối chèn" của giai đoạn sửa tay lấy mọi gối chèn nằm dưới tầng chống cao nhất đã tháo ở giai đoạn đó
+      const act = (cs.active || []).map(byName).filter(Boolean).sort((a, b) => b.el - a.el);
+      const off = c.struts.filter(s => !(cs.active || []).includes(s.name)), lim = off.length ? Math.max(...off.map(s => s.el)) : Infinity;
+      const extra = cs.footing_support ? v36WedgeSup(v36Wedges(c).filter(w => w < lim - 1e-9)) : [];
+      return { stage_num: i + 1, bptc_mode: 'CUSTOM', name: cs.name || `Giai đoạn ${i + 1}`, water_inside: Number(cs.water_inside), dredge_el: Number(cs.dredge_el),
+        pivot_strut: act.length ? act[act.length - 1] : null, active_struts: act, has_seal: !!cs.has_seal, supports_desc: act.map(s => s.name).concat(extra.map(s => s.name)).join(', ') || 'Cừ công xôn',
+        type: (act.length || extra.length) ? 'beam_fem' : 'overturning', extra_supports: extra, origin: 'custom' };
+    });
     return c.stages_custom.map((cs, i) => {
       const act = (cs.active || []).map(byName).filter(Boolean).sort((a, b) => b.el - a.el);
       return { stage_num: i + 1, bptc_mode: 'CUSTOM', name: cs.name || `Giai đoạn ${i + 1}`, water_inside: Number(cs.water_inside), dredge_el: Number(cs.dredge_el),
@@ -11868,9 +12060,13 @@ function v13BuildGeometryModel() {
   const objs = [], checks = [];
   const add = (o) => { const g1 = o.x1 !== undefined ? v13LocalToGlobal(o.x1, o.y1) : (o.x !== undefined ? v13LocalToGlobal(o.x, o.y) : null); if (g1) o.global = g1; objs.push(o); return o; };
   // Vòng vây
-  add({ id: 'CVT', kind: 'cofferdam', shape: geom.plan_shape || 'rect', polyline: [[-a / 2, -b / 2], [a / 2, -b / 2], [a / 2, b / 2], [-a / 2, b / 2]], el_top: geom.el_top, el_toe: geom.el_toe, profile: c.sheet_pile.type, perimeter: 2 * (a + b) });
+  add({ id: 'CVT', kind: 'cofferdam', shape: geom.plan_shape || 'rect', polyline: [[-a / 2, -b / 2], [a / 2, -b / 2], [a / 2, b / 2], [-a / 2, b / 2]], el_top: geom.el_top, el_toe: geom.el_toe, profile: c.sheet_pile.type, perimeter: v36Strip(c) ? 2 * b : 2 * (a + b) });
   const w = geom.sheet_width || 0.4, SL9 = (typeof v23SheetLayout === 'function') ? v23SheetLayout(c) : null, corner9 = !!(SL9 && SL9.mode === 'corner');
   let nS = Math.ceil(2 * (a + b) / w);
+  if (v36Strip(c)) { // khung v1.6: hai hàng cừ dọc cạnh b, không có cọc góc
+    const nb = Math.ceil(b / w - 1e-9); nS = 0;
+    for (let k = 0; k < 2 * nb; k++) add({ id: `CV-${String(k + 1).padStart(3, '0')}`, kind: 'sheet_pile', x: k < nb ? -a / 2 : a / 2, y: -b / 2 + (k % nb) * w + w / 2, el_top: geom.el_top, el_toe: geom.el_toe, profile: c.sheet_pile.type });
+  }
   if (corner9) { SL9.items.forEach(it => add(Object.assign({ kind: 'sheet_pile', el_top: geom.el_top, el_toe: geom.el_toe, profile: c.sheet_pile.type, width: w }, it))); nS = SL9.items.length; } // 3D-9
   for (let k = 0; !corner9 && k < nS; k++) {
     let s = k * w + w / 2, x, y; const P = 2 * (a + b);
@@ -11976,10 +12172,13 @@ function v13RenderM0Form() {
   ]));
   // 0C. Bệ trụ: cạnh a, cạnh b là ô tĩnh cfg_footing_a, cfg_footing_b ở phần trên; ở đây chiều cao, cao độ đỉnh, cao độ đáy dẫn xuất
   put('v24dFooting', tbl([
-    row('Chiều cao bệ', 'h<sub>b</sub>', 'm', 'Cao độ đáy bệ = cao độ đỉnh bệ - chiều cao bệ', num('footing.height', ft.height, 0.01)),
-    row('Cao độ đỉnh bệ', '▽<sub>đb</sub>', 'm', 'Dùng sinh giai đoạn tháo giằng và kiểm tra cao độ tầng chống', num('footing.el_top', ft.el_top, 0.01)),
+    row('Chiều cao bệ', 'h<sub>b</sub>', 'm', 'Cao độ đáy bệ = cao độ đỉnh bệ - chiều cao bệ' + (v36Strip(c) ? '. Hố 2 hàng cừ: chiều dày bản đáy của kết cấu trong hố' : ''), num('footing.height', ft.height, 0.01)),
+    row('Cao độ đỉnh bệ', '▽<sub>đb</sub>', 'm', 'Dùng sinh giai đoạn tháo giằng và kiểm tra cao độ tầng chống' + (v36Strip(c) ? '. Hố 2 hàng cừ: đỉnh bản đáy, là gối chèn thấp nhất giữa kết cấu và cừ' : ''), num('footing.el_top', ft.el_top, 0.01)),
     row('Cao độ đáy bệ (dẫn xuất)', '▽<sub>bb</sub>', 'm', 'Chỉ đọc: đỉnh bệ trừ chiều cao bệ', ro(f2(ft.el_bot)))
-  ]));
+  ].concat(v36Strip(c) ? [ // khung v1.6
+    row('Cao độ các gối chèn hoặc mặt đắp trả phía trên', '▽<sub>ch</sub>', 'm', 'Hố 2 hàng cừ: các cao độ đã chèn hoặc đắp trả giữa kết cấu và cừ trước khi tháo tầng chống nằm trên nó, cách nhau bằng dấu chấm phẩy, ví dụ: -1,5; 0,8. Bỏ trống thì chỉ có gối tại đỉnh bản đáy', `<input type="text" class="form-control" value="${String(ft.wedge_els === undefined || ft.wedge_els === null ? '' : ft.wedge_els).replace(/"/g, '&quot;')}" onchange="v13Set('footing.wedge_els', this.value)">`),
+    row('Cao độ mặt đất vách B', '▽<sub>B</sub>', 'm', 'Hố 2 hàng cừ: bỏ trống nếu mặt đất hai vách như nhau. Vách A lấy đỉnh lớp đất trên cùng; phụ tải từng vách chọn ở cột Vách của bảng phụ tải', num('side_b.el_ground', (c.side_b || {}).el_ground, 0.01))
+  ] : [])));
   // 0D. Lưới cọc khoan nhồi
   put('v24dPile', tbl([
     row('Đường kính cọc khoan nhồi', 'D', 'm', 'Dùng sinh lưới cọc; chu vi u = π·D trong (I12)', num('pile_grid.D', pg.D, 0.01)),
@@ -12024,7 +12223,7 @@ function v13RenderM0Form() {
 
 function v13RenderSurcharges() {
   const box = document.getElementById('v13SurchargeTable'); if (!box) return;
-  const c = currentConfig;
+  const c = currentConfig, strip36 = v36Strip(c);
   const rows = (c.surcharges || []).map((it, i) => {
     const r = v13SurchargeResolve(it);
     const f = (k, v, step, title) => `<input type="number" step="${step || 0.1}" class="form-control text-center" style="width:62px;" title="${title || ''}" value="${v13Num(v)}" onchange="currentConfig.surcharges[${i}]['${k}'] = v13NumOrNull(this.value); v13RenderAll();">`;
@@ -12039,10 +12238,11 @@ function v13RenderSurcharges() {
     return `<tr><td><select class="form-control" style="font-size:11px;" onchange="currentConfig.surcharges[${i}].type = this.value; v13RenderAll();">${Object.entries(V13_SURCHARGE_TYPES).map(([k, v]) => `<option value="${k}" ${it.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
       <td>${it.type === 'o_to' ? '-' : f('a', it.a, 0.1, 'Khoảng cách từ mặt tường đến mép trong (ray: đến tâm) của tải')}</td><td style="font-size:11px;">${params}</td>
       <td class="text-mono">${r.q.toFixed(2)}</td><td class="text-mono">${r.a1.toFixed(2)}</td><td class="text-mono">${r.w === null ? '∞' : r.w.toFixed(2)}</td><td style="font-size:10.5px; color:#92400e;">${r.notes.join('; ')}</td>
+      ${strip36 ? `<td><select class="form-control" style="font-size:11px;" title="Hố 2 hàng cừ: phụ tải đặt ở vách nào (khung v1.6)" onchange="currentConfig.surcharges[${i}].side = this.value; v13RenderAll();">${[['AB', 'Cả hai'], ['A', 'Vách A'], ['B', 'Vách B']].map(([k, v]) => `<option value="${k}" ${(it.side || 'AB') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td>` : ''}
       <td><button type="button" class="btn btn-danger btn-sm" style="padding:2px 6px; font-size:11px;" onclick="currentConfig.surcharges.splice(${i},1); v13RenderAll();">✕</button></td></tr>`;
   }).join('');
   const warns = v13SurchargeWarnings().map(w => `<div style="color:#92400e; font-size:11.5px;">⚠ ${w.msg}</div>`).join('');
-  box.innerHTML = `<table class="compact-table"><thead><tr><th>Loại tải (Phụ lục D)</th><th>a (m)</th><th>Thông số</th><th>q (T/m²)</th><th>Mép trong (m)</th><th>Bề rộng (m)</th><th>Ghi chú</th><th>Xóa</th></tr></thead><tbody>${rows || '<tr><td colspan="8" style="color:#64748b;">Không có phụ tải</td></tr>'}</tbody></table>
+  box.innerHTML = `<table class="compact-table"><thead><tr><th>Loại tải (Phụ lục D)</th><th>a (m)</th><th>Thông số</th><th>q (T/m²)</th><th>Mép trong (m)</th><th>Bề rộng (m)</th><th>Ghi chú</th>${strip36 ? '<th>Vách</th>' : ''}<th>Xóa</th></tr></thead><tbody>${rows || '<tr><td colspan="9" style="color:#64748b;">Không có phụ tải</td></tr>'}</tbody></table>
     <div style="margin-top:6px; display:flex; gap:6px;"><button type="button" class="btn btn-primary btn-sm" onclick="currentConfig.surcharges.push({type:'vat_lieu', q:1, a:0, width:null}); v13RenderAll();">+ Thêm phụ tải</button></div>
     <div style="font-size:11px; color:#475569; margin-top:6px;">Tải băng quy đổi theo (D.12): áp lực q·λa phân bố đều trên tường giữa độ sâu a·tanθ và (a + bề rộng)·tanθ, θ = 45° + φ/2 [GIẢ THIẾT: mặt đất nằm ngang, δ = 0]. Các tải cộng dồn.</div>${warns}`;
 }
@@ -12309,7 +12509,9 @@ function v14WalerAnalytic(planConfig, a, b, x_struts, y_struts, lx, ly, q, kn) {
   kn = kn || { kneeX: [], kneeY: [], kLx: 0, kLy: 0 };
   const mode = planConfig.corner_brace_mode || 'none';
   const sides = [];
+  const strip = v36Strip(); // khung v1.6: chỉ có hai vành đai dọc (cạnh b), hai đầu hẫng tự do
   const mk = (name, len, pts, brA, brB) => {
+    if (strip) { const ob = name.indexOf('(b)') >= 0 ? v36OverhangBeam(len, pts, q) : null; if (ob) sides.push({ name, len, ...ob }); return; }
     const s = [0, len, ...pts]; (brA || []).forEach(v => s.push(v)); (brB || []).forEach(v => s.push(len - v));
     const cb = v14ContinuousBeam(s.filter(x => x >= 0 && x <= len), q);
     if (cb) sides.push({ name, len, ...cb });
@@ -12560,6 +12762,12 @@ function v16Verdict() {
   })); }
   if (r.modA) add(r.modA.is_safe && r.modA.is_bending_safe, 'Bê tông bịt đáy (đẩy nổi hoặc uốn)', 'dashboard');
   if (r.modB) add(r.modB.all_safe, 'Ổn định đáy hố móng', 'dashboard');
+  // Khung v1.6: vách B của hố 2 hàng cừ
+  if (r.modB_B) add(r.modB_B.all_safe, 'Ổn định đáy hố móng, vách B', 'dashboard');
+  r.dynamicStages.forEach(stg => { const sb = stg.sideB; if (!sb) return;
+    if (sb.overturn && !sb.overturn.not_required) add(sb.overturn.is_safe, `Ổn định lật giai đoạn ${stg.stage_num}, vách B: FS = ${v11f(sb.overturn.FS_overturn)}`, 'dashboard');
+    if (sb.beam && !sb.beam.is_safe) items.push({ name: `Cọc ván giai đoạn ${stg.stage_num}, vách B: σ = ${v11f(sb.beam.sigma, 1)} > ${v11f(sb.beam.sigma_allow, 1)}`, tab: 'dashboard', warn: false });
+  });
   r.dynamicStages.forEach(stg => {
     if (stg.beam && !stg.beam.is_safe) items.push({ name: `Cọc ván giai đoạn ${stg.stage_num}: σ = ${v11f(stg.beam.sigma, 1)} > ${v11f(stg.beam.sigma_allow, 1)}`, tab: 'dashboard', warn: false });
   });
@@ -13166,26 +13374,37 @@ function v18Rows() {
     add({ grp: 'Bê tông bịt đáy', item: 'Đẩy nổi', where: `h = ${v18f(A.h_chosen)} m`, ref: 'TCVN 10400 I.2', dc: `FS = ${v18f(A.FS_uplift, 3)}; yêu cầu K = ${v18f(A.K)}; h_min = ${v18f(A.h_min)} m`, ratio: A.FS_uplift > 0 ? A.K / A.FS_uplift : Infinity, ok: !!A.is_safe });
     add({ grp: 'Bê tông bịt đáy', item: 'Ứng suất kéo khi uốn', where: `L_b = ${v18f(A.L_edge)}, L_g = ${v18f(A.L_mid)} m`, ref: 'TCVN 5574', dc: `σ_k = ${v18f(A.sigma_tensile_mpa, 3)} / ${v18f(A.R_bt_allow, 3)} MPa`, ratio: A.R_bt_allow > 0 ? A.sigma_tensile_mpa / A.R_bt_allow : Infinity, ok: !!A.is_bending_safe });
   }
-  const B = r.modB;
-  if (B && B.checks) B.checks.forEach(k => {
+  // Khung v1.6: hố 2 hàng cừ có hai vách khác nhau thì mỗi vách một dòng (hậu tố sfx); vòng vây và hố hai vách giống nhau giữ tên dòng như cũ
+  const two = !!r.two_sides, sA = two ? ', vách A' : '';
+  const baseRows = (B, sfx) => { if (B && B.checks) B.checks.forEach(k => {
     const req = k.req !== undefined, superseded = k.id === '2.3' && B.K_I8 !== null && B.K_I8 !== undefined;
     const ratio = !k.applies ? null : (req ? (k.value > 0 ? k.req / k.value : Infinity) : (k.avail > 0 ? k.value / k.avail : Infinity));
-    add({ grp: 'Đáy hố móng', item: `${k.id} ${k.name}`, where: `đáy ${v18f(B.dredge)} m`, ref: '', dc: !k.applies ? 'Không áp dụng' : (req ? `K = ${v18f(k.value, 3)}; yêu cầu ${v18f(k.req)}` : `t cần ${v18f(k.value)} m; t có ${v18f(k.avail)} m`), ratio, ok: !!k.ok, kind: !k.applies ? 'na' : (superseded ? 'ref' : 'check'), note: (k.note || '') + (superseded ? ' Tham khảo: lớp đáy có φ nên chương trình kết luận đẩy trồi theo I8.' : '') });
-  });
-  r.dynamicStages.forEach(stg => {
-    const o = stg.overturn; if (!o || o.not_required) return;
+    add({ grp: 'Đáy hố móng', item: `${k.id} ${k.name}${sfx}`, where: `đáy ${v18f(B.dredge)} m`, ref: '', dc: !k.applies ? 'Không áp dụng' : (req ? `K = ${v18f(k.value, 3)}; yêu cầu ${v18f(k.req)}` : `t cần ${v18f(k.value)} m; t có ${v18f(k.avail)} m`), ratio, ok: !!k.ok, kind: !k.applies ? 'na' : ((superseded || k.ref_only) ? 'ref' : 'check'), note: (k.note || '') + (superseded ? ' Tham khảo: lớp đáy có φ nên chương trình kết luận đẩy trồi theo I8.' : '') });
+  }); };
+  baseRows(r.modB, sA); if (two) baseRows(r.modB_B, ', vách B');
+  const otRow = (stg, o, sfx) => {
+    if (!o || o.not_required) return;
     const S1free = o.scheme === 'S1' && !stg.has_seal;
     let ratio;
     if (o.no_equilibrium) ratio = Infinity;
     else if (S1free) ratio = (o.t_stab !== null && o.t_avail > 0) ? o.t_stab / o.t_avail : Infinity;
     else ratio = (o.reduction_ok && o.t_avail > 0) ? o.t_stab_red / o.t_avail : (o.FS_overturn > 0 ? 1 / o.FS_overturn : Infinity); // B12 (07/11/2026)
     const tc = o.t_stab_red !== null && o.t_stab_red !== undefined ? o.t_stab_red : o.t_stab;
-    add({ grp: 'Ổn định lật', item: `Giai đoạn ${stg.stage_num}`, where: `${o.scheme}, trục ${o.pivot_name}`, stage: stg.stage_num, ref: o.figure_ref || '', dc: S1free ? `t cần ${v18f(tc)} m; t có ${v18f(o.t_avail)} m` : `FS = ${v18f(o.FS_overturn, 3)} (đã nhân m = ${v18f(o.m_work)}); t cần ${v18f(tc)}, t có ${v18f(o.t_avail)} m`, ratio, ok: !!o.is_safe, tab: 'modules', note: o.non_monotone ? 'FS ở chiều dài thật < 1 dù t có ≥ t cần: FS giảm khi cừ dài thêm (đất yếu dưới đáy hố); cần kiểm tra trồi đáy hoặc gia cố đất.' : (o.reduction_ok ? 'Đạt nhờ giảm chiều sâu ngàm theo 7.3.4.1.' : '') });
-  });
-  r.dynamicStages.forEach(stg => {
-    const b = stg.beam; if (!b) return;
-    add({ grp: 'Độ bền cọc ván', item: `Giai đoạn ${stg.stage_num}`, where: `M_max = ${v18f(b.M_max)} T.m`, stage: stg.stage_num, ref: 'TCVN 11815 7.3.2.8 đến 7.3.2.10' + (b.combo && b.combo.indexOf('7-14') >= 0 ? '; (7-14)' : ''), dc: `σ = ${v18f(b.sigma, 1)} / [σ] = ${v18f(b.sigma_allow, 1)} kg/cm²`, ratio: b.ratio, ok: !!b.is_safe, tab: 'modules' });
-  });
+    add({ grp: 'Ổn định lật', item: `Giai đoạn ${stg.stage_num}${sfx}`, where: `${o.scheme}, trục ${o.pivot_name}`, stage: stg.stage_num, ref: o.figure_ref || '', dc: S1free ? `t cần ${v18f(tc)} m; t có ${v18f(o.t_avail)} m` : `FS = ${v18f(o.FS_overturn, 3)} (đã nhân m = ${v18f(o.m_work)}); t cần ${v18f(tc)}, t có ${v18f(o.t_avail)} m`, ratio, ok: !!o.is_safe, tab: 'modules', note: o.non_monotone ? 'FS ở chiều dài thật < 1 dù t có ≥ t cần: FS giảm khi cừ dài thêm (đất yếu dưới đáy hố); cần kiểm tra trồi đáy hoặc gia cố đất.' : (o.reduction_ok ? 'Đạt nhờ giảm chiều sâu ngàm theo 7.3.4.1.' : '') });
+  };
+  r.dynamicStages.forEach(stg => { otRow(stg, stg.overturn, sA); if (stg.sideB) otRow(stg, stg.sideB.overturn, ', vách B'); });
+  const bmRow = (stg, b, sfx) => {
+    if (!b) return;
+    add({ grp: 'Độ bền cọc ván', item: `Giai đoạn ${stg.stage_num}${sfx}`, where: `M_max = ${v18f(b.M_max)} T.m`, stage: stg.stage_num, ref: 'TCVN 11815 7.3.2.8 đến 7.3.2.10' + (b.combo && b.combo.indexOf('7-14') >= 0 ? '; (7-14)' : ''), dc: `σ = ${v18f(b.sigma, 1)} / [σ] = ${v18f(b.sigma_allow, 1)} kg/cm²`, ratio: b.ratio, ok: !!b.is_safe, tab: 'modules' });
+  };
+  r.dynamicStages.forEach(stg => { bmRow(stg, stg.beam, sA); if (stg.sideB) bmRow(stg, stg.sideB.beam, ', vách B'); });
+  // Khung v1.6: phần chênh phản lực giữa hai vách (tham khảo): thanh chống, vành đai kiểm theo trị lớn; vách tải nhỏ bị ép ngược về phía đất, chương trình không mô hình hóa
+  r.dynamicStages.forEach(stg => (stg.gov_reactions || []).forEach(x => {
+    if (x.R_B === null || !(stg.calc_struts || []).some(s => s.name === x.name)) return;
+    const ra = Math.abs(x.R_A), rb = Math.abs(x.R_B), mx = Math.max(ra, rb), mn = Math.min(ra, rb); if (mx < 1e-6) return;
+    add({ grp: 'Hai vách lệch tải', item: `Tầng ${x.name}`, where: `GĐ ${stg.stage_num}`, stage: stg.stage_num, ref: 'Khung v1.6 mục 4 [GIẢ THIẾT]', dc: `phản lực vách A ${v18f(ra)} T/m; vách B ${v18f(rb)} T/m`, ratio: null, ok: true, kind: 'ref', tab: 'modules',
+      note: `Chênh ${v18f(mx - mn)} T/m (${(100 * (mx - mn) / mx).toFixed(0)}% trị lớn). Thanh chống và vành đai kiểm theo vách ${x.side}; vách còn lại bị ép ngược về phía đất bằng phần chênh, chương trình không mô hình hóa.` });
+  }));
   r.dynamicStages.forEach(stg => (stg.strutCheck || []).forEach(sc => {
     add({ grp: 'Thanh chống (7-15)', item: `Tầng ${sc.name} (${sc.profile})`, where: `GĐ ${stg.stage_num}, cao độ ${v18f(sc.el)} m`, stage: stg.stage_num, ref: '(7-15); TCVN 5575:2024 7.1.2.1, 9.1.1', dc: `N = ${v18f(sc.P_comp)} T; M_u = ${v18f(sc.M_u)} T.m`, ratio: sc.ratio, ok: !!sc.is_safe, tab: 'modules' });
   }));
@@ -13804,7 +14023,7 @@ function v22HmStageCur() { const L = v22HmStages(); if (!L.length) return null; 
 // Đại lượng dẫn xuất từ mô hình (hình học tim cừ), không nhập lại
 function v22HmDerived() {
   const g = currentConfig.geometry, ft = currentConfig.footing || {}, w = g.sheet_width || 0.4, a = g.pit_a, b = g.pit_b;
-  const d = { a, b, shape: g.plan_shape || 'rect', w, F: a * b, C: 2 * (a + b), nSheet: (typeof v23SheetLayout === 'function' && v23SheetLayout().nTotal) || Math.ceil(2 * (a + b) / w), nSheetM1: v22HmObjs('sheet_pile').length, nSheetCfg: g.n_sheet,
+  const d = { a, b, shape: g.plan_shape || 'rect', w, F: a * b, C: v36Strip() ? 2 * b : 2 * (a + b), nSheet: v36Strip() ? 2 * Math.ceil(b / w - 1e-9) : ((typeof v23SheetLayout === 'function' && v23SheetLayout().nTotal) || Math.ceil(2 * (a + b) / w)), nSheetM1: v22HmObjs('sheet_pile').length, nSheetCfg: g.n_sheet,
     top: g.el_top, toe: g.el_toe, L: g.el_top - g.el_toe, piles: v22HmObjs('bored_pile') };
   if (ft.a > 0 && ft.b > 0) { d.ft = ft; d.cx = (a - ft.a) / 2; d.cy = (b - ft.b) / 2; }
   const s = v22HmStageCur();
@@ -13835,8 +14054,8 @@ function v22HmTable() {
   if (!V22.hm.m1) { el.innerHTML = `<div class="m3d-info">Chưa dựng được mô hình hình học M1${V22.hm.err ? ': ' + V22.hm.err : ''}.</div>`; return; }
   const d = v22HmDerived(), g = currentConfig.geometry, f = v22Fmt, E = v22Elev;
   const rows = [];
-  rows.push(['Hố móng, vòng vây (theo tim cừ)', `${f(d.a)} × ${f(d.b)} m; ${d.shape === 'circle' ? 'chọn hình tròn: chưa dựng, G9 chưa làm, chương trình đang tính theo a × b' : 'chữ nhật'}`]);
-  rows.push(['Diện tích F = a × b; chu vi C = 2(a + b)', `${f(d.F)} m²; ${f(d.C)} m`]);
+  rows.push(['Hố móng, vòng vây (theo tim cừ)', `${f(d.a)} × ${f(d.b)} m; ${d.shape === 'circle' ? 'chọn hình tròn: chưa dựng, G9 chưa làm, chương trình đang tính theo a × b' : (d.shape === 'strip' ? 'hố dài 2 hàng cừ song song: a là khoảng cách hai hàng cừ, b là chiều dài đốt, hai đầu hở' : 'chữ nhật')}`]);
+  rows.push([v36Strip() ? 'Diện tích F = a × b; tổng chiều dài hai hàng cừ C = 2b' : 'Diện tích F = a × b; chu vi C = 2(a + b)', `${f(d.F)} m²; ${f(d.C)} m`]);
   const khop = d.nSheet === d.nSheetM1 && d.nSheet === d.nSheetCfg;
   rows.push(['Số cừ chu vi = ⌈C / bề rộng cừ⌉', `${d.nSheet} tấm (bề rộng ${f(d.w)} m). Mô hình M1: ${d.nSheetM1} tấm CV-001 đến CV-${String(d.nSheetM1).padStart(3, '0')}; ô n_sheet: ${d.nSheetCfg}. ${khop ? 'Khớp.' : '<b style="color:#b91c1c;">LỆCH</b>'}`]);
   rows.push(['Cao độ đỉnh cừ; mũi cừ; chiều dài', `${E(d.top)}; ${E(d.toe)} m; L = ${f(d.L)} m`]);
@@ -13898,7 +14117,7 @@ function v22DrawHoMong(X) {
   // 5. tường cừ: bốn mặt, mặt sau vẽ trước; đường nối từng tấm khi đủ thưa
   if (H.wall && num(d.top) && num(d.toe) && !(typeof v23Draw === 'function' && v23Draw(X, d))) { // 3D-9: cọc góc thì vẽ từng tấm
     const C4 = [[-a2, -b2], [a2, -b2], [a2, b2], [-a2, b2]], sides = [];
-    for (let k = 0; k < 4; k++) { const A = C4[k], B = C4[(k + 1) % 4], dx = B[0] - A[0], dy = B[1] - A[1], len = Math.hypot(dx, dy); sides.push({ A, B, len, n: [dy / len, -dx / len, 0] }); }
+    for (let k = 0; k < 4; k++) { if (d.shape === 'strip' && k % 2 === 0) continue; const A = C4[k], B = C4[(k + 1) % 4], dx = B[0] - A[0], dy = B[1] - A[1], len = Math.hypot(dx, dy); sides.push({ A, B, len, n: [dy / len, -dx / len, 0] }); } // khung v1.6: hố 2 hàng cừ bỏ hai mặt đầu đốt
     const draw = (s, back) => {
       const col = back ? 'rgba(71,85,105,.34)' : 'rgba(100,116,139,.22)';
       poly([[s.A[0], s.A[1], d.toe], [s.B[0], s.B[1], d.toe], [s.B[0], s.B[1], d.top], [s.A[0], s.A[1], d.top]], col, 'rgba(30,41,59,.8)', 1);
@@ -13908,8 +14127,8 @@ function v22DrawHoMong(X) {
     };
     sides.filter(s => facing(s.n) >= 0).forEach(s => draw(s, true));
     sides.filter(s => facing(s.n) < 0).forEach(s => draw(s, false));
-    poly(C4.map(c => [c[0], c[1], d.top]), null, '#0f172a', 1.6);
-    poly(C4.map(c => [c[0], c[1], d.toe]), null, 'rgba(15,23,42,.7)', 1.1, [4, 3]);
+    if (d.shape !== 'strip') { poly(C4.map(c => [c[0], c[1], d.top]), null, '#0f172a', 1.6);
+    poly(C4.map(c => [c[0], c[1], d.toe]), null, 'rgba(15,23,42,.7)', 1.1, [4, 3]); }
     if (labels) { const q = P([-a2, b2, d.top]); text(`Cừ ${d.nSheetM1} tấm, ${v22Elev(d.top)} đến ${v22Elev(d.toe)}`, q[0] - 6, q[1] - 6, '#0f172a', 11, true, 'right'); }
   }
 }
@@ -14329,7 +14548,7 @@ function v22ExBuild() {
       layers: layers.map(L => ({ index: L.i, name: L.name, el_top: L.top, el_bot: L.bot, gamma: L.gamma, gamma_sat_submerged: L.gamma_dn, phi_deg: L.phi, c: L.c, cohesive: L.coh, sand_class: L.sand || null, weak: L.weak })) },
     hydrology: { mntc: v22ExFin(h.mntc), mnn: v22ExFin(h.mnn), mn_max: v22ExFin(h.mn_max),
       surcharge_bands: (typeof v22Bands === 'function' ? v22Bands() : []).map(b => JSON.parse(JSON.stringify(b, (k, v) => (typeof v === 'number' && !isFinite(v)) ? null : v))) },
-    pit: { plan_shape: g.plan_shape || 'rect', a: g.pit_a, b: g.pit_b, area_F: g.pit_a * g.pit_b, perimeter_C: 2 * (g.pit_a + g.pit_b), el_top: g.el_top, el_toe: g.el_toe, el_dig_bottom: v11FinalDredge(),
+    pit: { plan_shape: g.plan_shape || 'rect', a: g.pit_a, b: g.pit_b, area_F: g.pit_a * g.pit_b, perimeter_C: v36Strip() ? 2 * g.pit_b : 2 * (g.pit_a + g.pit_b), el_top: g.el_top, el_toe: g.el_toe, el_dig_bottom: v11FinalDredge(),
       footing: (ft.a > 0 && ft.b > 0) ? JSON.parse(JSON.stringify(ft)) : null },
     seal: { thickness: g.seal_thick, el_top: g.el_seal_top, el_bot: g.el_seal_bot, span_source: S ? 'lưới cọc' : 'nhập tay',
       L_b: S ? S.Lb : (g.seal_L_edge !== undefined ? g.seal_L_edge : 1.8), L_g: (S && S.Lg !== null) ? S.Lg : (g.seal_L_mid !== undefined ? g.seal_L_mid : 5.0) },
@@ -14445,6 +14664,7 @@ function v23Width(c) {
 // Bề rộng cọc góc tính từ mối hàn hai tấm tạo cọc góc dọc theo cạnh.
 function v23DerivedPit(c) {
   c = c || currentConfig;
+  if (v36Strip(c)) return null; // khung v1.6: hố 2 hàng cừ không có cọc góc, kích thước hố nhập trực tiếp
   const g = c.geometry || {}, w = v23Width(c), la = Number(g.corner_leg_a), lb = Number(g.corner_leg_b), na = Math.round(Number(g.n_sheet_a)), nb = Math.round(Number(g.n_sheet_b));
   if (!(la > 0 && lb > 0 && na > 0 && nb > 0 && w > 0)) return null;
   return { a: +(na * w + 2 * la).toFixed(6), b: +(nb * w + 2 * lb).toFixed(6), na, nb, w, la, lb };
@@ -14483,6 +14703,7 @@ function v26SyncForm() {
 const V25 = { sig: undefined, LA: 0.373, LB: 0.246 };
 function v25On(c) {
   const g = (c && c.geometry) || {}, e = g.pit_ext;
+  if (g.plan_shape === 'strip') return false; // khung v1.6
   return e !== null && e !== undefined && e !== '' && isFinite(Number(e)) && Number(g.footing_a) > 0 && Number(g.footing_b) > 0 && v23Width(c) > 0;
 }
 // Mở rộng thực tế mỗi bên theo a và theo b
@@ -14712,7 +14933,7 @@ function v23SyncPitForm() {
   if (dp) { c.geometry.pit_a = dp.a; c.geometry.pit_b = dp.b; if (A) A.value = dp.a; if (B) B.value = dp.b; }
   { // số cọc ván chu vi luôn dẫn xuất (hàm chuẩn hóa ghi mỗi lần tính): hiện đúng và khóa ô
     const g = c.geometry, w = v23Width(c), S = lock('cfg_n_sheet', true, 'Chỉ đọc: tự tính từ chu vi, hoặc từ số tấm và cọc góc (thẻ 3B)');
-    if (g.pit_a > 0 && g.pit_b > 0 && w > 0) { const SL = v23SheetLayout(c), n = (SL.mode === 'corner' && SL.nTotal !== null) ? SL.nTotal : Math.ceil(2 * (g.pit_a + g.pit_b) / w); g.n_sheet = n; if (S) S.value = n; }
+    if (g.pit_a > 0 && g.pit_b > 0 && w > 0) { const SL = v23SheetLayout(c), n = (SL.mode === 'corner' && SL.nTotal !== null) ? SL.nTotal : (v36Strip(c) ? 2 * Math.ceil(g.pit_b / w - 1e-9) : Math.ceil(2 * (g.pit_a + g.pit_b) / w)); g.n_sheet = n; if (S) S.value = n; }
   }
   const N = lock('cfg_n_bored', pl.length, 'Dẫn xuất: số cọc của lưới cọc (thẻ 0D)'), D = lock('cfg_d_bored', pl.length, 'Dẫn xuất: đường kính cọc của lưới cọc (thẻ 0D)');
   if (pl.length) { c.geometry.n_bored = pl.length; c.geometry.d_bored = pl[0].D; if (N) N.value = pl.length; if (D) D.value = pl[0].D; }
@@ -14873,9 +15094,10 @@ function kqSel(ri, col) { KQ.sel = { ri, col }; kqRender(); const d = document.g
 function kqStatusHtml(P) {
   const m = P.meta;
   return `<div class="kq-status"><div class="kq-st-l"><b>${kqEsc(m.project)}</b><span>Kết quả của lần tính lúc ${kqEsc(m.time)}</span></div>
-    <div class="kq-chips"><span class="kq-chip" title="Mã số liệu đầu vào">D-${m.dataCode}</span><span class="kq-chip" title="Mã chương trình">E-${m.engineCode}</span><span class="kq-chip" title="Khung phương pháp áp dụng">Khung v1.2 + bổ sung v1.3, v1.4 (duyệt 11/11/2026), v1.5 (duyệt 15/12/2026)</span></div>
+    <div class="kq-chips"><span class="kq-chip" title="Mã số liệu đầu vào">D-${m.dataCode}</span><span class="kq-chip" title="Mã chương trình">E-${m.engineCode}</span><span class="kq-chip" title="Khung phương pháp áp dụng">Khung v1.2 + bổ sung v1.3, v1.4 (duyệt 11/11/2026), v1.5 (duyệt 15/12/2026), v1.6 (hố 2 hàng cừ, 16/12/2026)</span></div>
     <button type="button" class="kq-pbtn" onclick="window.print()" title="In toàn bộ kết quả: tổng hợp, từng giai đoạn, từng hạng mục, phạm vi">In / lưu PDF (A4)</button>
-    <div id="kqStale" class="kq-stale" style="display:${m.stale ? 'flex' : 'none'}"><span>Đầu vào đã đổi sau lần tính gần nhất: kết quả đang hiển thị là số liệu cũ.</span><button type="button" onclick="runCalculation()">Tính lại</button></div></div>`;
+    <div id="kqStale" class="kq-stale" style="display:${m.stale ? 'flex' : 'none'}"><span>Đầu vào đã đổi sau lần tính gần nhất: kết quả đang hiển thị là số liệu cũ.</span><button type="button" onclick="runCalculation()">Tính lại</button></div>
+    ${v36Strip() ? `<div class="kq-stale" style="display:flex; background:#eff6ff; border-color:#bfdbfe; color:#1e3a8a;"><span>Hố dài 2 hàng cừ song song (khung v1.6): hai đầu hở, không giảm t, m độ bền cừ 1,0, khung chống là hai vành đai dọc và thanh chống một phương.${calcResults && calcResults.two_sides ? ' Hai vách khác tải hoặc khác mặt đất: sơ đồ, biểu đồ và bảng chi tiết là của VÁCH A; số của vách B nằm ở các dòng có chữ "vách B" trong bảng tỷ số và trong tong_hop.json. Thanh chống, vành đai kiểm theo phản lực lớn hơn của hai vách.' : ''} Xem thêm trang 4, Phạm vi chưa tính C15 đến C18.</span></div>` : ''}</div>`;
 }
 function kqNavHtml() {
   const t = (id, lb) => `<button type="button" class="kq-tab${KQ.page === id ? ' on' : ''}" onclick="kqGo('${id}')">${lb}</button>`;
@@ -15066,7 +15288,9 @@ function kqStrip(d) {
   (currentConfig.struts || []).forEach(st => { const on = act.has(st.name); A += `<polygon points="${pile},${Y(st.el)} ${pile - 9},${Y(st.el) - 6} ${pile - 9},${Y(st.el) + 6}" fill="${on ? '#e02424' : 'none'}" stroke="${on ? '#e02424' : '#9ca3af'}" stroke-width="1.2"/>`; rightL.push({ y: Y(st.el), txt: `${kqEsc(st.name)} ${kqNum(st.el)}${on ? ' làm việc' : ' chưa lắp'}`, col: on ? '#9b1c1c' : '#9ca3af' }); });
   if (b.gdh) {
     b.gdh.springs.forEach(z => { const y = Y(s.dredge_el - z.z), c = z.on ? '#047857' : '#9ca3af'; A += `<path d="M${pile + 2},${y} h4 l3,-5 l6,10 l6,-10 l3,5 h4" fill="none" stroke="${c}" stroke-width="1.3"/>`; });
-    rightL.push({ y: Y((s.dredge_el + bot) / 2), txt: `${b.gdh.n} lò xo, s = ${kqNum(b.gdh.s)} m`, col: '#047857' });
+    const gBot = (b.gdh.el_bot !== undefined && b.gdh.el_bot !== null) ? b.gdh.el_bot : bot;
+    if (gBot > bot + 0.05) { A += `<line x1="${pile - 6}" y1="${Y(gBot)}" x2="${pile + 30}" y2="${Y(gBot)}" stroke="#047857" stroke-width="1.2" stroke-dasharray="3,2"/>`; rightL.push({ y: Y(gBot), txt: `đáy lò xo (t=${kqNum(s.dredge_el - gBot)} m) ${kqNum(gBot)}`, col: '#047857' }); }
+    rightL.push({ y: Y((s.dredge_el + gBot) / 2), txt: `${b.gdh.n} lò xo, s = ${kqNum(b.gdh.s)} m`, col: '#047857' });
   } else {
     A += `<circle cx="${pile}" cy="${Y(elB)}" r="4.5" fill="#111827"/>`;
     rightL.push({ y: Y(elB), txt: `gối dưới ${kqNum(elB)}`, col: '#111827' });
@@ -15487,19 +15711,30 @@ const KQ_SCOPE = [
   ['C6', 'Thủy động, va thuyền bè, sóng, xói lở (N2, W4)', 'Điều 5.7 không áp trực tiếp cho vòng vây cừ', 'TCVN 11815 5.7, 7.3.6.2, 4.1.5'],
   ['C7', 'Đẩy nổi toàn khối vòng vây khép kín', 'Ô MN_max có nhưng chưa phép tính; tiêu chuẩn chỉ có một câu', 'TCVN 11815 7.3.6.2'],
   ['C8', 'Đắp đất lại, tháo tầng trên cùng; chống tăng cường xuống bệ', 'Chưa mô hình hóa', 'Khung v1.2 Trục 4, D5'],
-  ['C9', 'Đất phía trong hố khác phía ngoài (CDM, cát đắp, rọ đá)', 'Tiêu chuẩn không có quy đổi CDM', 'N4'],
+  ['C9', 'Quy đổi đất phía trong hố đã xử lý (CDM, cát đắp, rọ đá)', 'Chương trình nhận số quy đổi do người dùng khai (in_phi, in_c, in_gamma, in_gamma_dn của lớp đất, dùng cho áp lực bị động); không tự quy đổi, TCVN 11815 không có quy đổi CDM. Chưa kiểm sức chịu nén thân cọc CDM, cắt trượt thân cọc, chiều dài và vị trí vùng xử lý', 'N4'],
   ['C10', 'S4 hai hàng cừ, hố thế; độ võng cho phép vành đai (dầm cừ trên nền đàn hồi nay là tùy chọn ở thẻ 3E, khung v1.4, duyệt 11/11/2026)', 'Ngoài khung hoặc chưa có căn cứ', 'Khung v1.2 Trục 3'],
   ['C11', 'Lớp đất vắt qua mực nước ngầm, coi thấm hay không', 'Chưa có căn cứ', 'CT-B5'],
   ['C12', 'Cao độ xói cục bộ', 'Ô trống thì lấy mặt đất tự nhiên', 'TCVN 11815 4.1.5, 7.3.1'],
   ['C13', 'f_u SS400 = 400 MPa chưa nối vào ô f_u của mối hàn', 'Ô trống, chưa kiểm (182b)', 'TCVN 5575:2024 Bảng M.1'],
   ['C14', 'Tải đứng lên cừ (búa, cẩu)', 'Chưa thấy ô riêng, chưa kiểm sâu', 'TCVN 11815 7.3.6.1']];
+// Khung v1.6: phạm vi chưa tính theo dạng mặt bằng. Hố 2 hàng cừ: đổi C7, C8 và thêm C15 đến C18.
+function kqScope() {
+  if (!v36Strip()) return KQ_SCOPE;
+  const out = KQ_SCOPE.map(r => r[0] === 'C7' ? ['C7', 'Đẩy nổi toàn khối vòng vây khép kín', 'Không áp dụng: hố 2 hàng cừ không khép kín', 'TCVN 11815 7.3.6.2']
+    : (r[0] === 'C8' ? ['C8', 'Chống tăng cường xuống kết cấu; đắp trả sau khi đã tháo hết tầng chống', 'Tháo tầng chống (kể cả tầng trên cùng) đã tính với gối chèn hoặc mặt đắp trả do người dùng khai; phần còn lại chưa mô hình hóa', 'TCVN 11815 7.3.2.1; khung v1.6 mục 5'] : r));
+  return out.concat([
+    ['C15', 'Tường cừ chắn đầu đốt, mái đất đầu hố', 'Dạng hố 2 hàng cừ coi hai đầu hở; ổn định mái đất và tường chắn đầu phải kiểm riêng', 'Khung v1.6 mục 2'],
+    ['C16', 'Ổn định dọc tuyến của hệ chống (giằng dọc giữa các thanh chống, ke đỡ vành đai)', 'Thanh chống một phương không tự giữ theo phương dọc tuyến; chương trình chỉ cảnh báo cấu tạo, không tính', 'Khung v1.6 mục 3'],
+    ['C17', 'Vách tải nhỏ bị ép ngược về phía đất khi hai vách lệch tải', 'Thanh chống, vành đai kiểm theo phản lực lớn hơn; không mô hình hai tường nối qua thanh chống với lò xo đất', 'Khung v1.6 mục 4'],
+    ['C18', 'Áp dụng mục 7.3 TCVN 11815 cho hố móng công trình không phải trụ cầu (hầm, cống)', 'Tiêu chuẩn có phạm vi là công trình phụ trợ thi công cầu: đây là áp dụng tương tự, hồ sơ phải ghi rõ', 'TCVN 11815 Điều 1']]);
+}
 function kqAssume() {
   const c = currentConfig, g = c.geometry, sp = c.sheet_pile, st = kqStageList(), kp = c.king_post || {}, w = v21Weld();
   const stg = f => st.filter(f).map(s => 'GĐ' + s.stage_num).join(', ');
   const nd = stg(s => s.has_seal && s.water_inside > g.el_seal_top + 1e-9), ex = stg(s => (s.extra_supports || []).length);
   const gd = v34Cfg();
   return [
-    [!!gd, 'Gối đàn hồi cho cừ theo TCVN 10304:2014 Phụ lục A' + (gd ? ': lò xo cách ' + kqF(gd.s, 2) + ' m, γc = ' + kqF(gd.gc, 1) + ', b = ' + kqF(gd.b, 2) + ' m' : '') + '; tải p_a + p_w, bỏ p_p dưới đáy hố; lò xo chỉ chịu nén; không áp (7-14); giai đoạn bịt đáy giữ gối cố định 0,5 m', 'TCVN 10304 A.1, A.2 viết cho cọc, áp dụng cho tường cừ theo quyết định của người dùng', '[NGƯỜI DÙNG KHAI] và [GIẢ THIẾT]'],
+    [!!gd, 'Gối đàn hồi cho cừ theo TCVN 10304:2014 Phụ lục A' + (gd ? ': lò xo cách ' + kqF(gd.s, 2) + ' m, γc = ' + kqF(gd.gc, 1) + ', b = ' + kqF(gd.b, 2) + ' m, phạm vi ' + (gd.depth_mode === 't_min' ? 'theo chiều sâu ngàm tối thiểu t (Điều 7.3.5.3)' : 'đến mũi cừ') : '') + '; tải p_a + p_w, bỏ p_p dưới đáy hố; lò xo chỉ chịu nén; không áp (7-14); giai đoạn bịt đáy giữ gối cố định 0,5 m', 'TCVN 10304 A.1, A.2 viết cho cọc, áp dụng cho tường cừ theo quyết định của người dùng', '[NGƯỜI DÙNG KHAI] và [GIẢ THIẾT]'],
     [!!gd, 'Chuyển vị cừ ≤ L/400 theo đoạn giữa các gối (đầu hẫng: so với tiếp tuyến tại gối); không kiểm góc xoay', 'TCVN 10304 A.3 b) không cho trị số giới hạn', '[NGƯỜI DÙNG KHAI] (L/400) và [GIẢ THIẾT] (cách chia đoạn)'],
     [!!(gd && gd.a7), 'Kiểm (A.7), (A.8): ξ = 0,6; η1 = 0,7; n̄ = 2,5; M_c, M_t tại tiết diện M lớn nhất; k đại diện cho α_ε là trung bình trọng số theo chiều dày', 'TCVN 10304 A.7, A.8 viết cho cọc', '[GIẢ THIẾT, anh duyệt 10/11/2026]'],
     [!!nd, 'Gối dưới 0,5 m dưới mặt bịt đáy cho giai đoạn có bịt đáy nhưng chưa hút cạn' + (nd ? ' (' + nd + ')' : ''), 'TCVN 11815 7.3.4.3, 7.3.5.4 chỉ nêu trường hợp hút cạn', '[GIẢ THIẾT, anh chốt giữ 09/11/2026]'],
@@ -15507,6 +15742,7 @@ function kqAssume() {
     [v11ClayTopBelowWater() !== undefined, 'Sơ đồ 2 của Điều 7.3.2.6: lớp không thấm dùng dung trọng tự nhiên, cột nước phía trên làm phụ tải; vẫn kiểm cả hai sơ đồ ở mọi giai đoạn', 'TCVN 11815 Hình 7.11b ghi γ cho đất sét (thay D1 của khung v1.2: γ_đn)', '[ĐÃ XÁC MINH], anh duyệt 15/12/2026'],
     [v11ClayTopBelowWater() !== undefined, 'Áp lực bị động đất dính: lực dính giảm bậc nhất từ trị số đầy đủ ở độ sâu 1 m về 0 tại đáy đào', 'TCVN 11815 Phụ lục D mục 13', '[ĐÃ XÁC MINH], anh duyệt 15/12/2026'],
     [(c.struts || []).length > 0, 'Tầng chống, tầng neo, gối chèn bệ là gối tì một chiều: gối có phản lực kéo bị loại khỏi sơ đồ rồi giải lại dầm cừ', 'TCVN 11815 không nêu cách xử lý phản lực gối đổi dấu', '[GIẢ THIẾT, anh duyệt 15/12/2026]'],
+    [(c.soils || []).some(v37HasIn), 'Đất phía trong hố đã xử lý (quy đổi CDM): lớp ' + (c.soils || []).filter(v37HasIn).map(x => x.name + ' (φ ' + kqF(v37In(x).phi, 2) + '°, c ' + kqF(v37In(x).c, 2) + ' T/m², γ ' + kqF(v37In(x).gamma, 3) + ' T/m³)').join('; ') + '; chỉ dùng cho áp lực bị động và ứng suất đứng phía trong hố, mọi vị trí dưới đáy đào của từng giai đoạn', 'Số quy đổi do người dùng khai (theo bảng tính); TCVN 11815 không có quy đổi CDM', '[NGƯỜI DÙNG KHAI] và [GIẢ THIẾT]'],
     [!!ex, 'Gối chèn bệ khi tháo giằng' + (ex ? ' (' + ex + ')' : ''), 'Không có trong TCVN', '[GIẢ THIẾT]'],
     [sp.strut_grade === 'SS400', 'Thép hình khung chống SS400: f_y theo chiều dày, tra riêng cánh và bụng, ứng suất pháp lấy f_y cánh; chưa kiểm cắt thanh', 'TCVN 5575:2024 Phụ lục M (tham khảo) Bảng M.1', '[NGƯỜI DÙNG KHAI] và [GIẢ THIẾT]'],
     [true, 'd = D trong (I8); α = ' + kqF(g.alpha_I > 0 ? g.alpha_I : 0.5) + ' trong (I3)', 'TCVN 10400:2015 Phụ lục I', 'd = D [NGƯỜI DÙNG KHAI]; α [GIẢ THIẾT] nếu giữ 0,5'],
@@ -15518,11 +15754,17 @@ function kqAssume() {
     [kp.el_toe === null || kp.el_toe === undefined, 'Chưa nhập cao độ mũi cột chống tạm, f_i, q_b: chưa kiểm sức chịu phần cắm đất', 'TCVN 11815 7.3.6.1; TCVN 10304', 'Chưa có căn cứ'],
     [true, 'Áp lực thủy tĩnh lấy hiệu nước ngoài trừ nước trong; đất không thấm kiểm cả hai sơ đồ 7.3.2.6 (kết luận theo sơ đồ bất lợi)', 'TCVN 11815 Hình 7.13, 7.3.2.5, 7.3.2.6', '[ĐÃ XÁC MINH]'],
     [true, 'Liên kết giữa các cấu kiện khung mặt bằng (dầm biên, thanh chống, thanh chéo) theo thẻ 2.3: ' + (() => { const nm = { corner_connection: 'dầm biên - dầm biên', waler_connection: 'thanh chống - dầm biên', intersection_connection: 'thanh chống - thanh chống', brace_strut_connection: 'thanh chéo - thanh chống', brace_waler_connection: 'thanh chéo - dầm biên' }, h = new Set(); (currentConfig.struts || []).forEach(st => Object.keys(nm).forEach(k => { if (st.plan_config && st.plan_config[k] === 'hinged') h.add(st.name + ': ' + nm[k]); })); return h.size ? 'khớp (M = 0) ở ' + [...h].join('; ') + '; còn lại cứng (truyền mômen)' : 'tất cả cứng (truyền mômen)'; })(), 'Anh chốt 10/11/2026: mặc định cứng; chưa có chi tiết nối thực tế nên chưa có căn cứ độ cứng thực của mối nối', '[NGƯỜI DÙNG KHAI]']
-  ];
+  ].concat(v36Strip() ? [
+    [true, 'Hố dài 2 hàng cừ song song, hai đầu hở: tường cừ tính theo 1 m dài như vòng vây; không giảm t 10% hoặc 15%; m độ bền cừ = 1,0; ma sát cừ với bịt đáy lấy C = 2 × chiều dài đốt', 'TCVN 11815 7.3.4.1, 7.3.5.2, 7.3.2.10 (các ưu đãi chỉ cho vòng vây khép kín); TCVN 10400 (I13)', '[ĐÃ XÁC MINH] điều khoản; áp dụng tương tự cho hố hầm là [NGƯỜI DÙNG KHAI], anh duyệt 16/12/2026'],
+    [true, 'Khung chống: hai vành đai dọc hai hàng cừ, thanh chống một phương, hai đầu vành đai hẫng tự do; lực thanh chống theo (7-15)', 'TCVN 11815 (7-15); sơ đồ vành đai hẫng là của khung v1.6', '[GIẢ THIẾT, anh duyệt 16/12/2026]'],
+    [v36TwoSides(), 'Hai vách khác phụ tải hoặc mặt đất: tính riêng từng vách, thanh chống và vành đai kiểm theo phản lực lớn hơn' + (v36Has((c.side_b || {}).el_ground) ? '; mặt đất vách B ' + kqF(Number(c.side_b.el_ground), 2) + ' m, địa tầng vách B cắt hoặc kéo dài từ địa tầng vách A' : ''), 'Tiêu chuẩn không nêu trường hợp hai vách lệch tải', '[GIẢ THIẾT, anh duyệt 16/12/2026]'],
+    [!!ex, 'Tháo tầng chống của hố 2 hàng cừ: gối chèn hoặc mặt đắp trả giữa kết cấu và cừ (do người dùng khai cao độ) là gối tì một chiều và là điểm tựa khi kiểm lật; có gối chèn thì không áp (7-14)', 'TCVN 11815 7.3.2.1 yêu cầu kiểm lúc đắp đất lại và tháo giằng, không cho sơ đồ', '[GIẢ THIẾT, anh duyệt 16/12/2026]'],
+    [!!(typeof calcResults !== 'undefined' && calcResults && calcResults.modB && calcResults.modB.heave_applies), 'B1 trong (I4) = min(B/√2; T) theo Hình I1, I2 (B là khoảng cách hai hàng cừ); phần chữ của tiêu chuẩn ghi (B/2)^0,5 nên không dùng', 'TCVN 10400:2015 Phụ lục I: chữ và hình lệch nhau', '[NGƯỜI DÙNG KHAI] anh chốt 16/12/2026']
+  ] : []);
 }
 function kqScopeHtml(P) {
   const as = kqAssume();
-  let h = '<div class="kq-h2">Phạm vi chưa thực hiện</div><div class="kq-hint">Các hạng mục khung phương pháp hoặc tiêu chuẩn có nêu nhưng chương trình chưa tính; hồ sơ phải ghi rõ, không coi là đạt.</div><div class="kq-tbw"><table class="kq-tb"><thead><tr><th>Mã</th><th>Hạng mục</th><th>Lý do</th><th>Điều khoản</th></tr></thead><tbody>' + KQ_SCOPE.map(r => `<tr><td>${r[0]}</td><td>${kqEsc(r[1])}</td><td>${kqEsc(r[2])}</td><td>${kqEsc(r[3])}</td></tr>`).join('') + '</tbody></table></div>';
+  let h = '<div class="kq-h2">Phạm vi chưa thực hiện</div><div class="kq-hint">Các hạng mục khung phương pháp hoặc tiêu chuẩn có nêu nhưng chương trình chưa tính; hồ sơ phải ghi rõ, không coi là đạt.</div><div class="kq-tbw"><table class="kq-tb"><thead><tr><th>Mã</th><th>Hạng mục</th><th>Lý do</th><th>Điều khoản</th></tr></thead><tbody>' + kqScope().map(r => `<tr><td>${r[0]}</td><td>${kqEsc(r[1])}</td><td>${kqEsc(r[2])}</td><td>${kqEsc(r[3])}</td></tr>`).join('') + '</tbody></table></div>';
   h += '<div class="kq-h2">Giả thiết và quy ước đang dùng trong lần tính này</div><div class="kq-tbw"><table class="kq-tb"><thead><tr><th>Đang áp dụng</th><th>Nội dung</th><th>Căn cứ</th><th>Nhãn</th></tr></thead><tbody>' + as.map(r => `<tr><td class="kq-t-${r[0] ? 'near' : 'ref'}">${r[0] ? 'có' : 'không'}</td><td>${kqEsc(r[1])}</td><td>${kqEsc(r[2])}</td><td>${kqEsc(r[3])}</td></tr>`).join('') + '</tbody></table></div>';
   h += '<div class="kq-sub" style="margin-top:6px">Nguồn: bản bổ sung khung v1.3 (duyệt 11/11/2026), Phần B và C. Nhãn [ĐÃ XÁC MINH] là đã đối chiếu văn bản gốc; [NGƯỜI DÙNG KHAI] là anh chốt hoặc khai; [GIẢ THIẾT] là chương trình tự đặt.</div>';
   return h;
@@ -15757,7 +15999,7 @@ renderPlanFrameFEMResults = function () {
     for (let k = -2; k <= 2; k++) h += `<line x1="${(q1[0] + (q2[0] - q1[0]) * (k + 2) / 4).toFixed(1)}" y1="${(q1[1] + (q2[1] - q1[1]) * (k + 2) / 4).toFixed(1)}" x2="${(q1[0] + (q2[0] - q1[0]) * (k + 2) / 4 + d[0] * 5 - px * 3).toFixed(1)}" y2="${(q1[1] + (q2[1] - q1[1]) * (k + 2) / 4 + d[1] * 5 - py * 3).toFixed(1)}" stroke="${ink}" stroke-width="0.9"/>`;
     return h;
   };
-  const supports = () => [[0, 0, [-0.7, -0.7]], [a, 0, [0.7, -0.7]], [a, b, [0.7, 0.7]], [0, b, [-0.7, 0.7]]].map(([x, y, d]) => pin(X(x), Y(y), d)).join('');
+  const supports = () => [[0, 0, [-0.7, -0.7]], [a, 0, [0.7, -0.7]], [a, b, [0.7, 0.7]], [0, b, [-0.7, 0.7]]].filter(([x, y]) => !v36Strip() || (f2d.supports || []).some(sp => { const n = f2d.nodes[sp.node]; return n && Math.abs(n.x - x) < 1e-6 && Math.abs(n.y - y) < 1e-6; })).map(([x, y, d]) => pin(X(x), Y(y), d)).join(''); // khung v1.6: hố 2 hàng cừ chỉ vẽ nút có ghim chuyển vị cứng
   const nodeDots = () => f2d.nodes.map(nd => `<circle cx="${X(nd.x)}" cy="${Y(nd.y)}" r="${nd.tags.includes('corner') ? 4 : 2.6}" fill="${nd.tags.includes('corner') ? '#dc2626' : '#374151'}" stroke="#fff" stroke-width="0.8"/>`).join('');
 
   const rbBar = (x0, y0, label, vmax, dec) => { // thang màu cầu vồng có số
@@ -15776,7 +16018,8 @@ renderPlanFrameFEMResults = function () {
     const D = 26, step = Math.max(a / 10, 1.8);
     let ld = '';
     const edge = (x1, y1, x2, y2, nx, ny) => { ld += `<line x1="${x1 + nx * D}" y1="${y1 + ny * D}" x2="${x2 + nx * D}" y2="${y2 + ny * D}" stroke="#ea580c" stroke-width="1"/>`; const L = Math.hypot(x2 - x1, y2 - y1), k = Math.max(4, Math.round(L / 34)); for (let i = 0; i <= k; i++) { const t = i / k, px = x1 + (x2 - x1) * t, py = y1 + (y2 - y1) * t; ld += `<line x1="${px + nx * D}" y1="${py + ny * D}" x2="${px + nx * 5}" y2="${py + ny * 5}" stroke="#ea580c" stroke-width="1.2" marker-end="url(#fmArr)"/>`; } };
-    edge(X(0), Y(0), X(a), Y(0), 0, -1); edge(X(0), Y(b), X(a), Y(b), 0, 1); edge(X(0), Y(0), X(0), Y(b), -1, 0); edge(X(a), Y(0), X(a), Y(b), 1, 0);
+    if (!v36Strip()) { edge(X(0), Y(0), X(a), Y(0), 0, -1); edge(X(0), Y(b), X(a), Y(b), 0, 1); } // khung v1.6: hố 2 hàng cừ chỉ có tải trên hai vành đai dọc
+    edge(X(0), Y(0), X(0), Y(b), -1, 0); edge(X(a), Y(0), X(a), Y(b), 1, 0);
     body += ld;
     f2d.elements.forEach(e => { const g = geo(e), t = FM_TYPE[e.type] || ['', '#0b6fb8'], w = e.type === 'waler' ? 5.5 : (e.type === 'brace' ? 3.6 : 4.4); let rel = '';
       if (e.release === 'start' || e.release === 'both') rel += `<circle cx="${g.x1 + (g.x2 - g.x1) * 0.045}" cy="${g.y1 + (g.y2 - g.y1) * 0.045}" r="3.4" fill="#fff" stroke="${t[1]}" stroke-width="1.5"/>`;
@@ -16112,9 +16355,11 @@ function renderPlanViewDiagram() {
 
   // cọc ván thép và áp lực q
   const off = wW / 2 + 5;
-  s += `<rect x="${x0 - off}" y="${y0 - off}" width="${pitW + 2 * off}" height="${pitH + 2 * off}" fill="none" stroke="#dc2626" stroke-width="3" rx="2"/>`;
+  const strip36 = v36Strip(c); // khung v1.6: hố 2 hàng cừ chỉ có hai hàng cừ và hai vành đai dọc cạnh b, hai đầu hở
+  if (strip36) s += `<line x1="${x0 - off}" y1="${y0 - off}" x2="${x0 - off}" y2="${y1 + off}" stroke="#dc2626" stroke-width="3"/><line x1="${x1 + off}" y1="${y0 - off}" x2="${x1 + off}" y2="${y1 + off}" stroke="#dc2626" stroke-width="3"/>` + planTxt(x0 + pitW / 2, y0 - off - 8, 'đầu đốt hở', '#64748b', { fs: 9 }) + planTxt(x0 + pitW / 2, y1 + off + 14, 'đầu đốt hở', '#64748b', { fs: 9 });
+  else s += `<rect x="${x0 - off}" y="${y0 - off}" width="${pitW + 2 * off}" height="${pitH + 2 * off}" fill="none" stroke="#dc2626" stroke-width="3" rx="2"/>`;
   s += `<g stroke="#0284c7" stroke-width="1.4" marker-end="url(#planArrIn)">`;
-  [0.2, 0.4, 0.6, 0.8].forEach(t => { s += `<line x1="${x0 + pitW * t}" y1="${y0 - off - 22}" x2="${x0 + pitW * t}" y2="${y0 - off - 5}"/><line x1="${x0 + pitW * t}" y1="${y1 + off + 22}" x2="${x0 + pitW * t}" y2="${y1 + off + 5}"/>`; });
+  if (!strip36) [0.2, 0.4, 0.6, 0.8].forEach(t => { s += `<line x1="${x0 + pitW * t}" y1="${y0 - off - 22}" x2="${x0 + pitW * t}" y2="${y0 - off - 5}"/><line x1="${x0 + pitW * t}" y1="${y1 + off + 22}" x2="${x0 + pitW * t}" y2="${y1 + off + 5}"/>`; });
   [0.2, 0.4, 0.6, 0.8].forEach(t => { s += `<line x1="${x0 - off - 22}" y1="${y0 + pitH * t}" x2="${x0 - off - 5}" y2="${y0 + pitH * t}"/><line x1="${x1 + off + 22}" y1="${y0 + pitH * t}" x2="${x1 + off + 5}" y2="${y0 + pitH * t}"/>`; });
   s += `</g>`;
   L.push({ x: x0 + pitW / 2, y: y0 - off - 28, t: 'q = R (T/m), áp lực cừ lên vành đai', c: '#0369a1', fs: 9.5, fw: 700, pr: 50 });
@@ -16126,19 +16371,19 @@ function renderPlanViewDiagram() {
     s += planMember(X(p[0][0]), Y(p[0][1]), X(p[1][0]), Y(p[1][1]), roles.cb.info, roles.cb.orient, roles.cb.col, f);
     ends.push([X(p[0][0]), Y(p[0][1]), jt('brace_waler_connection')], [X(p[1][0]), Y(p[1][1]), jt('brace_waler_connection')]);
   }));
-  kneeX.forEach(yv => [[0, kLx], [a, a - kLx]].forEach(([xw, xs]) => [-1, 1].forEach(sg => { const yw = yv + sg * kLy; if (yw > 0.05 && yw < b - 0.05) { s += planMember(X(xs), Y(yv), X(xw), Y(yw), roles.kb.info, roles.kb.orient, roles.kb.col, f); ends.push([X(xs), Y(yv), jt('brace_strut_connection')], [X(xw), Y(yw), jt('brace_waler_connection')]); } })));
+  kneeX.forEach(yv => [[0, kLx], [a, a - kLx]].forEach(([xw, xs]) => [-1, 1].forEach(sg => { const yw = yv + sg * kLy, lo = strip36 ? -0.02 : 0.05, hi = strip36 ? b + 0.02 : b - 0.05; if (yw > lo && yw < hi) { const yc = Math.max(0, Math.min(b, yw)); s += planMember(X(xs), Y(yv), X(xw), Y(yc), roles.kb.info, roles.kb.orient, roles.kb.col, f); ends.push([X(xs), Y(yv), jt('brace_strut_connection')], [X(xw), Y(yc), jt('brace_waler_connection')]); } })));
   kneeY.forEach(xv => [[0, kLy], [b, b - kLy]].forEach(([yw0, ys]) => [-1, 1].forEach(sg => { const xw = xv + sg * kLx; if (xw > 0.05 && xw < a - 0.05) { s += planMember(X(xv), Y(ys), X(xw), Y(yw0), roles.kb.info, roles.kb.orient, roles.kb.col, f); ends.push([X(xv), Y(ys), jt('brace_strut_connection')], [X(xw), Y(yw0), jt('brace_waler_connection')]); } })));
 
   // thanh chống: thanh phụ vẽ trước, thanh chính đè lên (nút giao)
   const primX = (cfg.primary_axis === 'x');
   const drawSX = () => y_pos.forEach(yv => { s += planMember(X(0), Y(yv), X(a), Y(yv), roles.sx.info, roles.sx.orient, roles.sx.col, f); ends.push([X(0), Y(yv), jt('waler_connection')], [X(a), Y(yv), jt('waler_connection')]); });
-  const drawSY = () => { if (cfg.has_strut_y && x_pos.length) x_pos.forEach(xv => { s += planMember(X(xv), Y(0), X(xv), Y(b), roles.sy.info, roles.sy.orient, roles.sy.col, f); ends.push([X(xv), Y(0), jt('waler_connection')], [X(xv), Y(b), jt('waler_connection')]); }); };
+  const drawSY = () => { if (cfg.has_strut_y && x_pos.length) { const ys0 = (strip36 && y_pos.length >= 2) ? y_pos[0] : 0, ys1 = (strip36 && y_pos.length >= 2) ? y_pos[y_pos.length - 1] : b; if (!strip36 || y_pos.length >= 2) x_pos.forEach(xv => { s += planMember(X(xv), Y(ys0), X(xv), Y(ys1), roles.sy.info, roles.sy.orient, roles.sy.col, f); if (!strip36) ends.push([X(xv), Y(ys0), jt('waler_connection')], [X(xv), Y(ys1), jt('waler_connection')]); }); } };
   if (primX) { drawSY(); drawSX(); } else { drawSX(); drawSY(); }
   // dầm biên khép kín: bốn cạnh, trục qua mép hố
   const wi = roles.waler;
-  s += planMember(X(0), Y(0), X(a), Y(0), wi.info, wi.orient, wi.col, f) + planMember(X(0), Y(b), X(a), Y(b), wi.info, wi.orient, wi.col, f) + planMember(X(0), Y(0), X(0), Y(b), wi.info, wi.orient, wi.col, f) + planMember(X(a), Y(0), X(a), Y(b), wi.info, wi.orient, wi.col, f);
+  s += (strip36 ? '' : planMember(X(0), Y(0), X(a), Y(0), wi.info, wi.orient, wi.col, f) + planMember(X(0), Y(b), X(a), Y(b), wi.info, wi.orient, wi.col, f)) + planMember(X(0), Y(0), X(0), Y(b), wi.info, wi.orient, wi.col, f) + planMember(X(a), Y(0), X(a), Y(b), wi.info, wi.orient, wi.col, f);
   // gối cố định 4 góc
-  [[X(0), Y(0), -1, -1], [X(a), Y(0), 1, -1], [X(a), Y(b), 1, 1], [X(0), Y(b), -1, 1]].forEach(([cx, cy, sx, sy]) => { s += `<polygon points="${cx},${cy} ${cx + sx * 14},${cy} ${cx},${cy + sy * 14}" fill="url(#fixedCornerHatch)" stroke="#0f172a" stroke-width="1" opacity="0.85" transform="translate(${sx * (wW / 2 + 5)} ${sy * (wW / 2 + 5)})"/><circle cx="${cx}" cy="${cy}" r="2.6" fill="#dc2626"/>`; });
+  if (!strip36) [[X(0), Y(0), -1, -1], [X(a), Y(0), 1, -1], [X(a), Y(b), 1, 1], [X(0), Y(b), -1, 1]].forEach(([cx, cy, sx, sy]) => { s += `<polygon points="${cx},${cy} ${cx + sx * 14},${cy} ${cx},${cy + sy * 14}" fill="url(#fixedCornerHatch)" stroke="#0f172a" stroke-width="1" opacity="0.85" transform="translate(${sx * (wW / 2 + 5)} ${sy * (wW / 2 + 5)})"/><circle cx="${cx}" cy="${cy}" r="2.6" fill="#dc2626"/>`; });
 
   // ký hiệu khớp theo thẻ 2.3 (vòng tròn rỗng); nút giao theo intersection_connection; góc theo corner_connection
   let nH = 0;
@@ -16166,7 +16411,7 @@ function renderPlanViewDiagram() {
 
   // tên thanh trên hình (xếp tránh chồng với nhãn khác)
   { const tag = r => `${r.lb} ${(r.info.n > 1 ? r.info.n + '×' : '')}${r.info.key}`;
-    L.push({ x: X(a * 0.62), y: Y(0) + wW / 2 + 13, t: tag(roles.waler), c: roles.waler.col.dark, fs: 8.5, pr: 30, cand: [[0, 0], [60, 0], [-60, 0], [0, 12]] });
+    L.push({ x: strip36 ? X(0) + wW / 2 + 34 : X(a * 0.62), y: strip36 ? Y(b * 0.06) : Y(0) + wW / 2 + 13, t: tag(roles.waler), c: roles.waler.col.dark, fs: 8.5, pr: 30, cand: [[0, 0], [60, 0], [-60, 0], [0, 12]] });
     if (y_pos.length) L.push({ x: X(a * 0.86), y: Y(y_pos[Math.min(1, y_pos.length - 1)]) - wOf(roles.sx) * f / 2 - 4, t: tag(roles.sx), c: roles.sx.col.dark, fs: 8.5, pr: 30, cand: [[0, 0], [-80, 0], [0, -11], [0, 14]] });
     if (cfg.has_strut_y && x_pos.length) L.push({ x: X(x_pos[x_pos.length - 1]) + wOf(roles.sy) * f / 2 + 4, y: Y(b * 0.62), t: tag(roles.sy), c: roles.sy.col.dark, fs: 8.5, a: 'start', pr: 30, cand: [[0, 0], [0, 12], [0, -12], [0, 26]] });
     if (hasCB) { const c1 = _cb[1][0]; if (c1) L.push({ x: X(0) + wW / 2 + 6, y: Y(c1.y) + 26, t: tag(roles.cb), c: roles.cb.col.dark, fs: 8.5, a: 'start', pr: 30, cand: [[0, 0], [0, 12], [0, 24], [0, 38], [60, 38]] }); }
@@ -16222,7 +16467,7 @@ function renderPlanViewDiagram() {
 // Một mô hình khối (tmModel) đọc từ calcResults, một bộ vẽ HTML (tmHtml) dùng cho tab, in A4 và tải file HTML.
 // Không tính lại phương pháp: số lấy từ calcResults và các hàm v11*, kq* đã có. Excel (tm_xlsx.js) đọc cùng tmStab và tmModel.
 // Số trong văn bản dùng dấu phẩy thập phân (kqF).
-const TM = { FW: 'Khung v1.2 + bổ sung v1.3, v1.4 (duyệt 11/11/2026), v1.5 (duyệt 15/12/2026)', KEY: 'tm' };
+const TM = { FW: 'Khung v1.2 + bổ sung v1.3, v1.4 (duyệt 11/11/2026), v1.5 (duyệt 15/12/2026), v1.6 (hố 2 hàng cừ, 16/12/2026)', KEY: 'tm' };
 const tmF = (x, d) => kqF(x, d), tmE = kqEsc;
 const tmEl = v => (v === null || v === undefined || !isFinite(v)) ? '-' : (v > 0 ? '+' : '') + kqF(v, 2);
 const tmOk = ok => ok ? 'ĐẠT' : 'KHÔNG ĐẠT';
@@ -16234,7 +16479,7 @@ const tmStamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'
 function tmStab(stg, usePs) {
   const c = currentConfig, geom = c.geometry, hyd = c.hydrology, lf = c.load_factors, ot = stg.overturn, toe = geom.el_toe;
   const nAct = (stg.calc_struts || []).length, ctx = v11Ctx(stg.dredge_el, stg.water_inside, stg.has_seal, nAct);
-  const soils = [...c.soils].sort((a, b) => b.top - a.top), ground = v11GroundEl(), dSoil = v11SoilAt(stg.dredge_el - 0.01), piv = ot.pivot_el;
+  const soils = v37SoilsAll(c), ground = v11GroundEl(), dSoil = v11SoilAt(stg.dredge_el - 0.01), piv = ot.pivot_el;
   const rows = [], sum = { lat: 0, giu: 0, wo: 0, wi: 0 };
   const T = { usePs, rows, ctx, nAct, piv, ground, soils };
   T.title = usePs === 'clay1' ? 'Sơ đồ 1 (Điều 7.3.2.6): dưới mặt lớp không thấm chỉ có áp lực nước thấm vào khe giữa tường và đất đến độ sâu h_B'
@@ -16254,7 +16499,7 @@ function tmStab(stg, usePs) {
   else water('Nước ngoài', hyd.mntc, toe, 'wo', 'mntc', 'toe');
   const bps = new Set([ground, toe]);
   soils.forEach(s => { if (s.top < ground && s.top > toe) bps.add(s.top); if (s.bot < ground && s.bot > toe) bps.add(s.bot); });
-  if (usePs !== 'clay2' && hyd.mntc < ground && hyd.mntc > toe) bps.add(hyd.mntc);
+  if (hyd.mntc < ground && hyd.mntc > toe && (usePs !== 'clay2' || ctx.clayTop === undefined || hyd.mntc > ctx.clayTop)) bps.add(hyd.mntc);
   const pts = [...bps].sort((a, b) => b - a);
   let prevBot = 0, first = true;
   for (let i = 0; i < pts.length - 1; i++) {
@@ -16281,15 +16526,31 @@ function tmStab(stg, usePs) {
   // đất bị động
   const bpp = new Set([stg.dredge_el, toe]);
   soils.forEach(s => { if (s.top < stg.dredge_el && s.top > toe) bpp.add(s.top); if (s.bot < stg.dredge_el && s.bot > toe) bpp.add(s.bot); });
+  if (hyd.mntc < stg.dredge_el && hyd.mntc > toe) bpp.add(hyd.mntc);
   const d1 = stg.dredge_el - 1; // khung v1.5: 1 m lớp mặt giảm lực dính (Phụ lục D mục 13)
   const d1New = d1 > toe + 1e-9 && ![...bpp].some(x => Math.abs(x - d1) < 1e-9);
   if (d1New) bpp.add(d1);
   const isD1 = x => d1New && Math.abs(x - d1) < 1e-9;
   const pp = [...bpp].sort((a, b) => b - a);
   let prevP = null;
+  if (v13SurchargeBands().length > 0) {
+    const pDiff = el => {
+      const pWith = v11Pressures(el, ctx, usePs).pa;
+      v34NoSurch = true;
+      let pNo = 0;
+      try { pNo = v11Pressures(el, ctx, usePs).pa; } finally { v34NoSurch = false; }
+      return Math.max(0, pWith - pNo);
+    };
+    const sq = v11Integrate(el => { const dp = pDiff(el); return { f: dp, m: dp * (piv - el) }; }, toe, ground);
+    if (sq.F > 1e-9 || Math.abs(sq.M) > 1e-9) {
+      const armQ = sq.F > 1e-9 ? sq.M / sq.F : 0;
+      rows.push({ kind: 'surch', label: 'Hoạt tải thi công (phụ tải băng, Phụ lục D)', soil: 'Hoạt tải thi công', top: ground, bot: toe, h: ground - toe, E: sq.F, arm: armQ, M: sq.M });
+      sum.lat += sq.M;
+    }
+  }
   for (let i = 0; i < pp.length - 1; i++) {
-    const t = pp[i], b = pp[i + 1], s = v11SoilAt((t + b) / 2), sIdx = soils.indexOf(s), h = t - b, lb = v11Kp(s.phi), cc = s.type_group === 'cohesive' ? s.c : 0;
-    const natP = usePs === 'clay2' && ctx.clayTop !== undefined && t <= ctx.clayTop + 1e-9, g = natP ? s.gamma : s.gamma_dn; // Sơ đồ 2: lớp không thấm dùng γ tự nhiên
+    const t = pp[i], b = pp[i + 1], sRaw = v11SoilAt((t + b) / 2), s = v37In(sRaw), sIdx = soils.indexOf(sRaw), h = t - b, lb = v11Kp(s.phi), cc = s.type_group === 'cohesive' ? s.c : 0; // khung v1.6: đất phía trong hố
+    const natP = usePs === 'clay2' && ctx.clayTop !== undefined && t <= ctx.clayTop + 1e-9, g = (natP || b >= hyd.mntc) ? s.gamma : s.gamma_dn; // Sơ đồ 2 hoặc đất trên mực nước dùng γ tự nhiên
     const sTop = prevP === null ? (usePs === 'clay2' ? hyd.gamma_w * Math.max(0, stg.water_inside - stg.dredge_el) : 0) : prevP, sBot = sTop + g * h;
     const pT = (sTop * lb + 2 * cc * v35CFac(stg.dredge_el - t) * Math.sqrt(lb)) * lf.nb, pB = (sBot * lb + 2 * cc * v35CFac(stg.dredge_el - b) * Math.sqrt(lb)) * lf.nb;
     const E = (pT + pB) / 2 * h, arm = (pT + pB) === 0 ? 0 : piv - (t - h * (pT + 2 * pB) / (3 * (pT + pB)));
@@ -16471,6 +16732,7 @@ function tmPressRows(stg, d, kind) {
   [...c.soils].sort((a, b) => b.top - a.top).forEach(s => {
     const t = Math.min(s.top, top0), b = Math.max(s.bot, toe); if (t - b < 1e-6) return;
     const nat2 = d.ps === 'clay2' && d.ctx.clayTop !== undefined && s.top <= d.ctx.clayTop + 1e-9; // Sơ đồ 2: lớp không thấm dùng γ tự nhiên
+    if (kind !== 'a') s = v37In(s); // khung v1.6: đất phía trong hố
     const g = (nat2 || (kind === 'a' && b >= hyd.mntc)) ? s.gamma : s.gamma_dn, lam = kind === 'a' ? v11Ka(s.phi) : v11Kp(s.phi), nf = kind === 'a' ? lf.na : lf.nb, key = kind === 'a' ? 'pa' : 'pp', n = rows.length / 2 + 1;
     rows.push([String(n), s.name, 'đỉnh lớp', { v: 0, d: 2 }, { v: g, d: 3 }, { v: lam, d: 3 }, { v: nf, d: 2 }, { v: P(t - 0.002)[key] || 0, d: 2 }]);
     rows.push(['', '', 'đáy lớp', { v: t - b, d: 2 }, '', '', '', { v: P(b + 0.002)[key] || 0, d: 2 }]);
@@ -16617,7 +16879,7 @@ function tmModel() {
       row('Chiều dài cọc ván thép', 'L', geom.el_top - geom.el_toe, { unit: '(m)', key: 'Lcvt' }), EL('Cao độ chân cọc ván thép', 'EL7', geom.el_toe, { calc: 1, key: 'toe', fx: '{top}-{Lcvt}' })]), true);
   add({ t: 'h2', text: '3.2. Địa chất' });
   add({ t: 'p', text: `Dữ liệu địa chất phục vụ tính toán được lấy tại lỗ khoan địa chất: ${p.borehole ? p.borehole : '(chưa nhập)'}.` });
-  const soils = [...c.soils].sort((a, b) => b.top - a.top);
+  const soils = v37SoilsAll(c);
   add({ t: 'tbl', cols: [{ h: 'Lớp đất', a: 'l', w: 7 }, { h: 'Loại', a: 'l', w: 3 }, { h: 'CĐ đỉnh (m)', a: 'r', w: 3 }, { h: 'CĐ đáy (m)', a: 'r', w: 3 }, { h: 'h (m)', a: 'r', w: 2 }, { h: 'γ_s (T/m³)', a: 'r', w: 3 }, { h: 'γ (T/m³)', a: 'r', w: 3 }, { h: 'e', a: 'r', w: 2 }, { h: 'γ_đn (T/m³)', a: 'r', w: 3 }, { h: 'φ (độ)', a: 'r', w: 2 }, { h: 'C (T/m²)', a: 'r', w: 2 }, { h: 'λa', a: 'r', w: 3 }, { h: 'λb', a: 'r', w: 3 }],
     reg: { soilG: 6, soilGdn: 8, soilC: 10, soilLa: 11, soilLb: 12 },
     rows: soils.map(s => [s.name, s.type_group === 'cohesive' ? 'Đất dính' : 'Đất rời', { v: s.top, d: 2, el: 1, inp: 1 }, { v: s.bot, d: 2, el: 1, inp: 1 }, { v: s.top - s.bot, d: 2, fx: '#3-#4' }, s.gamma_s > 0 ? { v: s.gamma_s, d: 2, inp: 1 } : '-', { v: s.gamma, d: 2, inp: 1 }, s.e > 0 ? { v: s.e, d: 3, inp: 1 } : '-',
@@ -16658,7 +16920,7 @@ function tmModel() {
       Tx('Trong đó:'),
       V('n: là hệ số vượt tải áp lực thủy tĩnh', 'n', lf.nw, { fx: '{nw}', ind: 1 }),
       V('γn: là dung trọng của nước', 'γn', hyd.gamma_w, { fx: '{gw}', unit: '(T/m³)', ind: 1 }),
-      V('Hn: là chiều sâu cột nước tính từ đáy lớp bê tông bịt đáy đến mực nước thi công', 'Hn', mA.H_n_base, { key: 'bd_H0', fx: '{mntc}-{sealTop}', unit: '+ h (m)', ind: 1 }),
+      V('Hn: là chiều sâu cột nước tính từ đáy lớp bê tông bịt đáy đến mực nước thi công', 'Hn', mA.H_n_base, { key: 'bd_H0', fx: 'MAX(0,{mntc}-{sealTop})', unit: '+ h (m)', ind: 1 }),
       Tx('h: là chiều dày lớp bê tông bịt đáy.', { ind: 1 }),
       Tx('Fhm: là diện tích hố móng chịu tác dụng đẩy nổi, tính theo đường tim cọc ván thép:', { ind: 1 }),
       V('a: là chiều rộng hố móng', 'a', geom.pit_a, { key: 'bd_a', inp: 1, unit: '(m)', ind: 2 }), V('b: là chiều dài hố móng', 'b', geom.pit_b, { key: 'bd_b', inp: 1, unit: '(m)', ind: 2 }),
@@ -16676,7 +16938,7 @@ function tmModel() {
       V('f1: là lực ma sát đơn vị giữa ống vách cọc khoan nhồi và bê tông bịt đáy', 'f1', geom.f1_bored, { key: 'bd_f1', inp: 1, unit: '(T/m²)', ind: 2 }),
       V('P2 / h', 'P2', mA.Bored_friction_per_m, { key: 'bd_p2', fx: '{bd_n}*PI()*{bd_D}*{bd_f1}', unit: 'h (T)', ind: 2 }),
       Tx('+ Lực ma sát giữa cọc ván thép và bê tông bịt đáy: P3 = C × f2 × h  (I13)', { ind: 1 }),
-      V('C: là chu vi khung vây theo tim cừ, C = 2 × (a + b)', 'C', mA.C_perimeter, { key: 'bd_C', fx: '2*({bd_a}+{bd_b})', unit: '(m)', ind: 2 }),
+      V(v36Strip() ? 'C: là tổng chiều dài hai hàng cừ, C = 2 × b (hố 2 hàng cừ, khung v1.6)' : 'C: là chu vi khung vây theo tim cừ, C = 2 × (a + b)', 'C', mA.C_perimeter, { key: 'bd_C', fx: v36Strip() ? '2*{bd_b}' : '2*({bd_a}+{bd_b})', unit: '(m)', ind: 2 }),
       V('f2: là lực ma sát đơn vị giữa cọc ván thép và bê tông bịt đáy', 'f2', geom.f2_sheet, { key: 'bd_f2', inp: 1, unit: '(T/m²)', ind: 2 }),
       V('P3 / h', 'P3', mA.Sheet_friction_per_m, { key: 'bd_p3', fx: '{bd_C}*{bd_f2}', unit: 'h (T)', ind: 2 }),
       V('Tổng lực cản chống đẩy nổi Pg = P1 + P2 + P3', 'Pg / h', mA.W_concrete_per_m + mA.Bored_friction_per_m + mA.Sheet_friction_per_m, { key: 'bd_psum', fx: '{bd_p1}+{bd_p2}+{bd_p3}', unit: 'h (T)', ind: 1 }),
@@ -16775,9 +17037,9 @@ function tmModel() {
         const wo = Tg.rows.find(r => r.kind === 'water' && r.side === 'wo'), wi = Tg.rows.find(r => r.kind === 'water' && r.side === 'wi');
         add({ t: 'tbl', cap: 'Bảng tính toán giá trị mômen do áp lực thủy tĩnh quanh điểm quay', cols: tc, rows: [['Áp lực thủy tĩnh phía ngoài vòng vây', 'Wn', { v: wo.E, d: 2 }, { v: wo.arm, d: 2 }, { v: wo.M, d: 2, fx: '#3*#4' }],
           ['Áp lực thủy tĩnh trong vòng vây', 'Wt', { v: wi.E, d: 2 }, { v: wi.arm, d: 2 }, { v: wi.M, d: 2, fx: '#3*#4' }], ['Hiệu mômen nước ngoài - trong', 'ΔW', '', '', { v: wo.M - wi.M, d: 2, fx: '@@5-@5', key: gk + '_dw', res: 1 }]] });
-        const acts = Tg.rows.filter(r => r.kind === 'act'), pass = Tg.rows.filter(r => r.kind === 'pas'), dwp = Math.max(0, wo.M - wi.M), dwm = Math.max(0, wi.M - wo.M);
+        const acts = Tg.rows.filter(r => r.kind === 'act' || r.kind === 'surch'), pass = Tg.rows.filter(r => r.kind === 'pas'), dwp = Math.max(0, wo.M - wi.M), dwm = Math.max(0, wi.M - wo.M);
         add({ t: 'tbl', cap: 'Bảng tính toán giá trị mômen lật tác dụng lên vòng vây', cols: tc, total: { label: 'Tổng mômen lật ML', ci: 4, v: Tg.M1, d: 2, key: gk + '_ML' },
-          rows: acts.map((r, i) => [`Áp lực đất chủ động, ${r.soil}`, 'E' + (i + 1), { v: r.E, d: 2 }, { v: r.arm, d: 2 }, { v: r.M, d: 2, fx: '#3*#4' }]).concat([['Áp lực thủy tĩnh (hiệu ngoài - trong, phần dương)', 'ΔW+', '', '', { v: dwp, d: 2, fx: `MAX(0,{${gk}_dw})` }]]) });
+          rows: acts.map((r, i) => [r.kind === 'surch' ? r.label : `Áp lực đất chủ động, ${r.soil}`, r.kind === 'surch' ? 'Eq' : ('E' + (i + 1)), { v: r.E, d: 2 }, { v: r.arm, d: 2 }, { v: r.M, d: 2, fx: '#3*#4' }]).concat([['Áp lực thủy tĩnh (hiệu ngoài - trong, phần dương)', 'ΔW+', '', '', { v: dwp, d: 2, fx: `MAX(0,{${gk}_dw})` }]]) });
         add({ t: 'tbl', cap: 'Bảng tính toán giá trị mômen giữ tác dụng lên vòng vây', cols: tc, total: { label: 'Tổng mômen giữ Mg', ci: 4, v: Tg.Mg, d: 2, key: gk + '_Mg' },
           rows: pass.map((r, i) => [`Áp lực đất bị động, ${r.soil}`, 'P' + (i + 1), { v: r.E, d: 2 }, { v: r.arm, d: 2 }, { v: r.M, d: 2, fx: '#3*#4' }]).concat([['Áp lực thủy tĩnh (hiệu trong - ngoài, phần dương)', 'ΔW-', '', '', { v: dwm, d: 2, fx: `MAX(0,-{${gk}_dw})` }]]) });
         add({ t: 'calc', lines: [Tx('Điều kiện ổn định của hệ vòng vây cọc ván thép theo TCVN 11815:2017 (7-6):'), Tx('m × Mg ≥ ML', { ind: 1, b: 1 }), Tx('Trong đó:'),
@@ -16785,8 +17047,39 @@ function tmModel() {
           V('ML: tổng giá trị mômen lật quanh điểm quay', 'ML', Tg.M1, { fx: `{${gk}_ML}`, unit: '(T.m)', ind: 1 }), V('m × Mg', 'm × Mg', ot.m_work * Tg.Mg, { fx: `{${gk}_m}*{${gk}_Mg}`, unit: '(T.m)', res: 1, ind: 1 })] });
         const live = (fsMin >= 1) === !!ot.is_safe && !ot.reduction_ok && !ot.non_monotone;
         add({ t: 'concl', ok: !!ot.is_safe, text: ot.is_safe ? okT : noT, fx: live ? `IF({${gk}_m}*{${gk}_Mg}>={${gk}_ML},"${okT}","${noT}")` : undefined });
+      } else if (ot.scheme === 'S3' && ot.Ma_below !== undefined) {
+        const tc3 = [{ h: 'Thành phần mômen quanh trục quay (TCVN 11815:2017 (7-16)/(7-17))', a: 'l', w: 15 }, { h: 'Kí hiệu', a: 'c', w: 4 }, { h: 'Giá trị (T.m)', a: 'r', w: 5 }];
+        const mwB = ot.M_w_below || 0, mwA = ot.M_w_above || 0, mbPos = Math.max(0, mwB), maNeg = Math.max(0, -mwA);
+        const upA = ot.M_upper_a || 0, upB = ot.M_upper_B || 0, term2 = 2 * upA + upB, wxr = ot.WxR || 0, holdEx = Math.min(wxr, term2);
+        add({ t: 'tbl', cap: 'Bảng tính toán giá trị mômen lật quanh điểm quay (dưới trục quay)', cols: tc3, total: { label: 'Tổng mômen lật ML', ci: 2, v: ot.M_l, d: 2, key: gk + '_ML' },
+          rows: [
+            ['Mômen áp lực đất chủ động phía dưới trục quay', 'Ma', { v: ot.Ma_below, d: 2, inp: 1 }],
+            ['Hiệu mômen áp lực thủy tĩnh phía dưới trục quay (phần dương)', 'MB+', { v: mbPos, d: 2, inp: 1 }],
+            ['Hiệu mômen áp lực thủy tĩnh phía trên trục quay (phần ngược chiều giữ)', "M'B-", { v: maNeg, d: 2, inp: 1 }]
+          ] });
+        add({ t: 'tbl', cap: 'Bảng tính toán phần mômen giữ phía trên trục quay theo (7-16)/(7-17)', cols: tc3,
+          rows: [
+            ['Mômen áp lực đất chủ động phía trên trục quay', "M'a", { v: upA, d: 2, inp: 1, key: gk + '_upA' }],
+            ['Hiệu mômen áp lực thủy tĩnh phía trên trục quay (phần dương)', "M'B", { v: upB, d: 2, inp: 1, key: gk + '_upB' }],
+            ["Tổng 2 × M'a + M'B (vế công thức 7-16)", "2M'a+M'B", { v: term2, d: 2, fx: `2*{${gk}_upA}+{${gk}_upB}`, key: gk + '_t2' }],
+            ['Khả năng chịu uốn cọc ván thép Wx × R (giới hạn công thức 7-17)', 'Wx·R', { v: wxr, d: 2, inp: 1, key: gk + '_wxr' }],
+            ["Phần giữ phía trên trục quay = MIN(Wx·R ; 2M'a + M'B)", 'M_trên', { v: holdEx, d: 2, fx: `MIN({${gk}_wxr},{${gk}_t2})`, key: gk + '_hEx', res: 1 }]
+          ] });
+        add({ t: 'tbl', cap: 'Bảng tính toán tổng giá trị mômen giữ quanh điểm quay', cols: tc3, total: { label: 'Tổng mômen giữ Mg', ci: 2, v: ot.M_g, d: 2, key: gk + '_Mg' },
+          rows: [
+            ['Mômen áp lực đất bị động dưới trục quay (+ hiệu nước âm nếu có)', 'Mn', { v: ot.Mn, d: 2, inp: 1 }],
+            ['Phần giữ của đoạn tường phía trên trục quay', 'M_trên', { v: holdEx, d: 2, fx: `{${gk}_hEx}` }]
+          ] });
+        add({ t: 'calc', lines: [Tx(`Điều kiện ổn định theo TCVN 11815:2017 ${ot.formula}: m × Mg ≥ ML`),
+          V('Hệ số điều kiện làm việc m', 'm', ot.m_work, { key: gk + '_m', inp: 1, d: 3, ind: 1 }),
+          V('Tổng giá trị mômen giữ quanh điểm quay', 'Mg', ot.M_g, { fx: `{${gk}_Mg}`, unit: '(T.m)', ind: 1 }),
+          V('Tổng giá trị mômen lật quanh điểm quay', 'ML', ot.M_l, { fx: `{${gk}_ML}`, unit: '(T.m)', ind: 1 }),
+          V('Tích m × Mg', 'm × Mg', ot.m_work * ot.M_g, { fx: `{${gk}_m}*{${gk}_Mg}`, unit: '(T.m)', res: 1, ind: 1 }),
+          V('Hệ số ổn định FS = m × Mg / ML', 'FS', ot.FS_overturn, { fx: `IF({${gk}_ML}>0,{${gk}_m}*{${gk}_Mg}/{${gk}_ML},99)`, d: 3, res: 1, ind: 1 })] });
+        const live3 = (ot.FS_overturn >= 1) === !!ot.is_safe && !ot.reduction_ok && !ot.non_monotone;
+        add({ t: 'concl', ok: !!ot.is_safe, text: ot.is_safe ? `${okT}${ot.reduction_ok ? ' (đạt nhờ giảm chiều sâu ngàm theo 7.3.4.1)' : ''}` : noT, fx: live3 ? `IF({${gk}_m}*{${gk}_Mg}>={${gk}_ML},"${okT}","${noT}")` : undefined });
       } else {
-        kv([row('Tổng giá trị mômen lật quanh điểm quay', 'ML', ot.M_l, { unit: '(T.m)', res: 1 }), row('Tổng giá trị mômen giữ quanh điểm quay', 'Mg', ot.M_g, { unit: '(T.m)', res: 1 }), row('Hệ số điều kiện làm việc m', 'm', ot.m_work, { d: 3 }), row('Hệ số ổn định FS = m × Mg / ML', 'FS', ot.FS_overturn, { d: 3, res: 1 })]);
+        kv([row('Tổng giá trị mômen lật quanh điểm quay', 'ML', ot.M_l, { unit: '(T.m)', res: 1, key: gk + '_ML' }), row('Tổng giá trị mômen giữ quanh điểm quay', 'Mg', ot.M_g, { unit: '(T.m)', res: 1, key: gk + '_Mg' }), row('Hệ số điều kiện làm việc m', 'm', ot.m_work, { d: 3, key: gk + '_m' }), row('Hệ số ổn định FS = m × Mg / ML', 'FS', ot.FS_overturn, { d: 3, res: 1, fx: `IF({${gk}_ML}>0,{${gk}_m}*{${gk}_Mg}/{${gk}_ML},99)` })]);
         add({ t: 'concl', ok: !!ot.is_safe, text: ot.is_safe ? `${okT}${ot.reduction_ok ? ' (đạt nhờ giảm chiều sâu ngàm theo 7.3.4.1)' : ''}` : noT });
       }
     } else if (!ot.not_required) {
@@ -17188,6 +17481,11 @@ class TmSheet {
       if (r.kind === 'diffL' || r.kind === 'diffG') {
         const wo = M.wo.join('+') || '0', wi = M.wi.join('+') || '0', f = r.kind === 'diffL' ? `MAX(0,(${wo})-(${wi}))` : `MAX(0,(${wi})-(${wo}))`;
         this.put(sp[0][0], sp[11][1], { v: r.label, s: S.tdl }); W('M', { f, v: r.M, s: e2 }); M[r.kind === 'diffL' ? 'lat' : 'giu'].push(A('M')); this.next(this.hgt(this.lines(r.label, sp[0][0], sp[11][1]))); return;
+      }
+      if (r.kind === 'surch') {
+        W(1, { v: r.label, s: S.tdl }); ['top', 'bot', 'h', 'g', 'l', 'st', 'sb', 'pt', 'pb'].forEach(k => W(k, blank));
+        W('E', { v: r.E, s: e2 }); W('arm', { v: r.arm, s: e2 }); W('M', { f: `${A('E')}*${A('arm')}`, v: r.M, s: e2 });
+        M.lat.push(A('M')); this.next(this.hgt(1)); return;
       }
       if (r.kind === 'water') {
         const topF = r.topSrc === 'mntc' ? mntc : wIn, botF = { seep: () => rf(g + '_seep'), clayTop: () => `MAX(${rf(g + '_clay')},${toe})`, toe: () => toe, dredge: () => dr, minDS: () => `MIN(${dr},${rf(g + '_seep')})` }[r.botSrc]();

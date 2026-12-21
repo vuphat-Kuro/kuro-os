@@ -1,5 +1,24 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.08] - 2026-12-21
+Gộp các sửa cục bộ 16-17/12/2026 bị bộ cập nhật cất vào `git stash` khi kéo 1.10.07 (xung đột duy nhất ở `VERSION`), áp lại trên 1.10.07.
+- **Sửa bộ cập nhật (`server/updater.py`):** trả stash bị xung đột thì chỉ tệp xung đột lấy bản mới, tệp khác giữ sửa cục bộ (trước đây `reset --hard` bỏ cả bộ, ví dụ 41 tệp vì 1 tệp `VERSION`); không tách được thì vẫn về bản mới như cũ, stash luôn giữ làm bản sao lưu. Test `tests/test_updater_stash.py` (kho git tạm, đạt; bản cũ không đạt).
+- **Ca kiểm toán HK1 (số liệu dự án thật)** không phát hành qua kho công khai: thêm vào `.gitignore`, tài liệu chỉ ghi tệp lưu trên máy người kiểm.
+- **Kiểm toán hố móng CVT: chương trình v2.2, khung phương pháp v1.6** (anh Kiều Linh Nghĩa duyệt 16/12/2026):
+  - Dạng hố 2 hàng cừ song song (`strip`, hầm dài nhiều đốt): vách A/B, gối chèn khi tháo chống, văng dọc, cột chống tạm; B₁ = min(B/√2; T) cho (I4); đất phía trong hố đã xử lý (`in_phi`, `in_c`, `in_gamma`, `in_gamma_dn`) chỉ vào áp lực bị động; `gdh.depth_mode`.
+  - Sửa `chay_kiem_toan.py`, `kiem/kiem_doc_lap_dam_cu.py`, `kiem_doc_lap_goi_dan_hoi.py`, `kiem_excel_com.py`, README, agent và skill; thêm khung v1.6, 2 tệp mẫu; bỏ bản v2.1 khỏi `chuong_trinh/` (còn trong lịch sử git).
+  - **Kiểm thử 21/12:** `--hoi-quy` KHỚP 5 mốc T11; ca HK1 trùng 2.532 số với kết quả 16/12, chỉ khác 3 dòng mối hàn văng dọc N = 0 do bản sửa mặt bằng `strip`.
+- **`server/office_an.py`:** chạy Excel/Word COM và xuất PDF ngầm trên desktop ẩn (không bật hộp thoại "Publishing..."); `CLAUDE.md` mục 6, `server/calc.py` truyền `KURO_ROOT`; dùng trong `dn-thanhtoan-chiphi`, `duyet-vat-tu-thi-cong`, `soan-thao-cong-van`, `word-ho-so-tu-dong`, `XacNhanThanhQuyetToan`.
+- **`phan-lop-dat-dap` 1.1.0:** plugin AutoCAD `PKTTC.NenDuong` (`plugin/`), đọc tệp đối tượng plugin (`pldd/nguon_txt.py`); `tu_kiem.py` đạt.
+- **Sửa lỗi plugin đã cài (vd AutoCAD COM) tự mất, phải cài lại:**
+  - Nguyên nhân: Kuro nạp `.env` (`KURO_STATE_DIR=state`, `KURO_BRAINS_DIR=brains`) vào môi trường, nên lệnh test do AI trong Kuro chạy kế thừa đường dẫn thật. 9 tệp test dùng `os.environ.setdefault(...)` nên không đổi sang thư mục tạm, chạy thẳng trên `state/goi-cai.json` thật; `tests/test_goi_autocad_com.py` gọi `goi.go("autocad-com")` ở `setUp`/`tearDown` nên gỡ plugin của người dùng (`tests/test_goi.py` cũng gỡ `solidcraft`, `pdfcraft`, `bimcraft`...).
+  - Sửa: các tệp `tests/test_agent_workflow.py`, `test_goi.py`, `test_goi_autocad_com.py`, `test_model_free.py`, `test_soat_*.py` ghi đè `KURO_STATE_DIR`/`KURO_BRAINS_DIR` sang thư mục tạm; `test_goi_bando.py` thêm `KURO_BRAINS_DIR`.
+  - Quy trình cập nhật (`server/updater.py`, `cap-nhat.bat`) không đụng `state/` (đã `.gitignore`); khởi động lại (`config.sync_bundled`) giữ nguyên plugin còn có trong `goi/`.
+  - **Kiểm thử:** chạy `tests.test_goi_autocad_com` + `tests.test_goi` (18 test đạt) với môi trường trỏ vào bản sao `state` có 4 plugin: `goi-cai.json` không đổi (bản test cũ chạy cùng điều kiện xóa `autocad-com`); `ensure_dirs()` sau đó vẫn giữ đủ 4 plugin.
+
+## [1.10.07] - 2026-12-21
+- Rút gọn danh mục skill trong prompt (khoảng 1.7k token mỗi lượt): danh mục chỉ còn tên và mô tả 100 ký tự, đường dẫn thư mục skill nêu một lần; áp dụng cho đường Claude và lượt đầu của Codex/agy (`server/engine.py`).
+
 ## [1.10.06] - 2026-12-17
 - **Skill mới `phan-lop-dat-dap` 1.0.0: phân lớp đắp nền đường trên trắc ngang thiết kế DWG/DXF** (anh Kiều Linh Nghĩa duyệt 17/12/2026):
   - Lõi Python `scripts/pldd/` gộp 2 nhánh đã dùng cho hồ sơ thật: `vung_ve_san` (vùng vật liệu vẽ sẵn, ví dụ đường công vụ cát + sét bao: lề theo dốc lề, nền theo đáy khuôn, đánh số riêng từng vật liệu) và `ket_cau_nen` (ô kết cấu nền ghép từ đường nét, nhận vật liệu theo bề dày; kiểu `song_song`, `le_nen`; tách Trái/Phải).

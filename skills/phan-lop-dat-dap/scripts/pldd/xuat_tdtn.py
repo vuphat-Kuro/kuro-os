@@ -859,28 +859,31 @@ def xuat_pdf(pdf_path, data, H, phan_doan_txt):
 
 
 # ============================================================================== 3. tệp vẽ DWG
-def ghi_tep_ve(tv, data, H):
-    """Viền vùng vật liệu, đường chia lớp, số lớp (tọa độ CAD của bản vẽ gốc)."""
+def ghi_tep_ve(tv, data, H, khung=None):
+    """Viền vùng vật liệu, đường chia lớp, số lớp (tọa độ CAD của bản vẽ gốc). khung: chỉ ghi TN có nhãn lý trình trong khung."""
     hs, q = H.hs, H.q
     ly_b, ly_l, ly_t = [x[0] for x in q['layer_cad']]
     sc = hs['don_vi_ve_tren_m']
     cao = q.get('cao_chu_m', 0.11) * sc
     for d in data:
         s = d['s']
+        if khung is not None and not (khung[0] <= s['x_lbl'] <= khung[2] and khung[1] <= s['y_lbl'] <= khung[3]):
+            continue
+        k = '%s@%.3f' % (s['coc'], s['km'])
         for side in ('TRAI', 'PHAI'):
             vung = d['vung'][q['vat_lieu']][side]
             if vung is None or vung.is_empty:
                 continue
             for poly in polys(vung, 1e-4):
-                tv.pline(ly_b, [L.to_cad(s, hs, x, y) for x, y in list(poly.exterior.coords)[:-1]], True, nd=4)
+                tv.pline(ly_b, [L.to_cad(s, hs, x, y) for x, y in list(poly.exterior.coords)[:-1]], True, nd=4, khoa=k)
             bien = vung.boundary.buffer(1e-3)
             for l in d[H.ma][side]:
                 g_div = l['geo'].boundary.difference(bien)
                 for qd in getattr(g_div, 'geoms', [g_div]):
                     if qd.geom_type == 'LineString' and qd.length > 0.02:
-                        tv.pline(ly_l, [L.to_cad(s, hs, x, y) for x, y in qd.coords], False, nd=4)
+                        tv.pline(ly_l, [L.to_cad(s, hs, x, y) for x, y in qd.coords], False, nd=4, khoa=k)
                 ps = polys(l['geo'], 1e-3)
                 if ps:
                     rp = max(ps, key=lambda g: g.area).representative_point()
                     tx, ty = L.to_cad(s, hs, rp.x, rp.y)
-                    tv.chu(ly_t, '%.2f' % cao, tx - 0.05 * sc, ty - cao / 2, l['stt'], nd=4)
+                    tv.chu(ly_t, '%.2f' % cao, tx - 0.05 * sc, ty - cao / 2, l['stt'], nd=4, khoa=k)

@@ -6,4 +6,4 @@ Một lõi, hai kiểu bản vẽ đã kiểm trên dự án thật:
                                 mặt trên hoặc lề + nền dưới một lớp tham chiếu.
 Mọi tên layer, tỉ lệ, cửa sổ gom, quy tắc chiều dày, thông tin pháp lý nằm trong tệp cấu hình JSON, không ghi cứng trong mã.
 """
-PHIEN_BAN = '1.0.0'
+PHIEN_BAN = '1.1.0'   # 1.1.0: đọc tệp đối tượng plugin (nguon_txt), chế độ --ve/--khung/--khong-xuat, dạy nhận dạng

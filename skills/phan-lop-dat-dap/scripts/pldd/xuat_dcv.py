@@ -251,23 +251,33 @@ def ghi_excel(xlsx, tat, hs, cfg):
     return dem, dict(tong), k9_all
 
 
-def ghi_tep_ve(tv, ds_kq, qt, cao_chu):
-    """Ghi đối tượng vẽ cho các TN của một bản vẽ vào TepVe tv: viền vùng, đường chia lớp, số lớp (chỉ số, không tiền tố)."""
+def khoa_tn(s):
+    return '%s@%.3f' % (s['coc'], s['km'] if s['km'] is not None else -1)
+
+
+def trong_khung(s, khung, xk='x0', yk='y0'):
+    return khung is None or (khung[0] <= s[xk] <= khung[2] and khung[1] <= s[yk] <= khung[3])
+
+
+def ghi_tep_ve(tv, ds_kq, qt, cao_chu, khung=None):
+    """Ghi đối tượng vẽ cho các TN của một bản vẽ vào TepVe tv: viền vùng, đường chia lớp, số lớp (chỉ số, không tiền tố).
+    khung (x0, y0, x1, y1): chỉ ghi TN có nhãn cọc nằm trong khung (plugin vẽ lại một phần)."""
     vls = list(qt['vat_lieu'])
     for it in ds_kq:
         r, m = it['r'], it['cd']
-        if r is None:
+        if r is None or not trong_khung(it['s'], khung):
             continue
+        k = khoa_tn(it['s'])
         x_tim = m['x_tim'] if m else r['x_tim']
         for ma in vls:
             ly = qt['vat_lieu'][ma]['layer_cad'][0][0]
             for p in polys(r['geo'][ma], 1e-4):
-                tv.pline(ly, list(p.exterior.coords)[:-1], True)
+                tv.pline(ly, list(p.exterior.coords)[:-1], True, khoa=k)
         pc = D.duong_chia_lop(r)
         for ma in vls:
             ly = qt['vat_lieu'][ma]['layer_cad'][1][0]
             for q in pc[ma]:
-                tv.pline(ly, list(q.coords), False)
+                tv.pline(ly, list(q.coords), False, khoa=k)
         for ma in vls:
             ly = qt['vat_lieu'][ma]['layer_cad'][2][0]
             co_le = qt['vat_lieu'][ma].get('co_le')
@@ -279,4 +289,4 @@ def ghi_tep_ve(tv, ds_kq, qt, cao_chu):
                     c = g.representative_point()
                     # số lớp của vật liệu không có lề đặt sát tim khi mảnh trải qua tim (tránh đè số của vật liệu kia)
                     tx = (x_tim + 0.15) if (not co_le and g.bounds[0] < x_tim - 0.3 and g.bounds[2] > x_tim + 0.4) else (c.x - 0.05)
-                    tv.chu(ly, cao_chu, tx, c.y - cao_chu / 2, l['stt'])
+                    tv.chu(ly, cao_chu, tx, c.y - cao_chu / 2, l['stt'], khoa=k)

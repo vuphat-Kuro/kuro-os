@@ -10,8 +10,8 @@ import zipfile
 from pathlib import Path
 
 TMP = tempfile.mkdtemp()
-os.environ.setdefault("KURO_STATE_DIR", TMP)
-os.environ.setdefault("KURO_BRAINS_DIR", TMP)
+os.environ["KURO_STATE_DIR"] = TMP   # ghi de: Kuro nap .env (state that) vao moi truong cua lenh AI chay test
+os.environ["KURO_BRAINS_DIR"] = TMP   # ghi de: Kuro nap .env (state that) vao moi truong cua lenh AI chay test
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "server"))
 sys.path.insert(0, str(ROOT / "goi" / "pkttc-cad" / "pkttc-cad" / "scripts"))

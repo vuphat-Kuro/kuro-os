@@ -10,7 +10,8 @@ Chạy:  python kiem_doc_lap_dam_cu.py <thư mục kết quả> [--them clay2d] 
   --them clay2d   tính thêm Sơ đồ 2 với dung trọng đẩy nổi của lớp không thấm (cách tính trước 15/12/2026, quyết định D1 cũ), chỉ để đối chứng
   --hai-chieu     tính thêm trường hợp mọi gối chịu được cả kéo (cách tính trước 15/12/2026), chỉ để đối chứng
   --chi-tiet      in tung độ áp lực tại các cao độ chính
-Giới hạn: chưa có phụ tải băng (surcharges), chưa có gối đàn hồi (xem kiem_doc_lap_goi_dan_hoi.py), chưa có nội lực ghi đè Midas."""
+Từ 16/12/2026 (khung v1.6): có phụ tải băng Phụ lục D (trừ loại 'ray'), hố 2 hàng cừ (gối chèn là điểm tựa, vách B với mặt đất và phụ tải riêng).
+Giới hạn: chưa có phụ tải loại 'ray', chưa có gối đàn hồi (xem kiem_doc_lap_goi_dan_hoi.py), chưa có nội lực ghi đè Midas."""
 import json, math, os, sys
 import numpy as np
 sys.stdout.reconfigure(encoding='utf-8')
@@ -25,12 +26,57 @@ def doc(thu_muc):
 
 class Dat:
     """Áp lực tính toán lên cừ tại một cao độ, theo từng sơ đồ: perm (đất thấm), clay1, clay2 (đất không thấm, γ tự nhiên theo Hình 7.11b), clay2d (đối chứng γ đẩy nổi)."""
-    def __init__(s, c):
-        s.soils = sorted(c['soils'], key=lambda L: -L['top']); s.thu_tu = c['soils']
+    def __init__(s, c, vach='A'):
+        s.strip = c['geometry'].get('plan_shape') == 'strip'
+        soils = sorted(c['soils'], key=lambda L: -L['top'])
+        gB = (c.get('side_b') or {}).get('el_ground')
+        if vach == 'B' and gB is not None and soils:            # khung v1.6: địa tầng vách B cắt hoặc kéo đỉnh lớp trên cùng đến mặt đất vách B
+            if gB >= soils[0]['top']: soils = [dict(soils[0], top=gB)] + soils[1:]
+            else: soils = [dict(L, top=min(L['top'], gB)) for L in soils if L['bot'] < gB - 1e-9]
+        s.soils = soils; s.thu_tu = soils if vach == 'B' else c['soils']
         s.hyd, s.geom, s.lf = c['hydrology'], c['geometry'], c['load_factors']
         s.gw, s.mn = s.hyd['gamma_w'], s.hyd['mntc']; s.toe = s.geom['el_toe']
         s.mat_dat = max(L['top'] for L in s.soils)
         s.clay_top = next((L['top'] for L in s.soils if L['type_group'] == 'cohesive' and L['top'] <= s.mn and L['top'] > s.toe), None)
+        s.bang = s.bang_phu_tai([it for it in (c.get('surcharges') or []) if not (s.strip and it.get('side') in ('A', 'B') and it.get('side') != vach)])
+    def phi_bq(s, z):
+        """Góc ma sát bình quân từ mặt đất đến độ sâu z (Phụ lục D mục 3, 8)."""
+        g, tu, mau = s.mat_dat, 0.0, 0.0
+        for L in s.soils:
+            t, b = min(L['top'], g), max(L['bot'], g - max(0.5, z))
+            if t > b: tu += L['phi'] * (t - b); mau += t - b
+        return tu / mau if mau > 0 else s.soils[0]['phi']
+    def bang_phu_tai(s, ds):
+        """Tải băng theo (D.12), mặt trượt Rankine: gia số ứng suất đứng q giữa độ sâu a1·tanθ và (a1 + w)·tanθ, θ = 45° + φ/2."""
+        nsuy = lambda xs, ys, x: ys[0] if x <= xs[0] else next((ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / (xs[i + 1] - xs[i]) for i in range(len(xs) - 1) if x <= xs[i + 1]), ys[-1])
+        so = lambda v, md=0.0: md if v in (None, '') else float(v)
+        out = []
+        for it in ds:
+            loai, a1, w = it.get('type'), max(0.0, so(it.get('a'))), (None if it.get('width') in (None, '') else float(it['width']))
+            if loai == 'vat_lieu': q = max(1.0, so(it.get('q')))
+            elif loai == 'o_to':
+                d, W, lan = so(it.get('dist')), so(it.get('weight')) or 25.0, max(1, round(so(it.get('lanes')) or 1))
+                q = (1 if d > 3 else 2 if d >= 2 else 3 if d >= 1 else 4) * (nsuy([25, 30, 45, 60], [1.0, 1.2, 1.9, 2.5], W) if W > 25 else 1.0); a1, w = d, 3.0 * lan
+            elif loai == 'cau': q, w = nsuy([10, 30, 50, 70], [3, 6, 9, 12], so(it.get('weight')) or 10.0), 1.5
+            elif loai == 'tau_dien': q, w = 1.5, 3.0
+            elif loai == 'duong_sat': q, w = 28 / 3.5, 3.5
+            elif loai == 'ray': raise SystemExit("Phụ tải loại 'ray': script kiểm độc lập chưa hỗ trợ.")
+            else: q = so(it.get('q'))
+            if q <= 0: continue
+            if w is None: phi = s.phi_bq(max(1.0, s.mat_dat - s.toe))
+            else:
+                phi = s.phi_bq(max(0.5, a1 + w))
+                for _ in range(4): phi = s.phi_bq(max(0.5, (a1 + w) * math.tan(math.radians(45 + phi / 2))))
+            t = math.tan(math.radians(45 + phi / 2))
+            out.append((q, a1 * t, math.inf if w is None else (a1 + w) * t))
+        return out
+    def phu_tai(s, el):
+        z = s.mat_dat - el
+        return sum(q for q, zA, zB in s.bang if zA - 1e-9 <= z <= zB + 1e-9) if el <= s.mat_dat + 1e-9 else 0.0
+    @staticmethod
+    def trong(L):
+        """Đất phía TRONG hố (khung v1.6, 16/12/2026): lớp có in_phi, in_c, in_gamma, in_gamma_dn (CDM quy đổi) thì dùng cho áp lực bị động và ứng suất đứng phía trong."""
+        return dict(L, **{k: L['in_' + k] for k in ('phi', 'c', 'gamma', 'gamma_dn') if L.get('in_' + k) not in (None, '')})
     def lop(s, el):
         for L in s.thu_tu:
             if el <= L['top'] + 1e-9 and el > L['bot'] - 1e-9: return L
@@ -42,7 +88,7 @@ class Dat:
     def ap_luc(s, el, gd, so_do):
         """Trả về (nước ngoài - nước trong, chủ động, bị động), đã nhân hệ số vượt tải; dương = đẩy cừ vào hố (bị động: dương = giữ)."""
         gw, mn, ct = s.gw, s.mn, s.clay_top
-        dd, wi, seal, n_ch = gd['day_dao'], gd['nuoc_trong'], gd['bit_day'] and s.geom['seal_thick'] > 0, len(gd['chong'])
+        dd, wi, seal, n_ch = gd['day_dao'], gd['nuoc_trong'], gd['bit_day'] and s.geom['seal_thick'] > 0, len(gd['chong']) + (len(gd['goi_them']) if s.strip else 0)   # khung v1.6: hố 2 hàng cừ, gối chèn là điểm tựa
         seal_top = s.geom['el_seal_top']; L = s.lop(el)
         dat_set = so_do != 'perm' and ct is not None and el < ct            # đang ở trong vùng lớp không thấm
         s2 = so_do in ('clay2', 'clay2d'); dn = so_do == 'clay2d'
@@ -59,7 +105,7 @@ class Dat:
         pw_tr = gw * (wi - el) if (not duoi_day_trong_set and not (seal and el < seal_top) and el < wi and el >= day_nuoc_trong - 1e-9) else 0.0
         pa = 0.0
         if el <= s.mat_dat and not (so_do == 'clay1' and dat_set):
-            sig = 0.0
+            sig = s.phu_tai(el)
             for K in s.soils:
                 top, bot = K['top'], max(K['bot'], el)
                 if top <= el: break
@@ -73,18 +119,18 @@ class Dat:
             sig = 0.0
             if s2 and dat_set:
                 sig = gw * max(0.0, wi - min(dd, ct))
-                for K in s.soils:
-                    t, b = min(K['top'], dd), max(K['bot'], el)
+                for K0 in s.soils:
+                    K = s.trong(K0); t, b = min(K['top'], dd), max(K['bot'], el)
                     if t <= b: continue
                     if K['top'] <= ct + 1e-9: sig += (K['gamma_dn'] if dn else K['gamma']) * (t - b)
                     else: tren = max(0.0, t - max(b, wi)); sig += K['gamma'] * tren + K['gamma_dn'] * ((t - b) - tren)
             else:
-                for K in s.soils:
-                    t, b = min(K['top'], dd), max(K['bot'], el)
+                for K0 in s.soils:
+                    K = s.trong(K0); t, b = min(K['top'], dd), max(K['bot'], el)
                     if t <= b: continue
                     tren = max(0.0, t - max(b, wi)); sig += K['gamma'] * tren + K['gamma_dn'] * ((t - b) - tren)
             giam = min(1.0, max(0.0, dd - el))          # Phụ lục D mục 13 (tr. 151): lực dính giảm bậc nhất trong 1 m lớp mặt phía bị động
-            k = s.kp(L['phi']); pp = sig * k + (2 * L['c'] * giam * math.sqrt(k) if L['type_group'] == 'cohesive' else 0.0)
+            Li = s.trong(L); k = s.kp(Li['phi']); pp = sig * k + (2 * Li['c'] * giam * math.sqrt(k) if Li['type_group'] == 'cohesive' else 0.0)
         return s.lf['nw'] * (pw_ng - pw_tr), s.lf['na'] * pa, s.lf['nb'] * pp
 
 def giai_dam(x, h, q, goi, ngam_day):
@@ -140,7 +186,7 @@ def tinh_giai_doan(dat, gd, so_do, goi_duoi, mot_chieu=True):
         if lai is None: break
         bo.remove((lai[1], lai[2])); k = sorted(goi + [lai[1]]).index(lai[1]); goi.insert(k, lai[1]); ten_goi.insert(k, lai[2])
     bo = [t for _, t in bo]
-    if n_ch == 1 and not ngam:   # (7-14): M = M_B + 0,75 M_m
+    if n_ch == 1 and not ngam and not (dat.strip and gd['goi_them']):   # (7-14): M = M_B + 0,75 M_m; khung v1.6: hố 2 hàng cừ có gối chèn thì không áp
         M = giai_dam(x, h, qw, goi, ngam)[0] + 0.75 * giai_dam(x, h, qs, goi, ngam)[0]
     else: M = Mt
     i = int(np.argmax(np.abs(M)))
@@ -150,12 +196,13 @@ def tinh_giai_doan(dat, gd, so_do, goi_duoi, mot_chieu=True):
 def main():
     if len(sys.argv) < 2: print(__doc__); sys.exit(2)
     thu_muc = sys.argv[1]; them = sys.argv[sys.argv.index('--them') + 1].split(',') if '--them' in sys.argv else []
-    c, t = doc(thu_muc); dat = Dat(c)
-    if c.get('surcharges'): print('Có phụ tải băng (surcharges): script chưa hỗ trợ, kết quả so sẽ lệch ở các giai đoạn có phụ tải.')
+    c, t = doc(thu_muc); dat_A = Dat(c); dat = dat_A
+    dat_B = Dat(c, 'B') if t.get('hai_vach') else None
     print(f"Dự án: {t['du_an']} | lớp không thấm đầu tiên dưới mực nước: {dat.clay_top} | N ô tích phân = {N_O}")
     lech, n_so = [], 0
     print('| GĐ | Sơ đồ | M_max chương trình | M_max tính lại | Lệch % | Phản lực chương trình (T/m) | Phản lực tính lại (T/m) | Hợp lực tải (T/m) | Kết quả |'); print('|---|---|---|---|---|---|---|---|---|')
-    for gd in t['giai_doan']:
+    cac_vach = [(g, dat_A) for g in t['giai_doan']] + [(dict(g['vach_B'], so=f"{g['so']} vách B"), dat_B) for g in t['giai_doan'] if g.get('vach_B')]
+    for gd, dat in cac_vach:
         if not gd.get('co_dam_cu'): continue
         if gd.get('goi_dan_hoi') or gd.get('goi_dan_hoi_bi_chan'): print(f"| {gd['so']} | | | | | | | | bỏ qua: gối đàn hồi |"); continue
         co_bit = gd['bit_day'] and c['geometry']['seal_thick'] > 0
