@@ -44,6 +44,8 @@ class SoatMainApi(unittest.TestCase):
         # thư mục dự án giả: test không được ghi vào dự án thật của máy
         self.ws = self.tmp / "du-an"
         self.ws.mkdir()
+        # hàm thật trả đường dẫn đã resolve(); Temp dạng ngắn 8.3 (KTTCCA~1) mà không resolve thì relative_to lệch
+        self.ws = self.ws.resolve()
         p = mock.patch.object(engine, "active_workspace_dir", lambda: self.ws)
         p.start()
         self.addCleanup(p.stop)
