@@ -1,5 +1,13 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.11] - 2026-12-22
+- **Có Claude Opus 5.6 và Sonnet 5.6** (`claude-opus-5-6`, `claude-sonnet-5-6`):
+  - Nguyên nhân còn hiện 5.5: Kuro lấy danh sách model từ Claude Code đi kèm `claude-agent-sdk`; bản 0.2.180 (Claude Code 2.1.321) chỉ biết 5.5.
+  - `requirements.txt`: `claude-agent-sdk>=0.2.201` (Claude Code 2.1.354). Lần cập nhật này tải thêm khoảng 161 MB, có thể mất vài phút.
+  - `server/config.py`, `server/main.py`: danh sách dự phòng của Claude và danh sách hãng Anthropic API key đổi sang 5.6. Opus 5.5, Sonnet 5.5 vẫn chọn được ở hãng Claude.
+  - Antigravity giữ 5.5 vì `agy models` chưa có 5.6.
+  - **Kiểm thử:** gửi tin thật bằng `opus` và `sonnet` qua SDK 0.2.201, model trả lời là 5.6; test liên quan đến model đạt. Hãng Anthropic API key chưa gọi thử, ID lấy từ tài liệu Anthropic.
+
 ## [1.10.10] - 2026-12-21
 - **Agent `XNKL thanh, quyết toán` tra hợp đồng qua kho HĐ công ty, không hỏi đường dẫn nữa:**
   - Nguyên nhân: cấu hình gói để `index_cong_ty: null` và agent bị buộc hỏi khi giá trị này `null`; thư mục `HOP DONG` của dự án XL01 chỉ có `1.pdf`..`5.pdf` nên không thấy HĐ 313/HĐTC.2026 (Habico) dù HĐ có trong `TỔNG HỢP.xlsx`.
