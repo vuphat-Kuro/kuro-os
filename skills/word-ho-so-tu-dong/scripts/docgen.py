@@ -257,29 +257,73 @@ def lenh_tao(a):
         chuyen_pdf(thu_muc, [thu_muc / r["Tên file"] for r in da_tao])
 
 
+def _nap_office_an():
+    """Tìm và nạp module server/office_an.py của Kuro để xuất PDF chạy ngầm."""
+    import os
+    roots = [os.environ.get("KURO_ROOT", "")] + [str(p) for p in Path(__file__).resolve().parents]
+    for r in roots:
+        if r and (Path(r) / "server" / "office_an.py").is_file():
+            srv = str(Path(r) / "server")
+            if srv not in sys.path:
+                sys.path.insert(0, srv)
+            import office_an
+            return office_an
+    return None
+
+
 def chuyen_pdf(thu_muc, files):
-    """Chuyển sang PDF. Ưu tiên LibreOffice (có trên mọi hệ), Windows thì
-    dùng Word qua COM nếu đã cài."""
+    """Chuyển sang PDF chạy ngầm: ưu tiên office_an (Word desktop ẩn / LibreOffice headless)."""
     import shutil
     import subprocess
 
+    office_an = _nap_office_an()
+    if office_an:
+        try:
+            print(f"⏳ Đang chuyển {len(files)} file sang PDF chạy ngầm...")
+            office_an.xuat_pdf(files, out=thu_muc)
+            print(f"✅ PDF nằm cùng thư mục {thu_muc}")
+            return
+        except Exception as e:
+            print(f"⚠️  Không chuyển được PDF ({e}).")
+            return
+
     soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if not soffice:
+        for p in (
+            r"C:\Program Files\LibreOffice\program\soffice.exe",
+            r"C:\Program Files (x86)\LibreOffice\program\soffice.exe",
+        ):
+            if Path(p).is_file():
+                soffice = p
+                break
     if soffice:
         print(f"⏳ Đang chuyển {len(files)} file sang PDF bằng LibreOffice...")
-        subprocess.run([soffice, "--headless", "--convert-to", "pdf",
-                        "--outdir", str(thu_muc)] + [str(f) for f in files],
-                       check=False, capture_output=True)
+        subprocess.run(
+            [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(thu_muc)] + [str(f) for f in files],
+            check=False,
+            capture_output=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
         print(f"✅ PDF nằm cùng thư mục {thu_muc}")
         return
     try:  # Windows + Microsoft Word
         import win32com.client  # type: ignore
-        word = win32com.client.Dispatch("Word.Application")
+        word = win32com.client.DispatchEx("Word.Application")
         word.Visible = False
-        for f in files:
-            d = word.Documents.Open(str(Path(f).resolve()))
-            d.SaveAs(str(Path(f).with_suffix(".pdf").resolve()), FileFormat=17)
-            d.Close()
-        word.Quit()
+        word.DisplayAlerts = 0
+        try:
+            word.ScreenUpdating = False
+        except Exception:
+            pass
+        try:
+            for f in files:
+                d = word.Documents.Open(str(Path(f).resolve()), ReadOnly=True)
+                try:
+                    d.ExportAsFixedFormat(str(Path(f).with_suffix(".pdf").resolve()), 17)
+                finally:
+                    d.Close(False)
+        finally:
+            word.Quit(0)
         print(f"✅ Đã xuất PDF bằng Microsoft Word")
     except Exception as e:
         print(f"⚠️  Không chuyển được PDF ({e}).")

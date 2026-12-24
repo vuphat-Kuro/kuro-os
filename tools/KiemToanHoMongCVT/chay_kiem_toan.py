@@ -21,6 +21,7 @@ import argparse, base64, glob, hashlib, json, math, os, re, sys, time
 sys.stdout.reconfigure(encoding='utf-8')
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 5 mốc hồi quy của bộ số mặc định T11 (đo 15/12/2026, chương trình v2.1, khung v1.5). Mốc v2.0 (11/11/2026): 68b005dd, feeb1273, b187c6dd, 6104f99f, e2741f1c
+# Chương trình v2.2 (16/12/2026, khung v1.6: thêm dạng hố dài 2 hàng cừ song song) giữ nguyên 5 mốc này: vòng vây chữ nhật, tròn không đổi
 MOC = {'tong_hop': 'cbede7aa', 'chi_tiet': '2a1117c8', 'khung_mat_bang': 'c8e4a9f2', 'thuyet_minh_cu': '7ad96c86', 'ty_so_40': 'db8ca97a'}
 
 JS_TOM_TAT = r"""() => {
@@ -40,7 +41,7 @@ JS_TOM_TAT = r"""() => {
     chuyen_vi: g.defl ? { dat: !!g.defl.ok, u_mm: g.defl.gov ? fin(g.defl.gov.u) : null, gioi_han_mm: g.defl.gov ? fin(g.defl.gov.lim) : null, doan: g.defl.gov ? g.defl.gov.name : '' } : null,
     a7: g.a7 && g.a7.enabled ? { dat: !!g.a7.ok } : null,
     hoi_tu: g.hoi_tu ? { dat: !!g.hoi_tu.ok, dM: fin(g.hoi_tu.dM), du: fin(g.hoi_tu.du), ds: fin(g.hoi_tu.ds) } : null });
-  out.giai_doan = (c.dynamicStages || []).map(s => { const b = s.beam, o = s.overturn || {};
+  const gd1 = (s, b, o0) => { const o = o0 || {};
     const act = (s.active_struts && s.active_struts.length) ? s.active_struts : (s.pivot_strut ? [s.pivot_strut] : []);
     return {
     so: s.stage_num, ten: s.name, nuoc_trong: s.water_inside, day_dao: s.dredge_el, bit_day: !!s.has_seal,
@@ -50,11 +51,14 @@ JS_TOM_TAT = r"""() => {
     chuyen_vi_mm: b && b.max_defl, phan_luc: b && (b.reactions || []).map(r => ({ gối: r.name, R: r.R, so_do: r.scheme || b.pressure_scheme, la_thanh_chong: tenChong.has(r.name), da_loai: !!r.released })), quy_tac: b && b.rule,
     bao: b ? (b.envelope || [{ ps: b.pressure_scheme, M_max: b.M_max, reactions: b.reactions || [], released: (b.tension_released || []).map(z => z.name), kept: b.tension_kept ? b.tension_kept.name : null, el_bot_sup: b.el_bot_sup }]).map(e => ({ so_do: e.ps, ten_so_do: tenSoDo(e.ps), M_max: e.M_max, goi_duoi: e.el_bot_sup, R: e.reactions.map(x => ({ gối: x.name, R: x.R })), da_loai: e.released || [], keo_khong_loai: e.kept || null })) : [],
     goi_dan_hoi: b ? (b.gdh_all ? b.gdh_all.map(a => gdh1(a.ps, a.gdh)) : (b.gdh ? [gdh1(b.pressure_scheme, b.gdh)] : [])) : [], goi_dan_hoi_bi_chan: (b && b.gdh_blocked) || null,
-    lat: (!s.overturn || o.not_required) ? null : { so_do: o.pressure_scheme, cong_thuc: o.formula, M_lat: fin(o.M_l), M_giu: fin(o.M_g), m: o.m_work, FS: fin(o.FS_overturn), dat: !!o.is_safe, t_can: fin(o.t_stab), t_co: fin(o.t_avail) },
+    lat: (!o0 || o.not_required) ? null : { so_do: o.pressure_scheme, cong_thuc: o.formula, M_lat: fin(o.M_l), M_giu: fin(o.M_g), m: o.m_work, FS: fin(o.FS_overturn), dat: !!o.is_safe, t_can: fin(o.t_stab), t_co: fin(o.t_avail) },
     thanh_chong: (s.strutCheck || []).map(t => ({ ten: t.name, ty_so: fin(t.ratio), dat: t.is_safe })),
     khung_mat_bang: Object.fromEntries(Object.entries(s.frame2D_results || {}).filter(([k, f]) => f).map(([k, f]) => [k, { ty_so_max: fin(Math.max(...f.elements.map(e => e.check.ratio))), so_thanh_khong_dat: f.elements.filter(e => !e.check.is_safe).length, so_thanh: f.elements.length, chuyen_vi_max_mm: f.maxDisplacement, q_T_m: f.q_line }]))
-  }; });
-  try { out.pham_vi_chua_tinh = KQ_SCOPE.map(r => ({ ma: r[0], hang_muc: r[1], ly_do: r[2], dieu: r[3] })); } catch (e) { out.pham_vi_chua_tinh = null; }
+  }; };
+  out.hai_vach = !!c.two_sides; out.on_dinh_day_ho_B = c.modB_B ? prim(c.modB_B) : null;
+  out.giai_doan = (c.dynamicStages || []).map(s => { const g = gd1(s, s.beam, s.overturn); g.vach_B = s.sideB ? gd1(s, s.sideB.beam, s.sideB.overturn) : null;
+    g.phan_luc_chi_phoi = s.gov_reactions ? s.gov_reactions.map(r => ({ gối: r.name, R: r.R, R_A: r.R_A, R_B: r.R_B, vach: r.side })) : null; return g; });
+  try { out.pham_vi_chua_tinh = (typeof kqScope === 'function' ? kqScope() : KQ_SCOPE).map(r => ({ ma: r[0], hang_muc: r[1], ly_do: r[2], dieu: r[3] })); } catch (e) { out.pham_vi_chua_tinh = null; }
   try { out.gia_thiet = kqAssume().filter(r => r[0]).map(r => ({ noi_dung: r[1], can_cu: r[2], nhan: r[3] })); } catch (e) { out.gia_thiet = null; }
   return out; }"""
 # Số chương trình đã giải, để kiem/kiem_mct_cu.py và kiem/kiem_mct.py so với kết quả giải lại từ nội dung tệp MCT
@@ -189,7 +193,9 @@ GOI_MOT_CHIEU = ('Seal', 'Chèn bệ')  # cùng thanh chống: chỉ tì, không
 def canh_bao(tt):
     """Cảnh báo hợp lý: tải đảo chiều, gối tì một chiều đã loại, phản lực gối đổi dấu còn lại, tỷ số vô cùng, gối đàn hồi. Gắn thêm nhãn vào dòng ma trận liên quan."""
     cb, dao_gd = [], {}
-    for g in tt['giai_doan']:
+    # Khung v1.6: hố 2 hàng cừ có hai vách khác nhau thì mỗi giai đoạn có thêm bộ số vách B (g['vach_B']); nhãn GĐ của vách B là "n, vách B"
+    cac_vach = [x for g0 in tt['giai_doan'] for x in ([g0] + ([dict(g0['vach_B'], so=f"{g0['so']}, vách B")] if g0.get('vach_B') else []))]
+    for g in cac_vach:
         if not g.get('co_dam_cu'): continue
         dao = {}
         for e in g.get('bao') or []:
@@ -205,7 +211,7 @@ def canh_bao(tt):
         for e in g.get('bao') or []:
             if dao[e['so_do']]: continue
             for r in e['R']:
-                mot_chieu = r['gối'] in GOI_MOT_CHIEU or any(c['ten'] == r['gối'] for c in g.get('chong') or [])
+                mot_chieu = r['gối'] in GOI_MOT_CHIEU or r['gối'].startswith('Chèn') or any(c['ten'] == r['gối'] for c in g.get('chong') or [])
                 if mot_chieu and r['R'] > 0.01:   # từ chương trình v2.1 gối kéo đã bị loại; còn lại là gối không loại được
                     vi = ('là gối trung gian cuối cùng nên chương trình không loại được (hệ sẽ biến hình)' if r['gối'] == e.get('keo_khong_loai')
                           else 'là gối dưới cùng, chương trình không loại')
@@ -223,10 +229,19 @@ def canh_bao(tt):
             if not d['on_dinh']: cb.append({'loai': 'goi_dan_hoi', 'giai_doan': g['so'], 'noi_dung': f"GĐ {g['so']}, {d['so_do']}: giải lặp lò xo chỉ chịu nén không ổn định."})
             if d.get('hoi_tu') and not d['hoi_tu']['dat']: cb.append({'loai': 'goi_dan_hoi', 'giai_doan': g['so'], 'noi_dung': f"GĐ {g['so']}, {d['so_do']}: kết quả còn phụ thuộc khoảng cách lò xo (lệch so với s/2 quá 1%), nên giảm s."})
         if g.get('goi_dan_hoi_bi_chan'): cb.append({'loai': 'goi_dan_hoi', 'giai_doan': g['so'], 'noi_dung': f"GĐ {g['so']}: {g['goi_dan_hoi_bi_chan']}."})
+    # Khung v1.6: phần chênh phản lực giữa hai vách của hố 2 hàng cừ
+    for g in tt['giai_doan']:
+        for p in g.get('phan_luc_chi_phoi') or []:
+            if p.get('R_B') is None or not any(c['ten'] == p['gối'] for c in g.get('chong') or []): continue
+            a, b = abs(p['R_A']), abs(p['R_B'])
+            if max(a, b) > 0.01 and abs(a - b) > 0.01:
+                cb.append({'loai': 'hai_vach_lech_tai', 'giai_doan': g['so'], 'noi_dung':
+                    f"GĐ {g['so']}, tầng {p['gối']}: phản lực vách A {vn(a, 2)} T/m, vách B {vn(b, 2)} T/m, chênh {vn(abs(a - b), 2)} T/m ({vn(100 * abs(a - b) / max(a, b), 0)}% trị lớn). "
+                    f"Thanh chống và vành đai kiểm theo vách {p['vach']}; vách còn lại bị ép ngược về phía đất bằng phần chênh, chương trình không mô hình hóa (phạm vi chưa tính C17)."})
     rows = tt['ma_tran'] if isinstance(tt.get('ma_tran'), list) else []
-    gd = {g['so']: g for g in tt['giai_doan']}
+    gd = {g['so']: g for g in cac_vach}
     for r in rows:
-        r['nhan'] = []; g = gd.get(r['giai_doan'])
+        r['nhan'] = []; g = gd.get(f"{r['giai_doan']}, vách B" if 'vách B' in r['muc'] else r['giai_doan'])
         if r.get('vo_cung'):
             r['nhan'].append('TỶ SỐ VÔ CÙNG')
             cb.append({'loai': 'vo_cung', 'giai_doan': r['giai_doan'], 'noi_dung': f"{r['nhom']}, {r['muc']}: tỷ số vô cùng (khả năng bằng 0, độ mảnh vượt giới hạn hoặc thiếu số liệu tiết diện); xem {r['can_cu']}."})
@@ -305,7 +320,7 @@ def md_bang(tt):
         ten = {'THAM_KHAO': 'Tham khảo', 'KHUYEN_NGHI': 'Khuyến nghị', 'KHONG_AP_DUNG': 'Không áp dụng'}
         L += [f"| {ten[phan_loai(r)]} | {r['nhom']} | {r['muc']} | {vn(r['ty_so'])} | {r['can_cu']} | {r.get('ghi_chu', '')} |" for r in khac] + ['']
     L += ['## Giai đoạn: sơ đồ tải, gối và nội lực cừ', '', '| GĐ | Tên | Nước trong hố | Đáy đào | Sơ đồ chi phối, tổ hợp | Gối dưới | M_max (T.m) | σ / [σ] (kg/cm²) | Phản lực gối (T/m, âm = cừ tì vào gối) | M theo từng sơ đồ (T.m) |', '|---|---|---|---|---|---|---|---|---|---|']
-    for g in tt['giai_doan']:
+    for g in [x for g0 in tt['giai_doan'] for x in ([g0] + ([dict(g0['vach_B'], so=f"{g0['so']}, vách B")] if g0.get('vach_B') else []))]:
         if not g.get('co_dam_cu'): L.append(f"| {g['so']} | {g['ten']} | {vn(g.get('nuoc_trong'), 2)} | {vn(g.get('day_dao'), 2)} | (không có dầm cừ) | | | | | |"); continue
         L.append(f"| {g['so']} | {g['ten']} | {vn(g.get('nuoc_trong'), 2)} | {vn(g.get('day_dao'), 2)} | {g.get('ten_so_do', '')}; {g.get('to_hop', '')} | {vn(g.get('goi_duoi'), 2)} | {vn(g['M_max'], 2)} | {vn(g['sigma'], 0)} / {vn(g['sigma_cho_phep'], 0)} | "
                  + '; '.join(f"{p['gối']} {vn(p['R'], 2)}" + (' (đã loại)' if p.get('da_loai') else '') for p in g['phan_luc']) + ' | ' + '; '.join(f"{e['so_do']}: {vn(e['M_max'], 2)}" for e in g.get('bao') or []) + ' |')

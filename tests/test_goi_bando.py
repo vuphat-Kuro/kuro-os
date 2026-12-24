@@ -11,10 +11,25 @@ import httpx
 
 TMP = tempfile.mkdtemp()
 os.environ["KURO_STATE_DIR"] = TMP
+os.environ["KURO_BRAINS_DIR"] = TMP
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "goi" / "bando-cau-duong" / "bando-cau-duong" / "scripts"))
 
 import ket_noi as kn  # noqa: E402
+
+_ENV_CU = {}
+
+
+def setUpModule():
+    # ket_noi đọc KURO_STATE_DIR lúc chạy; chạy cả bộ thì tệp test import sau đã ghi đè biến này lúc import
+    for k in ("KURO_STATE_DIR", "KURO_BRAINS_DIR"):
+        _ENV_CU[k] = os.environ.get(k)
+        os.environ[k] = TMP
+
+
+def tearDownModule():
+    for k, v in _ENV_CU.items():
+        os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
 
 
 class NenTangGia:

@@ -82,6 +82,10 @@ def _lay_dxf(nguon, thu_muc_dem):
 
 
 def _doc(hs, dxf):
+    if dxf.lower().endswith('.txt'):   # tệp đối tượng plugin xuất thẳng từ bản vẽ đang mở
+        from pldd import nguon_txt, dcv, tdtn
+        mod = dcv if hs['kieu'] == 'vung_ve_san' else tdtn
+        return mod.doc_trac_ngang(nguon_txt.doc(dxf), hs)
     if hs['kieu'] == 'vung_ve_san':
         from pldd import dcv
         return dcv.tai_trac_ngang(dxf, hs)
@@ -166,12 +170,19 @@ def _chay_vung_ve_san(a, cfg, hs, ra, stamp, tag_mau):
     nguon = {n['ma']: n for n in cfg['nguon']}
     chon = set(a.nhanh.split(',')) if a.nhanh else None
     dem_dir = os.path.join(cfg['thu_muc_ra'], '_dem')
+    ng_plugin = None
+    if a.doi_tuong:   # plugin: bản vẽ đang mở là một nguồn của cấu hình
+        ng_plugin = a.nguon or (cfg['nguon'][0]['ma'] if len(cfg['nguon']) == 1 else None)
+        if ng_plugin not in nguon:
+            raise ValueError('Cần --nguon <mã> (bản vẽ đang mở là nguồn nào trong cấu hình): ' + ', '.join(nguon))
     cache, tat = {}, collections.OrderedDict()
     for pv in cfg['pham_vi']:
         if chon and pv['nhanh'] not in chon:
             continue
+        if ng_plugin and pv['nguon'] != ng_plugin:
+            continue
         if pv['nguon'] not in cache:
-            cache[pv['nguon']] = _doc(hs, _lay_dxf(nguon[pv['nguon']], dem_dir))
+            cache[pv['nguon']] = _doc(hs, a.doi_tuong or _lay_dxf(nguon[pv['nguon']], dem_dir))
         ds = dcv.chon_tn(pv, cache[pv['nguon']], hs['nhom_hang_y'])
         if a.mau:
             ds = [s for s in ds if s['coc'] == a.mau]
@@ -182,13 +193,27 @@ def _chay_vung_ve_san(a, cfg, hs, ra, stamp, tag_mau):
     if not tat:
         raise ValueError('Không có trắc ngang nào trong phạm vi chọn' + (' có cọc %s' % a.mau if a.mau else ''))
     ma_da = cfg['ma_du_an']
-    xlsx = os.path.join(ra, '%s_Khoi_luong_phan_lop%s_%s.xlsx' % (ma_da, tag_mau, stamp))
-    dem, tong, k9 = xuat_dcv.ghi_excel(xlsx, tat, hs, cfg)
+    if a.khong_xuat:
+        from pldd.hinh import kl_trung_binh
+        xlsx, dem, tong = None, {}, collections.Counter()
+        k9 = max((it['r']['kiem']['K9_max_mm'] for d in tat.values() for it in d['kq'] if it['r']), default=0.0)
+        for nh, d in tat.items():
+            d['v'] = {k: kl_trung_binh(d['kq'], lambda it, _k=k: it['r']['s'][_k] if it['r'] else 0.0) for k in qt['vat_lieu']}
+            d['n'] = {k: max((len(it['r']['lop'][k]) for it in d['kq'] if it['r']), default=0) for k in qt['vat_lieu']}
+            tong.update(d['v'])
+            hsv = d['pv'].get('kl_ho_so') or {}
+            _in('Nhánh %s: ' % nh + ' | '.join('%s %.2f m3 (%d lớp)%s' % (
+                qt['vat_lieu'][k]['ten'], d['v'][k], d['n'][k], (', hồ sơ %.2f, %+.2f%%' % (hsv[k], (d['v'][k] - hsv[k]) / hsv[k] * 100)) if hsv.get(k) else '')
+                for k in qt['vat_lieu']))
+        tong = dict(tong)
+    else:
+        xlsx = os.path.join(ra, '%s_Khoi_luong_phan_lop%s_%s.xlsx' % (ma_da, tag_mau, stamp))
+        dem, tong, k9 = xuat_dcv.ghi_excel(xlsx, tat, hs, cfg)
+        _in('Excel:', xlsx)
     bc = {'kieu': 'vung_ve_san', 'excel': xlsx, 'tong_m3': {k: round(v, 3) for k, v in tong.items()}, 'k9_max_mm': k9,
           'bat_thuong': dict(dem), 'so_tn': sum(len(d['kq']) for d in tat.values()),
           'nhanh': {nh: {'so_tn': len(d['kq']), 'v_m3': {k: round(v, 3) for k, v in d['v'].items()}, 'so_lop': d['n'],
                          'kl_ho_so': d['pv'].get('kl_ho_so')} for nh, d in tat.items()}, 'dwg': {}}
-    _in('Excel:', xlsx)
     if a.mau:
         for nh, d in tat.items():
             for it in d['kq']:
@@ -196,15 +221,19 @@ def _chay_vung_ve_san(a, cfg, hs, ra, stamp, tag_mau):
                 _in('MẪU nhánh %s cọc %s: ' % (nh, it['s']['coc']) + ('không có vùng đắp' if r is None else ' | '.join(
                     '%s %d lớp S = %.3f m2' % (qt['vat_lieu'][k]['ten'], len(r['lop'][k]), r['s'][k]) for k in qt['vat_lieu'])))
     _in('Tổng: ' +', '.join('%s %.2f m3' % (qt['vat_lieu'][k]['ten'], v) for k, v in tong.items()) + ' | K9 max %s mm' % k9)
-    if not a.khong_dwg:
+    if a.ve or not (a.khong_dwg or a.doi_tuong):
         theo_nguon = collections.defaultdict(list)
         for d in tat.values():
             theo_nguon[d['pv']['nguon']] += d['kq']
         layers = [ly for ma in qt['vat_lieu'] for ly in qt['vat_lieu'][ma]['layer_cad']]
         for ng, ds in theo_nguon.items():
             tv = cad.TepVe(os.path.join(ra, 've_%s.txt' % ng), layers)
-            xuat_dcv.ghi_tep_ve(tv, ds, qt, cfg.get('cao_chu_m', 0.12))
+            xuat_dcv.ghi_tep_ve(tv, ds, qt, cfg.get('cao_chu_m', 0.12), khung=a.khung)
             dem_kh = tv.dong()
+            if a.ve:   # plugin tự vẽ vào bản vẽ đang mở
+                _in('VE|%s' % tv.duong_dan)
+                bc['dwg'][ng] = {'tep_ve': tv.duong_dan, 'ke_hoach': dem_kh}
+                continue
             dwg_ra = os.path.join(ra, '%s_Trac_ngang_phan_lop_%s%s_%s.dwg' % (ma_da, ng, tag_mau, stamp))
             nk = cad.chen_ket_qua(ra, nguon[ng]['dwg'], tv.duong_dan, dwg_ra)
             muc = {'tep': dwg_ra, 'ke_hoach': dem_kh, 'nhat_ky': nk}
@@ -221,7 +250,7 @@ def _chay_ket_cau_nen(a, cfg, hs, ra, stamp, tag_mau):
     from pldd.hinh import fmt_km
     assert len(cfg['nguon']) == 1, 'Kiểu ket_cau_nen: mỗi cấu hình một bản vẽ nguồn'
     ng = cfg['nguon'][0]
-    ds = _doc(hs, _lay_dxf(ng, os.path.join(cfg['thu_muc_ra'], '_dem')))
+    ds = _doc(hs, a.doi_tuong or _lay_dxf(ng, os.path.join(cfg['thu_muc_ra'], '_dem')))
     pv = cfg.get('pham_vi') or {}
     if pv.get('tu_km') is not None:
         ds = [s for s in ds if s['km'] >= pv['tu_km'] - 1e-6]
@@ -253,10 +282,13 @@ def _chay_ket_cau_nen(a, cfg, hs, ra, stamp, tag_mau):
         tag = '%s%s_%s' % (H.M['code'], tag_mau, stamp) if a.mau else '%s_%s_%s_%s' % (H.M['code'], tu, den, stamp)
         out_dir = os.path.join(ra, H.M.get('thu_muc', ma))
         os.makedirs(out_dir, exist_ok=True)
-        xlsx = os.path.join(out_dir, '%s_Khoi_luong_phan_lop_%s.xlsx' % (ma_da, tag))
-        pdf = os.path.join(out_dir, '%s_Ho_so_phan_lop_%s.pdf' % (ma_da, tag))
-        xuat_tdtn.xuat_excel(xlsx, data, H, pd, ng.get('dwg') or ng.get('dxf'))
-        so_trang = xuat_tdtn.xuat_pdf(pdf, data, H, pd)
+        xlsx = pdf = None
+        so_trang = 0
+        if not a.khong_xuat:
+            xlsx = os.path.join(out_dir, '%s_Khoi_luong_phan_lop_%s.xlsx' % (ma_da, tag))
+            pdf = os.path.join(out_dir, '%s_Ho_so_phan_lop_%s.pdf' % (ma_da, tag))
+            xuat_tdtn.xuat_excel(xlsx, data, H, pd, ng.get('dwg') or ng.get('dxf'))
+            so_trang = xuat_tdtn.xuat_pdf(pdf, data, H, pd)
         vl_, vr_ = xuat_tdtn.tong_kl_ben(data, ma, 'TRAI'), xuat_tdtn.tong_kl_ben(data, ma, 'PHAI')
         muc = {'so_tn': len(data), 'phan_doan': pd, 'trai_m3': round(vl_, 3), 'phai_m3': round(vr_, 3), 'tong_m3': round(vl_ + vr_, 3),
                'so_lop_max': {sd: max((len(d[ma][sd]) for d in data), default=0) for sd in ('TRAI', 'PHAI')},
@@ -267,7 +299,12 @@ def _chay_ket_cau_nen(a, cfg, hs, ra, stamp, tag_mau):
             v_tk = sum((f(a_) + f(b_)) / 2 * (b_['s']['km'] - a_['s']['km']) for a_, b_ in zip(data[:-1], data[1:]))
             muc['thiet_ke_m3'] = round(v_tk, 3)
             muc['lech_pct'] = round((vl_ + vr_ - v_tk) / v_tk * 100, 2) if v_tk else None
-        if not a.khong_dwg:
+        if a.ve:   # plugin tự vẽ vào bản vẽ đang mở
+            tv = cad.TepVe(os.path.join(out_dir, 've_%s.txt' % ma), hm[ma]['layer_cad'])
+            xuat_tdtn.ghi_tep_ve(tv, data, H, khung=a.khung)
+            muc['dwg'] = {'tep_ve': tv.duong_dan, 'ke_hoach': tv.dong()}
+            _in('VE|%s' % tv.duong_dan)
+        elif not (a.khong_dwg or a.doi_tuong):
             tv = cad.TepVe(os.path.join(out_dir, 've_%s.txt' % ma), hm[ma]['layer_cad'])
             xuat_tdtn.ghi_tep_ve(tv, data, H)
             dem_kh = tv.dong()
@@ -315,6 +352,105 @@ def lenh_chay(a):
     return 0
 
 
+# --------------------------------------------------------------------------------------------- dùng cho plugin
+def lenh_lop_can(a):
+    """In các layer bộ đọc cần (mỗi dòng một layer) để plugin chỉ xuất đúng các layer này."""
+    from pldd import nguon_txt
+    with open(a.cau_hinh, encoding='utf-8') as f:
+        cfg = json.load(f)
+    for ly in nguon_txt.cac_layer_can(tai_ho_so(cfg['ho_so_nhan_dang'])):
+        _in('LAYER|' + ly)
+    return 0
+
+
+# Vai trò để người dùng chỉ đối tượng mẫu khi dạy nhận dạng: (khóa trong hồ sơ, loại đối tượng, 1 | n | tuy_chon, lời nhắc)
+VAI_TRO = {
+    'vung_ve_san': [
+        ('layer.nhan_tn', 'TEXT', '1', 'chữ tên cọc trên trắc ngang (vd "Cọc 2")'),
+        ('layer.dien_tich', 'TEXT', '1', 'một chữ trong bảng diện tích dưới trắc ngang (vd "S Đắp cát K90")'),
+        ('layer.bang_tn', 'TEXT', '1', 'chữ tiêu đề hàng "Cao độ tự nhiên" của bảng cao độ'),
+        ('layer.gia_tri_bang', 'TEXT', '1', 'một số cao độ trong bảng cao độ'),
+        ('duong.khuon', 'LWPOLYLINE', '1', 'đường khuôn đường'),
+        ('duong.mat', 'LWPOLYLINE', '1', 'đường mặt đường'),
+        ('duong.tu_nhien', 'LWPOLYLINE', '1', 'đường tự nhiên'),
+        ('vat_lieu.*', 'LWPOLYLINE', '1', 'vùng vật liệu {ma}'),
+    ],
+    'ket_cau_nen': [
+        ('layer.ly_trinh', 'TEXT', '1', 'chữ lý trình trắc ngang (vd "Km4+220.00")'),
+        ('layer.chu_tn', 'TEXT', '1', 'chữ tên cọc (vd "Cọc 9")'),
+        ('layer.tim', 'CIRCLE', '1', 'vòng tròn tim tuyến'),
+        ('layer.bang', 'LINE', '1', 'một đường ngang của bảng trắc ngang (đường mức so sánh)'),
+        ('layer.cao_do_tim', 'MTEXT', 'tuy_chon', 'ghi chú cao độ tim (MTEXT)'),
+        ('layer.khoi_luong', 'TEXT', 'tuy_chon', 'một chữ nhãn khối lượng dưới trắc ngang'),
+        ('layer.tu_nhien', 'LWPOLYLINE', '1', 'đường tự nhiên'),
+        ('layer.ket_cau', 'LWPOLYLINE', 'n', 'đường ô kết cấu nền (chọn lần lượt mỗi layer kết cấu, Enter để xong)'),
+        ('layer.mat', 'LWPOLYLINE', 'n', 'đường mặt đường, lề, taluy (mỗi layer một lần, Enter để xong)'),
+        ('layer.vung_le', 'LWPOLYLINE', 'tuy_chon', 'vùng đắp lề'),
+        ('layer.vung_ho', 'LWPOLYLINE', 'tuy_chon', 'vùng hố đắp'),
+        ('layer.vung_coc_van', 'LWPOLYLINE', 'tuy_chon', 'dải cọc ván'),
+    ],
+}
+
+
+def lenh_vai_tro(a):
+    hs = tai_ho_so(a.goc)
+    for khoa, loai, kieu, nhac in VAI_TRO[hs['kieu']]:
+        if khoa == 'vat_lieu.*':
+            for ma in hs['vat_lieu']:
+                _in('VT|vat_lieu.%s.layer|%s|%s|%s' % (ma, loai, kieu, nhac.format(ma=ma)))
+        else:
+            _in('VT|%s|%s|%s|%s' % (khoa, loai, kieu, nhac))
+    return 0
+
+
+def lenh_tao_ho_so(a):
+    """Dựng hồ sơ nhận dạng mới từ hồ sơ gốc + tệp chọn (mỗi dòng 'khóa<TAB>layer'; vai trò 'n' lặp nhiều dòng)."""
+    import copy
+    hs = copy.deepcopy(tai_ho_so(a.goc))
+    chon = collections.OrderedDict()
+    with open(a.chon, encoding='utf-8-sig') as f:
+        for dong in f:
+            if '\t' in dong:
+                k, ly = dong.rstrip('\r\n').split('\t', 1)
+                chon.setdefault(k, [])
+                if ly and ly not in chon[k]:
+                    chon[k].append(ly)
+    kieu_vt = {k: kieu for k, _, kieu, _ in VAI_TRO[hs['kieu']]}
+    bat_buoc = []
+    for k, ds in chon.items():
+        o = hs
+        phan = k.split('.')
+        for p in phan[:-1]:
+            o = o[p]
+        kieu = kieu_vt.get(k, '1')
+        o[phan[-1]] = ds if kieu == 'n' else (ds[0] if ds else '')
+        if kieu != 'tuy_chon' and ds:
+            bat_buoc.append(ds[0])
+    if hs['kieu'] == 'ket_cau_nen':
+        L = hs['layer']
+        L['khac'] = []
+        hs['ve_pdf'].update({'bien': [L['tu_nhien']] + L['ket_cau'] + ([L['vung_le']] if L.get('vung_le') else []),
+                             'ket_cau': list(L['ket_cau']), 'mat': list(L['mat']), 'chi_tiet': L['ket_cau'] + L['mat']})
+        if a.ty_le:
+            hs['don_vi_ve_tren_m'] = a.ty_le
+        if a.mss is not None:
+            hs['mss'] = a.mss
+    hs['ma'] = a.ma
+    hs['dau_hieu_layer'] = bat_buoc
+    hs['mo_ta'] = 'Hồ sơ dạy bằng plugin (PKPL_NHANDANG) từ hồ sơ gốc %s, %s.' % (a.goc, datetime.date.today().isoformat())
+    os.makedirs(os.path.dirname(os.path.abspath(a.ra)), exist_ok=True)
+    with open(a.ra, 'w', encoding='utf-8') as f:
+        json.dump(hs, f, ensure_ascii=False, indent=1)
+    _in('HO_SO|' + os.path.abspath(a.ra))
+    return 0
+
+
+def _khung(s):
+    v = [float(x) for x in s.split(',')]
+    assert len(v) == 4, 'khung: x0,y0,x1,y1'
+    return (min(v[0], v[2]), min(v[1], v[3]), max(v[0], v[2]), max(v[1], v[3]))
+
+
 def main(argv=None):
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
@@ -326,8 +462,21 @@ def main(argv=None):
     p = sub.add_parser('chay', help='Phân lớp, xuất Excel/PDF/DWG theo cấu hình dự án')
     p.add_argument('--cau-hinh', required=True); p.add_argument('--mau'); p.add_argument('--nhanh'); p.add_argument('--hang-muc')
     p.add_argument('--khong-dwg', action='store_true'); p.add_argument('--khong-doc-lai', action='store_true')
+    p.add_argument('--doi-tuong', help='tệp đối tượng plugin xuất từ bản vẽ đang mở (thay cho đọc DWG/DXF)')
+    p.add_argument('--nguon', help='mã nguồn của bản vẽ đang mở (kiểu vung_ve_san có nhiều nguồn)')
+    p.add_argument('--ve', action='store_true', help='chỉ ghi tệp vẽ (plugin tự vẽ), không gọi AutoCAD dòng lệnh')
+    p.add_argument('--khong-xuat', action='store_true', help='không xuất Excel/PDF')
+    p.add_argument('--khung', type=_khung, help='x0,y0,x1,y1: chỉ ghi tệp vẽ cho TN có nhãn trong khung')
+    p = sub.add_parser('lop-can', help='Các layer bộ đọc cần (cho plugin)')
+    p.add_argument('--cau-hinh', required=True)
+    p = sub.add_parser('vai-tro', help='Vai trò đối tượng để dạy nhận dạng (cho plugin)')
+    p.add_argument('--goc', required=True)
+    p = sub.add_parser('tao-ho-so', help='Dựng hồ sơ nhận dạng từ đối tượng mẫu người dùng chỉ (cho plugin)')
+    p.add_argument('--goc', required=True); p.add_argument('--chon', required=True); p.add_argument('--ra', required=True)
+    p.add_argument('--ma', required=True); p.add_argument('--ty-le', type=float); p.add_argument('--mss', type=float)
     a = ap.parse_args(argv)
-    return {'moi-truong': lenh_moi_truong, 'khao-sat': lenh_khao_sat, 'chay': lenh_chay}[a.lenh](a)
+    return {'moi-truong': lenh_moi_truong, 'khao-sat': lenh_khao_sat, 'chay': lenh_chay, 'lop-can': lenh_lop_can,
+            'vai-tro': lenh_vai_tro, 'tao-ho-so': lenh_tao_ho_so}[a.lenh](a)
 
 
 if __name__ == '__main__':

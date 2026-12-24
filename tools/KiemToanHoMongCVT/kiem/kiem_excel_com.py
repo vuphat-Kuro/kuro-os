@@ -2,13 +2,35 @@
 """TM5: mở file xlsx thuyết minh bằng Excel (COM), tính lại toàn bộ, so giá trị tính lại với giá trị lưu sẵn từ chương trình,
 đếm ô lỗi, và xuất PDF để xem bố cục trang. Chạy: python kiem_excel_com.py tm_thuyet_minh.xlsx"""
 import sys, os, win32com.client, openpyxl
+from contextlib import contextmanager
+from pathlib import Path
 sys.stdout.reconfigure(encoding='utf-8')
+
+
+@contextmanager
+def _excel_an():
+    roots = [os.environ.get('KURO_ROOT', '')] + [str(p) for p in Path(__file__).resolve().parents]
+    for r in roots:
+        if r and (Path(r) / 'server' / 'office_an.py').is_file():
+            srv = str(Path(r) / 'server')
+            if srv not in sys.path:
+                sys.path.insert(0, srv)
+            import office_an
+            with office_an.excel_an() as xl:
+                yield xl
+            return
+    xl = win32com.client.DispatchEx('Excel.Application'); xl.Visible = False; xl.DisplayAlerts = False
+    try:
+        yield xl
+    finally:
+        xl.Quit()
+
+
 src = os.path.abspath(sys.argv[1]); base = os.path.splitext(src)[0]
 cached = openpyxl.load_workbook(src, data_only=True)       # giá trị lưu sẵn do chương trình ghi
 forms = openpyxl.load_workbook(src)                         # công thức
-xl = win32com.client.DispatchEx('Excel.Application'); xl.Visible = False; xl.DisplayAlerts = False
-try:
-    wb = xl.Workbooks.Open(src); xl.CalculateFull()
+with _excel_an() as xl:
+    wb = xl.Workbooks.Open(src, UpdateLinks=0, ReadOnly=True); xl.CalculateFull()
     bad = 0; nf = 0; maxrel = 0; errs = 0; worst = []
     for ws in forms:
         sh = wb.Worksheets(ws.title)
@@ -28,5 +50,3 @@ try:
     if not os.environ.get('NO_PDF'):
         wb.ExportAsFixedFormat(0, base + '_excel.pdf'); print('PDF:', base + '_excel.pdf')
     wb.Close(False)
-finally:
-    xl.Quit()

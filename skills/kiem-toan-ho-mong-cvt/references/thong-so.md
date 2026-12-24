@@ -23,7 +23,11 @@ Ký hiệu nhóm kiểm: B0 bước 0 cấu tạo; BD bê tông bịt đáy; DH 
 | `geometry.footing_a`, `footing_b` | Kích thước bệ trên mặt bằng (m): kéo theo số tấm cừ và kích thước hố | BD, B0 |
 | `geometry.pit_ext`, `n_sheet_b`, `corner_leg_a`, `corner_leg_b` | Mở rộng hố so với bệ, số tấm cừ cạnh dài, cạnh cọc góc | B0, BD |
 | `geometry.frame_a`, `frame_b` | Chiều dài dầm biên khung chống hai phương (m) | KH, HAN, TC, KP |
-| `geometry.plan_shape` | Dạng mặt bằng: `rect` hoặc `circle` (m = 1,15 theo Điều 7.3.2.10) | CU |
+| `geometry.plan_shape` | Dạng mặt bằng: `rect`, `circle` (m = 1,15 theo Điều 7.3.2.10) hoặc `strip` (hố dài 2 hàng cừ song song, khung v1.6: không giảm t, m = 1,0, hai vành đai dọc, C = 2b) | CU; với `strip`: LAT, KH, TC, HAN, BD, DH, B0 |
+| `geometry.pit_a`, `pit_b` khi `strip` | Nhập trực tiếp: khoảng cách tim hai hàng cừ và chiều dài đốt (không dẫn xuất từ số tấm, cọc góc) | KH, TC, DH, BD |
+| `side_b.el_ground` | Chỉ với `strip`: cao độ mặt đất vách B (bỏ trống là như vách A) | LAT, CU, DH của vách B; TC, KH qua phản lực lớn hơn |
+| `soils.N.in_phi`, `in_c`, `in_gamma`, `in_gamma_dn` | Đất phía TRONG hố đã xử lý (CDM quy đổi): φ, c, γ, γ_đn. Bỏ trống là như phía ngoài. Chỉ vào áp lực bị động và ứng suất đứng phía trong hố | LAT, CU, TC, KH |
+| `footing.wedge_els` | Chỉ với `strip`: các cao độ gối chèn hoặc mặt đắp trả phía trên đỉnh bản đáy, cách nhau bằng dấu chấm phẩy | sinh giai đoạn tháo chống: LAT, CU, TC, KH |
 | `sheet_pile.type` | Loại cừ: `FSP_IA`, `Larsen_SP_II`, `Larsen_SP_III`, `Larsen_IV`, `FSP_VL`, `FSP_VIL`, `NSP_IIW`, `NSP_IIIW`, `NSP_IVW`; để rỗng thì nhập tay `Wx`, `Ix` | CU, B0, BD |
 | `sheet_pile.steel_grade` | Mác thép cừ: `SY295`, `SY390` | CU |
 | `sheet_pile.gamma_M` | Hệ số độ tin cậy vật liệu thép (cừ và khung) | KH, CU, TC, KP |
@@ -48,7 +52,7 @@ Ký hiệu nhóm kiểm: B0 bước 0 cấu tạo; BD bê tông bịt đáy; DH 
 | `king_post.profile` | Tiết diện cột chống tạm | KP |
 | `weld.hf_mm`, `weld.electrode`, `weld.beta_f`, `weld.beta_s`, `weld.fu_MPa`, `weld.N_through_weld` | Mối hàn góc đầu thanh; thiếu `fu_MPa` thì mục kim loại biên ở trạng thái chưa kiểm | HAN |
 | `sheet_pile.gdh` (`on`, `s`, `gc`, `b`, `a7`) | Bật gối đàn hồi, bước lò xo, γc, bề rộng, bật kiểm (A.7) | CU ở giai đoạn không bịt đáy |
-| `surcharges[]` | Phụ tải băng theo Phụ lục D | CU, LAT, TC, KH |
+| `surcharges[]` | Phụ tải băng theo Phụ lục D. Với `strip` mỗi dòng có thêm `side`: `A`, `B`, bỏ trống hoặc `AB` là cả hai vách | CU, LAT, TC, KH |
 
 ## 2. Thông số chương trình tự tra hoặc dẫn xuất (sửa trực tiếp sẽ bị ghi đè, trình chạy sẽ DỪNG và báo)
 

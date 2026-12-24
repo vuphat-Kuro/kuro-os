@@ -222,9 +222,15 @@ def main():
         if stashed:
             log("Khôi phục các thay đổi cục bộ từ git stash...")
             if run_cmd(["git", "stash", "pop"]).returncode != 0:
-                # Xung đột: pop để lại dấu <<<<<<< trong code làm máy chủ không chạy. Về bản mới sạch, giữ stash làm bản sao lưu.
-                run_cmd(["git", "reset", "--hard", "HEAD"])
-                log("Cảnh báo: thay đổi cục bộ xung đột với bản mới, đã dùng bản mới. Bản của bạn còn trong 'git stash list' (kuro-auto-update).")
+                # Xung đột: chỉ tệp xung đột lấy bản mới (dấu <<<<<<< làm máy chủ không chạy); tệp khác giữ thay đổi cục bộ. Stash vẫn giữ làm bản sao lưu.
+                xung_dot = [f for f in run_cmd(["git", "diff", "--name-only", "--diff-filter=U"]).stdout.splitlines() if f.strip()]
+                if xung_dot and run_cmd(["git", "checkout", "HEAD", "--", *xung_dot]).returncode == 0 \
+                        and run_cmd(["git", "reset", "-q"]).returncode == 0:
+                    log("Cảnh báo: " + str(len(xung_dot)) + " tệp xung đột với bản mới, đã dùng bản mới cho: " + ", ".join(xung_dot)
+                        + ". Các tệp khác giữ thay đổi cục bộ. Bản đầy đủ còn trong 'git stash list' (kuro-auto-update).")
+                else:
+                    run_cmd(["git", "reset", "--hard", "HEAD"])
+                    log("Cảnh báo: thay đổi cục bộ xung đột với bản mới, đã dùng bản mới. Bản của bạn còn trong 'git stash list' (kuro-auto-update).")
 
         # Bước 2: Cài đặt / cập nhật thư viện (tách riêng cốt lõi và gói kỹ thuật để gói kỹ thuật không làm hỏng lõi)
         write_state({"phase": "installing"})

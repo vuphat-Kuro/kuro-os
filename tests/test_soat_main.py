@@ -14,8 +14,8 @@ from pathlib import Path
 from unittest import mock
 
 TMP = tempfile.mkdtemp()
-os.environ.setdefault("KURO_STATE_DIR", TMP)
-os.environ.setdefault("KURO_BRAINS_DIR", TMP)
+os.environ["KURO_STATE_DIR"] = TMP   # ghi de: Kuro nap .env (state that) vao moi truong cua lenh AI chay test
+os.environ["KURO_BRAINS_DIR"] = TMP   # ghi de: Kuro nap .env (state that) vao moi truong cua lenh AI chay test
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "server"))
 
@@ -44,6 +44,8 @@ class SoatMainApi(unittest.TestCase):
         # thư mục dự án giả: test không được ghi vào dự án thật của máy
         self.ws = self.tmp / "du-an"
         self.ws.mkdir()
+        # hàm thật trả đường dẫn đã resolve(); Temp dạng ngắn 8.3 (KTTCCA~1) mà không resolve thì relative_to lệch
+        self.ws = self.ws.resolve()
         p = mock.patch.object(engine, "active_workspace_dir", lambda: self.ws)
         p.start()
         self.addCleanup(p.stop)

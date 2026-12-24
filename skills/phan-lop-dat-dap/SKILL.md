@@ -63,7 +63,12 @@ python -X utf8 "<SKILL>/scripts/tu_kiem.py"
 
 Chi tiết tham số: `references/cau-hinh-du-an.md`. Quy tắc nghiệp vụ và căn cứ: `references/quy-tac-nghiep-vu.md`. Bẫy AutoCAD: `references/bay-autocad.md`.
 
-## 6. Mẫu báo cáo cho người dùng
+## 6. Plugin AutoCAD PKTTC.NenDuong (dùng chung lõi)
+Từ 17/12/2026 người dùng làm việc phân lớp trong AutoCAD bằng plugin. Plugin gồm các lệnh `PKPL_THIETLAP`, `PKPL_KIEM`, `PKPL_TINH`, `PKPL_XOA`, `PKPL_XUAT`, `PKPL_HANGLOAT`, `PKPL_NHANDANG`, và gọi chính `pldd_cli.py` của skill này. Cài, gỡ, xem trạng thái: `plugin/cai_plugin.py install | status | uninstall`. Hướng dẫn chi tiết: `plugin/README.md`.
+- Khi người dùng nhờ "phân lớp trong AutoCAD" hoặc hỏi lệnh: hướng dẫn plugin; kiểm `cai_plugin.py status` trước.
+- Mọi sửa lõi phải giữ đúng định dạng tệp đối tượng (`pldd/nguon_txt.py`) và tệp vẽ (`TepVe`), vì plugin phụ thuộc hai định dạng này. Sửa xong chạy `tu_kiem.py`, rồi chạy `plugin/kiem/thu_accoreconsole.py` trên một bản vẽ đã duyệt.
+
+## 7. Mẫu báo cáo cho người dùng
 1. **Kết luận trước**: số TN, tổng khối lượng từng hạng mục hoặc vật liệu, chênh so hồ sơ (%).
 2. **Bộ kiểm**: tổng các lớp bằng diện tích vùng (K2); điểm xuất bảng nằm trên biên đa giác, lệch lớn nhất bao nhiêu mm (K9); đọc ngược DWG khớp bao nhiêu trên bao nhiêu đối tượng.
 3. **Bất thường**: cọc, loại, số chênh, căn cứ. Ví dụ: nhãn lệch, lớp 1 mỏng dưới 10 cm (TCVN 9436:2012 Điều 7.3.1, cần xác minh với bản đang dùng), dốc lề sai.

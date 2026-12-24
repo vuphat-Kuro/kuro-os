@@ -124,50 +124,69 @@ def main():
     ban_sao = os.path.join(THU_MUC_TAM, datetime.now().strftime("%H%M%S_") + os.path.basename(goc))
     shutil.copy2(goc, ban_sao)
 
-    xl = win32.DispatchEx("Excel.Application")
-    xl.Visible = False
-    xl.DisplayAlerts = False
+    from contextlib import contextmanager
+    from pathlib import Path
+
+    @contextmanager
+    def _excel_an():
+        roots = [os.environ.get("KURO_ROOT", "")] + [str(p) for p in Path(__file__).resolve().parents]
+        for r in roots:
+            if r and (Path(r) / "server" / "office_an.py").is_file():
+                srv = str(Path(r) / "server")
+                if srv not in sys.path:
+                    sys.path.insert(0, srv)
+                import office_an
+                with office_an.excel_an() as xl_obj:
+                    yield xl_obj
+                return
+        xl_obj = win32.DispatchEx("Excel.Application")
+        xl_obj.Visible = False
+        xl_obj.DisplayAlerts = False
+        try:
+            yield xl_obj
+        finally:
+            xl_obj.Quit()
+
     so_loi, so_lech, so_khong_luu = 0, 0, 0
     try:
-        wb = xl.Workbooks.Open(ban_sao, UpdateLinks=0, ReadOnly=True)
-        xl.CalculateFull()
+        with _excel_an() as xl:
+            wb = xl.Workbooks.Open(ban_sao, UpdateLinks=0, ReadOnly=True)
+            xl.CalculateFull()
 
-        # --- 3. Kiểm tra từng ô công thức ---
-        for sh, o, ct, luu in o_cong_thuc:
-            rg = wb.Worksheets(sh).Range(o)
-            text = str(rg.Text).strip()
-            gt = rg.Value
-            if text in LOI_EXCEL or (isinstance(gt, int) and gt < -2146826000):
-                so_loi += 1
-                print(f"  [LỖI]  {sh}!{o} = {text}   <-- {ct}")
-                continue
-            if luu is None:
-                so_khong_luu += 1
-            elif gt is not None and lech(gt, luu):
-                so_lech += 1
-                print(f"  [LỆCH] {sh}!{o}: Excel tính = {gt!r}, số lưu sẵn = {luu!r}   <-- {ct}")
-
-        # --- 4. Đọc / sửa theo thứ tự ---
-        for loai, dc in thu_tu:
-            if loai == "--sua":
-                if "=" not in dc:
-                    print(f"  Bỏ qua --sua sai cú pháp: {dc}")
+            # --- 3. Kiểm tra từng ô công thức ---
+            for sh, o, ct, luu in o_cong_thuc:
+                rg = wb.Worksheets(sh).Range(o)
+                text = str(rg.Text).strip()
+                gt = rg.Value
+                if text in LOI_EXCEL or (isinstance(gt, int) and gt < -2146826000):
+                    so_loi += 1
+                    print(f"  [LỖI]  {sh}!{o} = {text}   <-- {ct}")
                     continue
-                o_dc, gt_moi = dc.split("=", 1)
-                sh, o = tach_dia_chi(o_dc)
-                wb.Worksheets(sh).Range(o).Value = ep_kieu(gt_moi)
-                xl.CalculateFull()
-                print(f"  [SỬA]  {sh}!{o} := {gt_moi}  --> tính lại")
-            else:
-                sh, o = tach_dia_chi(dc)
-                print(f"  [ĐỌC]  {sh}!{o} = {wb.Worksheets(sh).Range(o).Text}")
+                if luu is None:
+                    so_khong_luu += 1
+                elif gt is not None and lech(gt, luu):
+                    so_lech += 1
+                    print(f"  [LỆCH] {sh}!{o}: Excel tính = {gt!r}, số lưu sẵn = {luu!r}   <-- {ct}")
 
-        wb.Close(SaveChanges=False)
+            # --- 4. Đọc / sửa theo thứ tự ---
+            for loai, dc in thu_tu:
+                if loai == "--sua":
+                    if "=" not in dc:
+                        print(f"  Bỏ qua --sua sai cú pháp: {dc}")
+                        continue
+                    o_dc, gt_moi = dc.split("=", 1)
+                    sh, o = tach_dia_chi(o_dc)
+                    wb.Worksheets(sh).Range(o).Value = ep_kieu(gt_moi)
+                    xl.CalculateFull()
+                    print(f"  [SỬA]  {sh}!{o} := {gt_moi}  --> tính lại")
+                else:
+                    sh, o = tach_dia_chi(dc)
+                    print(f"  [ĐỌC]  {sh}!{o} = {wb.Worksheets(sh).Range(o).Text}")
+
+            wb.Close(SaveChanges=False)
     except Exception as e:
         print(f"LỖI khi chạy Excel: {e}")
         return 2
-    finally:
-        xl.Quit()
 
     # --- 5. Tổng kết ---
     print("--- KẾT QUẢ ---")

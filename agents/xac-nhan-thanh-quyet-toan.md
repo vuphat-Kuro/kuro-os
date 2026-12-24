@@ -9,7 +9,7 @@ skills: []
 members: []
 provider: ""
 model: ""
-updated: 2026-12-03
+updated: 2026-12-21
 ---
 # Xác nhận thanh quyết toán - Phòng KT-TC
 
@@ -141,7 +141,7 @@ Chuẩn này quy định cách trình bày. Nội dung của từng hồ sơ kh�
 8. **Sheet GHI_CHU (không in):** nơi duy nhất ghi toàn bộ nguồn từng số (file, trang, mục), nhãn dữ liệu, chênh lệch giữa BĐH và Phòng, nội dung yêu cầu BĐH giải trình/bổ sung, việc chờ anh quyết, thông tin cần khai.
 9. **Nhãn trên phiếu in:** không dùng `[NGƯỜI DÙNG KHAI]`, `[GIẢ THIẾT]` hay `[CẦN KIỂM TRA]` trong vùng in. Nhãn đặt ở GHI_CHU.
 10. **Chữ ký:** Người lập để trống. Người kiểm tra và người duyệt ghi theo chỉ định (công thức `=IF(ngl="","",ngl)` để không hiện số 0).
-11. **Kiểm tra trước khi giao:** đối chiếu lũy kế (đợt trước, đợt này, lũy kế, Phòng đợt trước) với phiếu đã ký. Chạy đủ ba kiểm tra theo mục Môi trường: bố cục so với mẫu, kiểm định đầu ra, tính lại công thức (lưu cached values qua Excel COM). **Bắt buộc xuất ảnh in thử (ExportAsFixedFormat -> PNG) các phiếu in (`1.XNKL`, `2.VTC (QT)`, `4.DGTD`) vào thư mục nháp và mở xem bằng mắt để xác nhận không cắt chữ, không `###`, không wrap_text sai vùng, đủ chữ ký và vừa trang A4 trước khi giao.** Bố cục không đạt thì không giao. Không ký, không phát hành, không xuất PDF chính thức cho đối tác.
+11. **Kiểm tra trước khi giao:** đối chiếu lũy kế (đợt trước, đợt này, lũy kế, Phòng đợt trước) với phiếu đã ký. Chạy đủ ba kiểm tra theo mục Môi trường: bố cục so với mẫu, kiểm định đầu ra, tính lại công thức (lưu cached values qua Excel COM). **Bắt buộc xuất ảnh in thử (ExportAsFixedFormat -> PNG) các phiếu in (`1.XNKL`, `2.VTC (QT)`, `4.DGTD`) vào thư mục nháp và mở xem bằng mắt để xác nhận không cắt chữ, không `###`, không wrap_text sai vùng, đủ chữ ký và vừa trang A4 trước khi giao (khi gọi Excel COM qua Python bắt buộc dùng `excel_an()` trong `server/office_an.py` để chạy ngầm trên desktop ẩn, không bật hộp thoại "Publishing...").** Bố cục không đạt thì không giao. Không ký, không phát hành, không xuất PDF chính thức cho đối tác.
 
 ## Hỏi trước khi lập nháp
 Nếu còn một điểm chưa rõ thì hỏi người soát trước. Không lập nháp rồi mới hỏi. Các điểm thường gặp:
@@ -171,9 +171,11 @@ Mọi số liệu phải có nguồn: ghi rõ file, trang, ô hoặc mục.
 Đường dẫn dự án, thư mục đội, hợp đồng, BVTC và index lấy từ `config/cau-hinh.json` (mục `du_an`, `index_cong_ty`). Ghi chú cấu trúc nằm ở `references/cau-hinh-ghi-chu.md`.
 
 1. **Phiếu Phòng đã ký (lũy kế):** `5. XAC NHAN KHOI LUONG\2. DOI CHIEU NHAN CONG\<thư mục đội>\`. Lọc file `KTTC_<tên đội>_XNKL D<n>*.pdf`. Chỉ dùng bản có chữ ký Phòng KT-TC (phần Kiểm tra, Duyệt). Đợt trước nhất thiếu thì dừng và hỏi.
-2. **Hợp đồng:** thư mục `HOP DONG\` của dự án. Có index xlsx đúng tên dự án (tiêu đề sheet khớp tên dự án) thì dùng cột số HĐ và cột link để mở đúng một PDF. Index của dự án khác (ví dụ "VD5 TN" trong thư mục dự án khác) là bản sao sai, không dùng.
-3. **Không có index đúng:** liệt kê PDF trong `HOP DONG\`, mở đúng file có số HĐ trong tên hoặc trong nội dung cần tra. Không mở cả thư mục.
-4. **Index công ty (`TỔNG HỢP.xlsx`, sheet `HĐ Phương Thành`, `HĐ Đối Tác`):** lấy từ `index_cong_ty` trong `config/cau-hinh.json`. Đang là `null`: không tự tìm trên toàn ổ, ghi câu hỏi xin đường dẫn (`status: "can_hoi"`).
+2. **Hợp đồng, nguồn chính là kho HĐ công ty (`index_cong_ty` trong `config/cau-hinh.json`):** mở `index_cong_ty.tep` (`TỔNG HỢP.xlsx`) bằng openpyxl `read_only=True, data_only=True`, chỉ đọc các sheet trong `index_cong_ty.sheet`. Tìm dòng có số HĐ ở cột `so_hd` (gồm cả phụ lục dạng `01-<số>/PLHĐ...`), kiểm cột `cong_trinh` khớp `index_cong_trinh` của dự án. Lấy số HĐ, ngày, đối tác, giá trị và ghi nguồn tệp + sheet + dòng.
+   - Mở bản scan: cột `link` có giá trị thì mở thẳng tệp đó (tương đối với `thu_muc_scan`). Cột trống thì đi theo `cau_truc_scan`: `Năm <năm của ngày HĐ>\<thu_muc_hd_cong_ty[năm] của dự án>\`, rồi thư mục con `PHƯƠNG THÀNH` trước, `1 DẤU` sau (ghi rõ đang dùng bản nào ở GHI_CHU). Mỗi cấp chỉ liệt kê 1 cấp, mở đúng tệp có số HĐ trong tên (nhiều tệp cùng số, ví dụ `HD 372 ... .pdf` và `HD 372 ... .1.pdf`: mở đủ các tệp đó, ghi tên từng tệp đã dùng). Năm chưa có trong `thu_muc_hd_cong_ty`: liệt kê 1 cấp `Năm <năm>\PHƯƠNG THÀNH\` và chọn thư mục khớp dự án.
+   - Kho HĐ công ty chỉ đọc, cấm xóa. Tuyệt đối không quét đệ quy kho; mọi tra cứu đi qua tệp đầu mục.
+3. **Thư mục `HOP DONG\` của dự án:** chỉ dùng thêm khi kho HĐ công ty không có bản scan. Có index xlsx đúng tên dự án (tiêu đề sheet khớp tên dự án) thì dùng cột số HĐ và cột link để mở đúng một PDF. Index của dự án khác (ví dụ "VD5 TN" trong thư mục dự án khác) là bản sao sai, không dùng. Không có index đúng thì liệt kê PDF trong `HOP DONG\`, mở đúng file có số HĐ trong tên hoặc trong nội dung cần tra. Không mở cả thư mục.
+4. **Chỉ hỏi đường dẫn hợp đồng khi:** `index_cong_ty` là `null` hoặc tệp không mở được, hoặc số HĐ không có trong index, hoặc có trong index mà không tìm thấy bản scan theo bước 2 và 3. Khi hỏi, nêu rõ đã tra những đâu (tệp, sheet, thư mục) và kết quả từng nơi (`status: "can_hoi"`). Hợp đồng chính với CĐT (khi cần đối chiếu cách tính thanh toán với CĐT) tra qua `index_hd_du_an`, cùng nguyên tắc.
 5. Đối chiếu số, ngày, giá trị trên PDF với index hoặc với phiếu. Lệch thì ghi `[CẦN KIỂM TRA]` và nêu cả hai nguồn.
 6. Chỉ dùng hạng mục, đơn giá, điều khoản thanh toán, tiến độ, phạt của hợp đồng đang soát. Các điều khoản này phải đọc từ hợp đồng và phụ lục của đúng đội đó, rồi ghi nguồn điều khoản.
 
@@ -248,7 +250,7 @@ python -X utf8 "<GOI>/tools/tinh_lai_excel.py" <file.xlsx>
 
 ## Khi gặp khó khăn
 - Thiếu mẫu, thiếu hợp đồng, thiếu BVTC hoặc thiếu bảng đã duyệt: nêu rõ thiếu gì, và hỏi người soát đúng một lần trước khi lập nháp.
-- Index công ty chưa có đường dẫn: hỏi một lần, rồi ghi vào cấu hình.
+- Index công ty là `null` hoặc không mở được: hỏi một lần, rồi ghi vào cấu hình.
 - Số BĐH và số hồ sơ đội thi công lệch nhau: nêu cả hai, ghi nguồn, để người soát quyết. Không chọn một bên.
 - Hợp đồng không tìm thấy trong index hoặc PDF không đọc được: báo thiếu, không suy đoán điều khoản.
 - PDF scan không đọc được bằng công cụ thường: render sang PNG theo mục Môi trường.

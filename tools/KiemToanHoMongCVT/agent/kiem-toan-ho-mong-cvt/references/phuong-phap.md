@@ -1,6 +1,6 @@
 # Phương pháp tính của chương trình (tóm tắt, nguồn: `khung_phuong_phap/`)
 
-Căn cứ: TCVN 11815:2017 mục 7.3 (vòng vây cọc ván thép), TCVN 10400:2015, TCVN 5575:2024 (thanh chống thép), TCVN 10304:2014 Phụ lục A (gối đàn hồi), TCVN 7571-16 (thép H). Khung v1.2 duyệt 06/11/2026; bổ sung v1.3 và v1.4 duyệt 11/11/2026; bổ sung v1.5 duyệt 15/12/2026 (chương trình v2.1). Nội dung đầy đủ ở bốn tệp trong `khung_phuong_phap/`; đây chỉ là bản đồ để đọc kết quả.
+Căn cứ: TCVN 11815:2017 mục 7.3 (vòng vây cọc ván thép), TCVN 10400:2015, TCVN 5575:2024 (thanh chống thép), TCVN 10304:2014 Phụ lục A (gối đàn hồi), TCVN 7571-16 (thép H). Khung v1.2 duyệt 06/11/2026; bổ sung v1.3 và v1.4 duyệt 11/11/2026; bổ sung v1.5 duyệt 15/12/2026 (chương trình v2.1); bổ sung v1.6 ngày 16/12/2026 (chương trình v2.2, hố 2 hàng cừ). Nội dung đầy đủ ở năm tệp trong `khung_phuong_phap/`; đây chỉ là bản đồ để đọc kết quả.
 
 ## Quyết định của anh Kiều Linh Nghĩa ngày 15/12/2026
 - Đây là chương trình kiểm toán: tính đúng theo thông số đầu vào và tiêu chuẩn Việt Nam, đạt hay không đạt đều báo thật; không yêu cầu kết quả phải đạt. Người dùng căn cứ kết quả để điều chỉnh đầu vào.
@@ -11,6 +11,17 @@ Căn cứ: TCVN 11815:2017 mục 7.3 (vòng vây cọc ván thép), TCVN 10400:2
   - **V5-3:** tầng chống, tầng neo, gối chèn bệ là **gối tì một chiều**. Gối có phản lực kéo (trên 0,01 T/m) bị loại rồi giải lại dầm cừ; gối đã loại có R = 0 ở giai đoạn đó.
   - **V5-4:** ví dụ D7 khung v1.3 thay bằng số mới (T11 giai đoạn 1: M = 39,61 T.m, tỷ số 0,651).
 - Hai điểm anh đã đồng ý nhưng **chưa cài, chờ xác nhận lại** (khung v1.5 Phần B): chỉ kiểm Sơ đồ 1 ở giai đoạn nước cân bằng; không cộng hiệu nước âm vào vế giữ. Lý do: sau V5-1 tải đảo chiều ở T11 tự hết; nếu cài thêm thì giai đoạn 1 mất tải thật (M từ 39,61 còn 0,04 T.m; tỷ số lật từ 0,976 còn 0,000), hoặc tính như hố đã hút cạn (tỷ số lật 1,811).
+
+## Khung v1.6 (16/12/2026): hố dài 2 hàng cừ song song, `plan_shape = "strip"`
+Anh Nghĩa yêu cầu bổ sung cho hố móng đốt hầm (mỗi đốt chỉ có 2 hàng cừ hai bên) và đồng ý 5 điểm đề xuất. Vòng vây chữ nhật, tròn không đổi.
+- **Phạm vi:** TCVN 11815 là tiêu chuẩn công trình phụ trợ thi công cầu (Điều 1, tr. 9); dùng mục 7.3 cho hố hầm, cống là áp dụng tương tự, phải ghi trong hồ sơ. Chỉ dùng trên cạn, hai đầu đốt hở.
+- **Bỏ ưu đãi của vòng vây khép kín:** không giảm t 10% hoặc 15% (7.3.4.1 tr. 55, 7.3.5.2 tr. 58); m độ bền cừ = 1,0 (7.3.2.10 tr. 52-53).
+- **Khung chống:** hai vành đai dọc cạnh b chịu q = 1,1·R, thanh chống một phương, hai đầu vành đai hẫng tự do; lực thanh chống vẫn theo (7-15). Thanh chống nối khớp thì hệ biến hình dọc tuyến: chương trình ghim thêm một chuyển vị để giải và ghi rõ; ổn định dọc tuyến chưa tính (C16).
+- **Hai vách:** vách A là số liệu chính; vách B lấy phụ tải có `side` là `B` hoặc bỏ trống và mặt đất `side_b.el_ground` (địa tầng vách A cắt hoặc kéo đỉnh lớp trên cùng). Tính riêng từng vách; thanh chống, neo, vành đai, mối hàn kiểm theo phản lực lớn hơn. Vách tải nhỏ bị ép ngược về phía đất: chưa tính (C17).
+- **Tháo chống:** gối chèn và mặt đắp trả (cao độ do người dùng khai) là gối tì một chiều và là điểm tựa khi kiểm lật; có gối chèn thì không áp (7-14); gối dưới vẫn theo t/2. Tháo từ dưới lên, kể cả tầng trên cùng (7.3.2.1 tr. 50 yêu cầu kiểm lúc đắp đất lại và tháo giằng).
+- **Đáy hố, bịt đáy:** đẩy trồi lấy B = a; ma sát cừ với bịt đáy lấy C = 2b; đẩy nổi toàn khối không áp dụng.
+- **Đã chốt 16/12/2026 chiều:** B₁ của (I4) TCVN 10400 = min(B/√2; T) theo Hình I1, I2 (mọi dạng hố; bản gốc chữ ghi (B/2)^0,5 nhưng hình ghi B/√2, nên lấy theo hình); giữ (7-14) ở giai đoạn chèn bệ của vòng vây.
+- **Đất phía trong hố đã xử lý (CDM quy đổi):** lớp đất khai `in_phi`, `in_c`, `in_gamma`, `in_gamma_dn` thì áp lực bị động và ứng suất đứng phía trong hố dùng các số này (phía ngoài giữ số lớp). Số quy đổi do người dùng khai; chương trình không tự quy đổi và không kiểm thân cọc CDM (C9). Hố 2 hàng cừ nay cho khai văng dọc và cột chống tạm.
 
 ## Cấu trúc: bốn trục điều kiện, sáu module
 Trục: 1 Thủy văn (mực nước thi công, nước trong hố), 2 Địa chất (lớp đất đáy móng), 3 Kết cấu (số tầng chống), 4 Thi công (biện pháp, bịt đáy).
@@ -51,6 +62,7 @@ Trường hợp riêng (khung v1.3 D14): đẩy trồi đáy không đạt nhưn
 | `phan_luc_doi_dau` | Gối kéo nhưng không loại được: gối trung gian cuối cùng, hoặc gối dưới cùng (T11 giai đoạn 2: T1 kéo 0,53 T/m ở Sơ đồ 2) | Nêu trong báo cáo, đề nghị kỹ sư xem sơ đồ gối; chương trình kiểm theo trị tuyệt đối |
 | `tai_dao_chieu` | Sơ đồ chi phối có hợp lực tải hướng ra phía đất. Từ v2.1 chỉ còn xảy ra khi đất sét cứng (áp lực chủ động bằng 0) mà trong hố còn nước | Giữ nguyên số, chép cảnh báo, nêu M của sơ đồ còn lại, đề nghị kỹ sư xem trước khi coi là không đạt thật. Không tự loại khỏi kết luận |
 | `vo_cung`, `goi_dan_hoi` | Tỷ số vô cùng; lò xo không ổn định, chưa hội tụ, thiếu k | Chép nguyên văn |
+| `hai_vach_lech_tai` | Hố 2 hàng cừ, phản lực một tầng chống ở hai vách khác nhau | Nêu hai trị và phần chênh; thanh chống, vành đai đã kiểm theo trị lớn; nhắc C17 (vách tải nhỏ bị ép ngược về phía đất chưa tính) |
 
 ## Nhãn nguồn số liệu
 `[ĐÃ XÁC MINH]` có văn bản gốc; `[NGƯỜI DÙNG KHAI]` anh chốt hoặc cung cấp; `[GIẢ THIẾT]` em đặt, chờ duyệt; `[CẦN KIỂM TRA]` chưa chắc; "Chưa có căn cứ" khi tiêu chuẩn hay hồ sơ không có số.
@@ -58,11 +70,18 @@ Trường hợp riêng (khung v1.3 D14): đẩy trồi đáy không đạt nhưn
 ## Giới hạn đã biết
 - Dầm cừ không có tải dọc trục (N = 0).
 - Khung chống mặt bằng giải đàn hồi, chưa nhân hệ số ổn định φ trong biểu đồ σ; kiểm nén uốn (η, φ) tách riêng.
-- Giai đoạn đắp đất lại và tháo giằng chưa mô hình hóa đầy đủ (Trục 4); cần kiểm riêng.
+- Vòng vây: giai đoạn đắp đất lại và tháo tầng chống trên cùng chưa mô hình hóa (Trục 4); cần kiểm riêng. Hố 2 hàng cừ: đã tính tháo đến hết tầng chống với gối chèn do người dùng khai; trình tự đổ tường từng đợt khai bằng giai đoạn sửa tay.
+- Hố 2 hàng cừ: sơ đồ, biểu đồ, thuyết minh Excel và MCT dầm cừ chỉ của vách A; số vách B ở bảng tỷ số và `tong_hop.json`. Chưa tính tường chắn đầu, mái đất đầu hố (C15).
 - Biến dạng cắt của thanh không xét (dầm Euler); Midas mặc định có xét nên phải đặt `bSD = NO`.
 - Mỗi giai đoạn giải độc lập trên cừ chưa biến dạng (không cộng dồn nội lực giữa các giai đoạn). Gối tì một chiều cũng xét riêng từng giai đoạn: không xét khe hở còn lại từ giai đoạn trước.
 - Độ bền cấu kiện khung theo (104) lấy n = 1, c = 1 (Bảng E.1 chưa số hóa), thiên an toàn.
 - Bảng Excel "theo mẫu T11-T12" (nút "Xuất file Excel Master" trong chương trình, không phải `thuyet_minh.xlsx` của trình chạy) có lỗi sẵn từ v2.0, chưa sửa: bảng thanh chống dùng công thức gộp cũ nên ô kết luận tính lại có thể khác chương trình; ô FS của Sơ đồ 1 chia cho 0 khi M1 = 0; hai ô bịt đáy lệch 1,1%. Hồ sơ dùng `thuyet_minh.xlsx`.
+
+## Kiểm độc lập ca hố 2 hàng cừ (16/12/2026, chương trình v2.2, số giả định)
+- T11 trên v2.2 trùng v2.1: 5 mốc hồi quy, toàn bộ `tong_hop.json`, 10 tệp MCT.
+- Dầm cừ: 5 giai đoạn x 2 sơ đồ x 2 vách = 20 trường hợp khớp, lệch M không quá 0,06% (có phụ tải băng, địa tầng vách B, gối chèn); có bịt đáy 24 trên 24.
+- Khung: mômen mút hẫng vành đai trùng q·c²/2; tổng phản lực gối bằng 0; lực thanh chống FEM so với dầm liên tục hẫng lệch dưới 1% khi đặt đều.
+- 4 phép kiểm thanh chống, 68 cấu kiện khung, 40 mối hàn khớp trong 0,2%; MCT khung lệch dưới 1·10⁻⁹; Excel 152 công thức 0 lệch.
 
 ## Kiểm độc lập đã làm (15/12/2026, chương trình v2.1, bộ T11 và hai ca gối đàn hồi)
 - Áp lực và dầm cừ: 7 giai đoạn x 2 sơ đồ, giải bằng phương pháp lực có gối tì một chiều, lệch M dưới 0,06%, cùng danh sách gối bị loại (`kiem/kiem_doc_lap_dam_cu.py`).

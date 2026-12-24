@@ -15,3 +15,5 @@ projects/*
 installer/Output/
 # Ban sao luu truoc khi sua (chi de tren may sua)
 tools/KiemToanHoMongCVT/_backup/
+# Ca kiem toan so lieu du an that (chi de tren may nguoi kiem, kho GitHub cong khai)
+tools/KiemToanHoMongCVT/mau/20261216_HK1_giap_HK2A_ho_2_hang_cu.json

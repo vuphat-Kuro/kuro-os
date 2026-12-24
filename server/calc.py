@@ -40,7 +40,12 @@ def run_python(code: str, muc_dich: str = "") -> str:
     f = d / f"{datetime.now():%Y%m%d-%H%M%S-%f}.py"
     f.write_text((f"# {muc_dich}\n" if muc_dich else "") + code, encoding="utf-8")
     # -I: không nạp module lạ từ thư mục làm việc; -X utf8: in tiếng Việt không lỗi mã
-    ma, out, err = kho.chay_co_han([sys.executable, "-I", "-X", "utf8", str(f)], d, {**os.environ, "MPLBACKEND": "Agg"}, TIMEOUT_S)
+    ma, out, err = kho.chay_co_han(
+        [sys.executable, "-I", "-X", "utf8", str(f)],
+        d,
+        {**os.environ, "MPLBACKEND": "Agg", "KURO_ROOT": str(config.ROOT)},
+        TIMEOUT_S,
+    )
     out += f"\n[stderr]\n{err}" if err.strip() else ""
     status = f"QUÁ {TIMEOUT_S} GIÂY, đã dừng" if ma is None else "OK" if ma == 0 else f"LỖI exit={ma}"
     if len(out) > OUT_MAX:

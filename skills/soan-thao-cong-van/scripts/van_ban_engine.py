@@ -172,43 +172,73 @@ def clean_document(docx_path: str, is_release: bool = False, remove_sample_notes
     return docx_path
 
 
+def _nap_office_an():
+    """Tìm và nạp module server/office_an.py của Kuro để xuất PDF chạy ngầm."""
+    from pathlib import Path
+    roots = [os.environ.get("KURO_ROOT", "")] + [str(p) for p in Path(__file__).resolve().parents]
+    for r in roots:
+        if r and (Path(r) / "server" / "office_an.py").is_file():
+            srv = str(Path(r) / "server")
+            if srv not in sys.path:
+                sys.path.insert(0, srv)
+            import office_an
+            return office_an
+    return None
+
+
 def export_pdf(docx_path: str, pdf_path: str = None) -> str:
-    """Xuất PDF từ file Word qua Microsoft Word COM (khi người dùng yêu cầu)."""
+    """Xuất PDF từ file Word qua Microsoft Word COM chạy ngầm (desktop ẩn)."""
+    docx_abs = os.path.abspath(docx_path)
+    if not os.path.exists(docx_abs):
+        raise FileNotFoundError(f"File DOCX không tồn tại: {docx_abs}")
+
+    if pdf_path is None:
+        pdf_path = os.path.splitext(docx_abs)[0] + ".pdf"
+    else:
+        pdf_path = os.path.abspath(pdf_path)
+
+    os.makedirs(os.path.dirname(pdf_path), exist_ok=True)
+
+    def _export_with(word):
+        doc = None
+        try:
+            doc = word.Documents.Open(docx_abs, ReadOnly=True)
+            try:
+                doc.ExportAsFixedFormat(pdf_path, 17)
+            except Exception:
+                try:
+                    doc.SaveAs2(pdf_path, FileFormat=17)
+                except Exception:
+                    doc.SaveAs(pdf_path, FileFormat=17)
+            print(f"[OK] Đã xuất PDF thành công: {pdf_path}")
+        finally:
+            if doc is not None:
+                doc.Close(False)
+
+    office_an = _nap_office_an()
+    if office_an:
+        with office_an.word_an() as word:
+            _export_with(word)
+        return pdf_path
+
     try:
         import win32com.client
     except ImportError:
         print("[LƯU Ý] Chưa cài đặt pywin32, không thể dùng Word COM để xuất PDF tự động.")
         return ""
 
-    docx_abs = os.path.abspath(docx_path)
-    if not os.path.exists(docx_abs):
-        raise FileNotFoundError(f"File DOCX không tồn tại: {docx_abs}")
-    
-    if pdf_path is None:
-        pdf_path = os.path.splitext(docx_abs)[0] + ".pdf"
-    else:
-        pdf_path = os.path.abspath(pdf_path)
-        
-    os.makedirs(os.path.dirname(pdf_path), exist_ok=True)
-    
-    word = win32com.client.Dispatch("Word.Application")
+    word = win32com.client.DispatchEx("Word.Application")
     word.Visible = False
-    doc = None
+    word.DisplayAlerts = 0
     try:
-        doc = word.Documents.Open(docx_abs)
-        try:
-            doc.SaveAs2(pdf_path, FileFormat=17)
-        except Exception:
-            try:
-                doc.ExportAsFixedFormat(pdf_path, 17)
-            except Exception:
-                doc.SaveAs(pdf_path, FileFormat=17)
-        print(f"[OK] Đã xuất PDF thành công: {pdf_path}")
+        word.ScreenUpdating = False
+    except Exception:
+        pass
+    try:
+        _export_with(word)
     finally:
-        if doc is not None:
-            doc.Close(False)
-        word.Quit()
-        
+        word.Quit(0)
+
     return pdf_path
 
 
