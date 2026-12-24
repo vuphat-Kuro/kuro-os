@@ -1,0 +1,38 @@
+{
+  "ten": "HaTangBIM - mô hình BIM cầu đường",
+  "mo_ta": "Dựng mô hình hạ tầng giao thông bằng hatangbim-cli (Rust, MIT/Apache-2.0, sửa đổi từ BIMCraft): nhập tuyến và địa hình LandXML từ Civil 3D, cầu dầm theo tuyến, nền mặt đường và đào đắp, bản vẽ trắc dọc/trắc ngang/bình đồ/bố trí chung cầu ra PDF/DXF, IFC 4.3, sơ đồ nút. Chỉ nạp khi việc liên quan. Cài từ tệp zip ~76 MB có kiểm SHA-256 (kho riêng tư, không tự tải), kèm MCP.",
+  "skill": "hatangbim-cau-duong",
+  "pip": [],
+  "import": [],
+  "phien_ban": "1.0.0-pre.1",
+  "kiem_tra": "scripts/hatangbim_setup.py status",
+  "mcp": {
+    "hatangbim": {
+      "command": "${KURO_PYTHON}",
+      "args": [
+        "-X",
+        "utf8",
+        "${KURO_ROOT}/goi/hatangbim/hatangbim-cau-duong/scripts/mcp_chay.py"
+      ]
+    }
+  },
+  "mcp_tu_khoa": [
+    "hatangbim",
+    "landxml",
+    ".landxml",
+    ".sodo",
+    "ifcalignment",
+    "ifcbridge",
+    "ifc 4.3",
+    "ifc4x3",
+    "mô hình tuyến",
+    "mô hình cầu",
+    "mô hình đường",
+    "cầu theo tuyến",
+    "nền đường 3d",
+    "trắc dọc tuyến",
+    "khối lượng đào đắp",
+    "sơ đồ nút"
+  ],
+  "mac_dinh": "Dựng mô hình tuyến, địa hình, cầu, nền mặt đường và bản vẽ cầu đường từ LandXML/IFC 4.3 (ưu tiên MCP hatangbim hoặc hatangbim-cli.exe)."
+}
