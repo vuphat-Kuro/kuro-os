@@ -1,5 +1,15 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.13] - 2026-12-28
+- **Phân định nơi lưu tệp giữa quy tắc dự án và nhóm agent `Việc thường xuyên PKTTC`:**
+  - Nguyên nhân: quy tắc dự án buộc lưu mọi kết quả vào thư mục đang mở, trong khi agent PKTTC quy định lưu ở kho NGHIA; lời dặn không nói bên nào thắng.
+  - `server/workspace_rules.py`: agent có nơi lưu riêng trong thư mục ngoại lệ thì lưu theo agent; không truy cập được thì hỏi. Agent khác vẫn theo quy tắc dự án. Máy không khai thư mục ngoại lệ thì không có câu này.
+- **`tinh_python` theo Kuro Standard:** dự án có `02_KURO_XU_LY` thì script lưu vào `02_KURO_XU_LY/tinh-toan/`, không tạo `tinh-toan/` ở gốc. Script cũ không bị di chuyển.
+- **Diễn hoạ:** ghi rõ trong mô tả công cụ và `README.md` rằng ảnh vào `03_KET_QUA/dien-hoa/` khi dự án có thư mục đó (mã đã làm đúng từ trước).
+- **Xưng hô thống nhất:** Kuro xưng "em", gọi người dùng là "anh" kèm tên đã khai; người dùng yêu cầu khác (vd "chị") thì theo yêu cầu (`CLAUDE.md`, `AGENTS.md`, `server/engine.py`).
+- **Agent bóc bảng nguyên tử:** câu cấm xóa chỉ áp cho kho ngoài NGHIA; trong NGHIA chỉ xóa khi người dùng yêu cầu và đúng danh sách đã duyệt. Sửa cả trang quy trình.
+- **Kiểm thử:** thêm 2 bài trong `tests/test_workspace_rules.py`. Chưa chạy thử agent PKTTC với AI thật.
+
 ## [1.10.11] - 2026-12-22
 - **Có Claude Opus 5.6 và Sonnet 5.6** (`claude-opus-5-6`, `claude-sonnet-5-6`):
   - Nguyên nhân còn hiện 5.5: Kuro lấy danh sách model từ Claude Code đi kèm `claude-agent-sdk`; bản 0.2.180 (Claude Code 2.1.321) chỉ biết 5.5.

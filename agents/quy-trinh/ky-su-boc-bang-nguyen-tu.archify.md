@@ -67,7 +67,7 @@ Agent bóc hồ sơ thiết kế (`TKKT`, `BVTC`) thành bảng dữ liệu nguy
 
 @callout id=co-nt-warning level=warning title="Điều cấm tuyệt đối"
 Không tự ghi vào `03_DU_LIEU_CHINH_THUC`, không sửa `00_QUY_TAC_LAM_VIEC`, `01_BANG_CHUAN_HIEN_HANH` hay tệp `DXT_*` của máy khác.
-Kho `12.KỸ THUẬT THI CÔNG`, kho Hợp đồng và kho BCSL là chỉ đọc tuyệt đối; cấm xóa trên toàn bộ kho mạng.
+Kho `12.KỸ THUẬT THI CÔNG`, kho Hợp đồng và kho BCSL là chỉ đọc tuyệt đối; cấm xóa trên các kho này. Trong `<NGHIA>` (gồm `05_DU_LIEU_SO_NGUYEN_TU`) chỉ xóa khi người dùng yêu cầu, đúng danh sách đã duyệt; vẫn không xóa dữ liệu chính thức, tệp quy tắc và tệp của máy khác.
 Không tự tính nhẩm và không áp đặt `BVTC` ưu tiên hơn `TKKT` khi hai bản vẽ có sai khác chưa được xác nhận.
 
 @facts id=facts-nguyen-tu
