@@ -198,7 +198,7 @@ class NenTang:
                 cong = None
             if cong:   # kết nối cũ khai bằng tài khoản Bản đồ: không báo sai mật khẩu, không thử lại
                 raise LoiNenTang("da_chuyen", f"Bản đồ đã chuyển sang đăng nhập qua Cổng tại {cong}. "
-                                              "Bấm Khai kết nối, nhập địa chỉ đó và tài khoản Cổng của bạn.")
+                                              "Bấm Khai kết nối, nhập địa chỉ đó và tài khoản Cổng.")
         if r.status_code == 429:
             raise LoiNenTang("bi_khoa", self._loi(r))
         if r.status_code == 401:

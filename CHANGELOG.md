@@ -1,5 +1,14 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.14] - 2026-12-29
+- **Gói Bản đồ Cầu Đường 0.3.0 đăng nhập qua Cổng làm việc chung:**
+  - Nguyên nhân: Bản đồ sắp nằm sau Cổng của hệ thống quản trị công ty (một tài khoản, đăng nhập một lần); khi đó tài khoản Bản đồ cũ không đăng nhập được nữa.
+  - `goi/bando-cau-duong/bando-cau-duong/scripts/ket_noi.py`: tự nhận biết địa chỉ đã khai là Cổng có Bản đồ hay Bản đồ chạy riêng. Là Cổng thì đăng nhập bằng tài khoản Cổng, gọi Bản đồ qua `/ban-do`; cookie phiên chỉ nằm trong bộ nhớ, không ghi ra đĩa. Bản đồ chạy riêng làm như cũ.
+  - Lỗi đổi sang câu báo tiếng Việt: sai mật khẩu, tài khoản bị khóa, gõ sai quá nhiều lần (không tự thử lại), phải đổi mật khẩu ở Cổng, chưa được giao quyền Bản đồ, chờ ghép tài khoản, Cổng ngừng, Bản đồ đã chuyển sang Cổng (kèm địa chỉ Cổng).
+  - Hộp Khai kết nối: nhãn "Địa chỉ Cổng hoặc Bản đồ", "Tài khoản Cổng (mã nhân viên)"; dòng trạng thái ghi "qua Cổng".
+  - **Người dùng cần làm:** chưa cần làm gì. Khi quản trị báo Bản đồ đã chuyển sang Cổng: Plugins › Bản đồ Cầu Đường › Khai kết nối, nhập địa chỉ Cổng và tài khoản Cổng.
+  - **Kiểm thử:** `tests/test_goi_bando.py` 25 bài đạt (7 bài mới). Chạy thật với Cổng và Bản đồ bản thử trên máy: khai kết nối, hỏi dự án, ghi sản lượng, khóa tài khoản ở Cổng rồi hỏi lại. Chưa hỏi qua khung chat Kuro với AI thật.
+
 ## [1.10.13] - 2026-12-28
 - **Phân định nơi lưu tệp giữa quy tắc dự án và nhóm agent `Việc thường xuyên PKTTC`:**
   - Nguyên nhân: quy tắc dự án buộc lưu mọi kết quả vào thư mục đang mở, trong khi agent PKTTC quy định lưu ở kho NGHIA; lời dặn không nói bên nào thắng.
