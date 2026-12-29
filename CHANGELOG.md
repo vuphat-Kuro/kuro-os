@@ -1,5 +1,15 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.15] - 2026-12-29
+- **Agent bóc bảng nguyên tử theo quy tắc v0.4: dữ liệu duyệt hồ sơ và nơi lưu bản vẽ gốc:**
+  - Nguyên nhân: bộ trường chung chưa có người duyệt, ngày duyệt hồ sơ; nơi lưu bản vẽ gốc chỉ ghi chung chung nên mỗi máy một cách.
+  - Bước 1 ghi dữ liệu duyệt của từng đợt bản vẽ (`CH-15a..h`): số quyết định, ngày, cơ quan, người ký, thẩm tra, thẩm định, trạng thái, đợt thay thế.
+  - Khi nhập kho đã được duyệt: chép bản vẽ gốc vào `04_KHO_DU_AN` theo mã đợt, không ghi đè, kiểm SHA-256 rồi ghi `duong_dan_kho` (`CH-15i`); ghi sổ nhập kho `ver_nhap_kho` (`CH-16a..l`).
+  - Hồ sơ chưa có thông tin nào thì để trống, không chặn việc bóc và nhập kho.
+  - Sửa `agents/ky-su-boc-bang-nguyen-tu.md`, trang quy trình, skill `boc-bang-nguyen-tu-goc`; bản dự phòng ngoại tuyến đồng bộ với ổ chung, thêm nhóm 13 An toàn giao thông.
+  - **Người dùng cần làm:** cập nhật Kuro rồi mở phiên bóc mới. Dòng xác nhận đầu phiên phải ghi `QUY TẮC: v0.4 | BỘ TRƯỜNG: v0.4`.
+  - **Kiểm thử:** `tests.test_agent_workflow`, `tests.test_workspace_rules` 12 bài đạt; mở trang quy trình bằng Chrome hiển thị đúng. Chưa chạy thử một phiên bóc với AI thật.
+
 ## [1.10.14] - 2026-12-29
 - **Gói Bản đồ Cầu Đường 0.3.0 đăng nhập qua Cổng làm việc chung:**
   - Nguyên nhân: Bản đồ sắp nằm sau Cổng của hệ thống quản trị công ty (một tài khoản, đăng nhập một lần); khi đó tài khoản Bản đồ cũ không đăng nhập được nữa.

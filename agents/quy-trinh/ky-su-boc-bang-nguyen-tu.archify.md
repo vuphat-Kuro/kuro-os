@@ -47,10 +47,10 @@ Agent bóc hồ sơ thiết kế (`TKKT`, `BVTC`) thành bảng dữ liệu nguy
 | s_nt_2 | Kết nối ổ chung? | In dòng xác nhận phiên bản quy tắc và mã máy. Khi mất mạng, chuyển sang dùng bản dự phòng ngoại tuyến trong skill. | wf-nguyen-tu | mang_ok |
 | s_nt_3 | Dùng bản ngoại tuyến | Hỏi anh chỉ định thư mục tạm cục bộ, chạy theo `QUY_TAC_NGOAI_TUYEN_VA_DONG_BO.md` và đồng bộ lại khi có mạng. | wf-nguyen-tu | du_phong |
 | s_nt_4 | Chốt phạm vi Bước 0 | Không mặc định `BVTC` đè `TKKT`. Agent hỏi rõ hạng mục, đợt bản vẽ, chế độ A/B/C và mốc so sánh trước khi bóc. | wf-nguyen-tu | buoc_0 |
-| s_nt_5 | Chạy 7 bước bóc | Lấy số liệu gốc từ bản vẽ bằng `quet_ho_so.py`, `ocr_trang_pdf.py`, `so_hai_pdf.py`; bill chỉ dùng đối chiếu. | wf-nguyen-tu | boc_7 |
+| s_nt_5 | Chạy 7 bước bóc | Lấy số liệu gốc từ bản vẽ bằng `quet_ho_so.py`, `ocr_trang_pdf.py`, `so_hai_pdf.py`; bill chỉ dùng đối chiếu. Ghi số quyết định, ngày, cơ quan và người ký duyệt của từng đợt; hồ sơ không có thì để trống. | wf-nguyen-tu | boc_7 |
 | s_nt_6 | Lập DXT theo mã máy | Khi gặp hạng mục mới hoặc thiếu trường, trình anh xác nhận rồi tạo tệp riêng `DXT_*` theo mã máy trong `CHO_TONG_HOP`. | wf-nguyen-tu | tao_dxt |
 | s_nt_7 | Nộp lô vào vùng tạm | Lưu kết quả vào `02_VUNG_TAM_CHO_DUYET\CHO_DUYET\` gồm `du_lieu_lo.db`, Excel, script và `PHIEU_NOP_LO_BOC.md`. | wf-nguyen-tu | nop_tam |
-| s_nt_8 | Quản lý duyệt DB gốc | Chỉ người quản lý mới sao lưu DB cũ vào `_lich_su_db` và ghi dữ liệu lô đạt chuẩn vào `03_DU_LIEU_CHINH_THUC`. | wf-nguyen-tu | duyet_chinh |
+| s_nt_8 | Quản lý duyệt DB gốc | Chỉ người quản lý mới sao lưu DB cũ vào `_lich_su_db` và ghi dữ liệu lô đạt chuẩn vào `03_DU_LIEU_CHINH_THUC`. Bản vẽ gốc của lô chép vào `04_KHO_DU_AN` theo mã đợt; thiếu thì để trống, không chặn nhập kho. | wf-nguyen-tu | duyet_chinh |
 | s_nt_9 | Xuất báo cáo 7 bước | Trả kết quả đánh giá `ĐẠT`, `MỘT PHẦN` hoặc `CHƯA LÀM`, phân tách rõ `[XÁC NHẬN]`, `[NHẬN ĐỊNH]`, `[ĐỀ XUẤT]`. | wf-nguyen-tu | bao_cao_7 |
 
 ## Cần chuẩn bị gì và nhận về sản phẩm nào? {#dau-vao-ra}

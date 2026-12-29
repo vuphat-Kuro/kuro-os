@@ -17,6 +17,12 @@
 |---|---|---|---|---|---|
 | `...` | `...` | `...` | `...` | `...` | `...` |
 
+**Dữ liệu duyệt của từng đợt** (`CH-15a..i`; hồ sơ không có thì để trống, ghi căn cứ là trang bìa hoặc trang PDF nào):
+
+| Mã đợt | Số quyết định | Ngày duyệt | Cơ quan duyệt | Người ký duyệt | Thẩm tra | Thẩm định | Trạng thái hồ sơ | Đợt thay thế | Đường dẫn trong kho | Căn cứ |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `...` | | | | | | | | | | |
+
 ## 3. Trạng thái trung thực 7 bước (`Đạt` / `Một phần` / `Chưa làm`)
 | Bước | Trạng thái | Tóm tắt kết quả & Số liệu chính |
 |---|---|---|

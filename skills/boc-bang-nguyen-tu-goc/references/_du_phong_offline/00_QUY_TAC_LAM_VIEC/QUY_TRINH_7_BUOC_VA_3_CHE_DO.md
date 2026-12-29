@@ -17,7 +17,7 @@
 
 | Bước | Nội dung thực hiện | Cách kiểm chứng bắt buộc |
 |---|---|---|
-| **1. Hồ sơ và đợt** | Chạy `cong_cu_chung\quet_ho_so.py` tính SHA-256, đếm trang, phân loại trang chữ nhúng / ảnh scan; quét thư mục nguồn tìm tệp cùng hạng mục chưa có trong MDR; nếu nghi có 2 bản cùng khung tên thì chạy `so_hai_pdf.py` so ảnh từng trang | SHA-256 khớp tệp nguồn; xác định rõ đợt này thay thế hay bổ sung phạm vi trụ/nhịp (không tự suy bản sau thay bản trước) |
+| **1. Hồ sơ và đợt** | Chạy `cong_cu_chung\quet_ho_so.py` tính SHA-256, đếm trang, phân loại trang chữ nhúng / ảnh scan; quét thư mục nguồn tìm tệp cùng hạng mục chưa có trong MDR; nếu nghi có 2 bản cùng khung tên thì chạy `so_hai_pdf.py` so ảnh từng trang; đọc trang bìa, dấu, quyết định để ghi dữ liệu duyệt của đợt (`CH-15a..h`), không có thì để trống | SHA-256 khớp tệp nguồn; xác định rõ đợt này thay thế hay bổ sung phạm vi trụ/nhịp (không tự suy bản sau thay bản trước) |
 | **2. Kiểm tra kích thước bản vẽ** | Đối chiếu kích thước chính giữa mặt bằng - trắc dọc - mặt cắt - bảng thông số; nhận diện điểm đổi so với đợt trước | Mỗi kích thước chính đối chiếu ít nhất 2 hình chiếu |
 | **3. Bảng tổng hợp trong bản vẽ** | Tính kiểm lại khối lượng từ kích thước hình học trên bản vẽ so với con số ghi trong bảng tổng hợp của chính tờ bản vẽ đó | Ghi tách bạch: đã tính lại từ kích thước hay mới kiểm số học cộng/nhân trong bảng |
 | **4. Tổng hợp từ các bảng chi tiết** | Cộng kiểm từ các bảng chi tiết theo danh sách trụ/nhịp ở tiêu đề bảng; kiểm thiếu nhịp, trùng nhịp, sai số đơn nguyên | Đối chiếu với danh mục trục vị trí chuẩn của dự án |

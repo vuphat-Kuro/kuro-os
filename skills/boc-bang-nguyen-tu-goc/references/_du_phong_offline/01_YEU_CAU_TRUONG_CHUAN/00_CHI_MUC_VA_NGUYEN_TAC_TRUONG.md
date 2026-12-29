@@ -1,6 +1,6 @@
 # CHỈ MỤC VÀ NGUYÊN TẮC THIẾT KẾ BẢNG YÊU CẦU TRƯỜNG NGUYÊN TỬ GỐC
 
-- **Phiên bản bộ trường chuẩn:** `v0.2` (02/12/2026)
+- **Phiên bản bộ trường chuẩn:** `v0.4` (29/12/2026)
 - **Vị trí trên ổ chung:** `01_YEU_CAU_TRUONG_CHUAN\00_CHI_MUC_VA_NGUYEN_TAC_TRUONG.md`
 - **Nguyên tắc vận hành:** `01_BANG_CHUAN_HIEN_HANH\` là chuẩn thống nhất cho mọi máy tính trong phòng (chỉ đọc khi bóc). Cần bổ sung trường hoặc thêm hạng mục mới thì tạo tệp riêng kèm mã máy tại `02_DE_XUAT_TU_CAC_MAY\CHO_TONG_HOP\` theo mục 5 bên dưới.
 
@@ -11,13 +11,14 @@
 ### 1.1. Các tệp chuẩn đã khởi tạo (tại `01_BANG_CHUAN_HIEN_HANH\`)
 | Tệp | Mã tiền tố | Hạng mục áp dụng | Tính chất |
 |---|---|---|---|
-| `01_CHUNG_DINH_DANH_VA_TRUC_VI_TRI.md` | `CH` | Định danh phần tử, trục vị trí, phạm vi, truy vết nguồn gốc | **Bắt buộc kế thừa cho MỌI hạng mục** |
+| `01_CHUNG_DINH_DANH_VA_TRUC_VI_TRI.md` | `CH` | Định danh phần tử, trục vị trí, phạm vi, truy vết nguồn gốc, dữ liệu duyệt hồ sơ, sổ nhập kho | **Bắt buộc kế thừa cho MỌI hạng mục** |
 | `02_COC_KHOAN_NHOI.md` | `CK` | Cọc khoan nhồi, ống siêu âm, lồng thép cọc | Hạng mục cầu / nền móng |
 | `03_TRU_MO_BE_THAN_XAMU.md` | `TM` | Mố, trụ cầu (bệ, thân, xà mũ, đá kê gối, tường đỉnh/cánh) | Hạng mục cầu |
 | `04_KET_CAU_NHIP.md` | `NH` | Dầm (Super-T, I, bản, hộp), dầm ngang, bản mặt cầu | Hạng mục cầu |
 | `05_KHE_GOI_LAN_CAN.md` | `KG` | Khe co giãn, gối cầu, lan can, gờ chắn bánh | Hoàn thiện cầu |
 | `06_THOAT_NUOC_MAT_CAU.md` | `TN` | Ống thu/thoát nước mặt cầu, phễu thu, phụ kiện treo/nối | Hoàn thiện cầu |
 | `07_TUYEN_VA_XU_LY_DAT_YEU.md` | `TU` | Trắc dọc - trắc ngang nền mặt đường, cọc XMĐ/bấc thấm/vải ĐKT | Hạng mục đường & nền |
+| `13_ATGT_VA_BAO_HIEU.md` | `AT` | Hộ lan tôn sóng/BTCT, dải phân cách, biển báo, giá long môn, vạch sơn, hàng rào, đinh/tiêu phản quang | An toàn giao thông & báo hiệu |
 
 ### 1.2. Mã tiền tố cấp sẵn cho các hạng mục sẽ phát triển tiếp theo
 Khi một máy gặp hạng mục chưa có tệp trong mục 1.1, bắt buộc dùng đúng số thứ tự và mã tiền tố dưới đây để hai máy khác nhau không tự đặt mã lệch nhau:
@@ -29,7 +30,6 @@ Khi một máy gặp hạng mục chưa có tệp trong mục 1.1, bắt buộc 
 | `10_TUONG_CHAN_VA_GIA_CO_MAI.md` | `TC` | Tường chắn BTCT/rọ đá, kè bảo vệ, khung dầm/ốp mái taluy |
 | `11_HAM_CHUI_DAN_SINH.md` | `HM` | Hầm chui dân sinh, hầm giao thông, đốt hầm, đường dẫn hầm |
 | `12_THOAT_NUOC_DOC_TUYEN.md` | `TD` | Rãnh dọc, cống dọc thoát nước mưa/thải, hố ga thăm/thu trên tuyến |
-| `13_ATGT_VA_BAO_HIEU.md` | `AT` | Hộ lan tôn sóng/BTCT, biển báo, giá long môn, vạch sơn, đinh phản quang |
 | `14_CHIEU_SANG_VA_HAO_KY_THUAT.md` | `CS` | Cột/đèn chiếu sáng, móng cột, hào kỹ thuật, ống luồn cáp, tủ điện |
 | `15_DI_DOI_HA_TANG_HIEN_HUU.md` | `DT` | Bảo vệ/di dời điện, cấp nước, viễn thông, phá dỡ kết cấu hiện trạng |
 

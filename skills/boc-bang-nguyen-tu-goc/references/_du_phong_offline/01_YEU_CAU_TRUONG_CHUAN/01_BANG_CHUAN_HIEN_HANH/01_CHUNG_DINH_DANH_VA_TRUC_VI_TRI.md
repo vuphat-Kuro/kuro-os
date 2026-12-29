@@ -1,6 +1,6 @@
 # Yêu cầu trường nguyên tử - Nhóm 01: CHUNG (Định danh, Trục vị trí, Phạm vi, Truy vết nguồn)
 
-> **Phiên bản:** `v0.2` (02/12/2026) - Chuẩn hóa 8 cột liên dự án.
+> **Phiên bản:** `v0.3` (29/12/2026) - Thêm dữ liệu duyệt, nơi lưu bản vẽ gốc (`CH-15`) và sổ nhập kho (`CH-16`). Bản `v0.2` (02/12/2026) chuẩn hóa 8 cột liên dự án.
 > **Tính chất:** **Bắt buộc kế thừa cho MỌI hạng mục công trình** (cầu, đường, cống, tường chắn, hầm, ATGT, hạ tầng kỹ thuật...). Các bảng hạng mục không tự đặt tên cột khác cho các trường chung dưới đây.
 
 | Mã | Tên cột chuẩn | Mô tả trường | Kiểu | Đơn vị | B/K | Việc dùng | Nguồn bản vẽ & Quy tắc bóc |
@@ -26,3 +26,39 @@
 | `CH-11` | `giai_doan_thiet_ke` | Giai đoạn hồ sơ của nguồn (`TKKT`, `BVTC`, `BVTC_DIEU_CHINH`, `PHAT_SINH_VO`) | `TEXT` | `-` | `B` | `DC, TQT` | Khung tên & hồ sơ trình duyệt (mỗi đợt là nguồn riêng theo `DH-63`) |
 | `CH-12` | `ma_tuong_ung_hien_trang` | Mã phần tử công trình hiện hữu liền kề tương ứng (với dự án mở rộng/cải tạo) | `TEXT` | `-` | `K` | `TD, BP, DC` | Bản vẽ bố trí chung phần mở rộng (tách riêng, không nhét chung vào tên) |
 | `CH-13` | `ghi_chu_nguon` | Lưu ý đặc biệt về phạm vi tờ bản vẽ hoặc hiệu chỉnh lỗi in ấn trên bản vẽ gốc | `TEXT` | `-` | `K` | `TẤT CẢ` | Đối chiếu bản vẽ |
+
+---
+
+## Dữ liệu duyệt và nơi lưu bản vẽ gốc (thêm ở `v0.3`, 29/12/2026)
+
+Ghi **một lần cho mỗi đợt** trong bảng `ver_dot_phat_hanh` (khóa `ma_dot_nguon`, ở một số DB cũ là `ma_dot`), không lặp ở từng dòng số liệu. Hồ sơ chưa có thông tin nào thì **để trống ô đó**, không suy đoán; để trống không chặn việc bóc và nhập kho. Căn cứ (trang bìa, trang PDF, số văn bản) ghi ở `ghi_chu_nguon`.
+
+| Mã | Tên cột chuẩn | Mô tả trường | Kiểu | Đơn vị | B/K | Việc dùng | Nguồn bản vẽ & Quy tắc bóc |
+|---|---|---|---|---|---|---|---|
+| `CH-15a` | `so_quyet_dinh` | Số quyết định phê duyệt hồ sơ thiết kế | `TEXT` | `-` | `B` | `CL, TQT, DC` | Trang bìa, dấu phê duyệt hoặc quyết định kèm theo |
+| `CH-15b` | `ngay_phe_duyet` | Ngày của quyết định phê duyệt (`YYYY-MM-DD`) | `TEXT` | `-` | `B` | `CL, TQT, DC` | Như trên |
+| `CH-15c` | `co_quan_phe_duyet` | Cơ quan phê duyệt | `TEXT` | `-` | `B` | `CL, TQT` | Như trên |
+| `CH-15d` | `nguoi_ky_phe_duyet` | Họ tên người ký quyết định phê duyệt; không lấy tên người ký của tư vấn thiết kế hoặc tư vấn thẩm tra | `TEXT` | `-` | `B` | `CL, TQT` | Quyết định phê duyệt |
+| `CH-15e` | `van_ban_tham_tra` | Đơn vị, số và ngày văn bản thẩm tra | `TEXT` | `-` | `B` | `CL, DC` | Dấu thẩm tra, báo cáo thẩm tra |
+| `CH-15f` | `van_ban_tham_dinh` | Cơ quan, số và ngày văn bản thẩm định | `TEXT` | `-` | `B` | `CL, DC` | Trang bìa, thông báo kết quả thẩm định |
+| `CH-15g` | `trang_thai_ho_so` | Trạng thái hồ sơ theo PDMS (`WIP`, `IN_REVIEW`, `APPROVED`, `REJECTED`, `SUPERSEDED`, `AS_BUILT`) | `TEXT` | `-` | `B` | `TẤT CẢ` | Chỉ ghi `APPROVED` khi có căn cứ phê duyệt; chưa rõ thì để trống |
+| `CH-15h` | `ma_dot_thay_the` | Mã đợt đã thay thế đợt này | `TEXT` | `-` | `K` | `TẤT CẢ` | Chỉ ghi khi có căn cứ thay thế, không tự suy bản sau thay bản trước |
+| `CH-15i` | `duong_dan_kho` | Đường dẫn bản vẽ gốc trong kho chung, tính từ gốc `NGHIA` (bắt đầu bằng `04_KHO_DU_AN`) | `TEXT` | `-` | `B` | `TẤT CẢ` | Ghi sau khi chép vào kho và kiểm SHA-256 trùng cột `sha256` |
+
+## Sổ nhập kho chính thức `ver_nhap_kho` (thêm ở `v0.3`, 29/12/2026)
+
+Mỗi lần nhập một lô vào `03_DU_LIEU_CHINH_THUC\` ghi một dòng, do script nhập kho ghi cùng giao dịch.
+
+| Mã | Tên cột chuẩn | Mô tả trường | Kiểu | Đơn vị | B/K | Việc dùng | Nguồn bản vẽ & Quy tắc bóc |
+|---|---|---|---|---|---|---|---|
+| `CH-16a` | `ma_lo` | Mã lô được nhập (khóa chính) | `TEXT` | `-` | `B` | `TẤT CẢ` | Phiếu nộp lô |
+| `CH-16b` | `thoi_diem` | Ngày giờ nhập kho | `TEXT` | `-` | `B` | `TẤT CẢ` | Giờ máy lúc nhập |
+| `CH-16c` | `nguoi_xac_nhan` | Người quản lý xác nhận cho nhập | `TEXT` | `-` | `B` | `TẤT CẢ` | Phiếu xác nhận nhập kho |
+| `CH-16d` | `cau_xac_nhan` | Nguyên văn câu xác nhận theo Điều 9 quy tắc chung | `TEXT` | `-` | `B` | `TẤT CẢ` | Phiếu xác nhận nhập kho |
+| `CH-16e` | `ma_may` | Mã máy thực hiện nhập | `TEXT` | `-` | `B` | `TẤT CẢ` | `COMPUTERNAME` |
+| `CH-16f` | `bang_them` | Danh sách bảng tác động | `TEXT` | `-` | `B` | `TẤT CẢ` | Script nhập |
+| `CH-16g` | `so_dong_them` | Tổng số dòng tác động | `INTEGER` | `-` | `B` | `TẤT CẢ` | Script nhập |
+| `CH-16h` | `sha_db_truoc` | SHA-256 của DB chính thức trước khi nhập | `TEXT` | `-` | `B` | `TẤT CẢ` | Script nhập |
+| `CH-16i` | `sha_lo` | SHA-256 của `du_lieu_lo.db` | `TEXT` | `-` | `B` | `TẤT CẢ` | Phiếu nộp lô |
+| `CH-16k` | `ban_sao_luu` | Đường dẫn bản sao lưu DB trước khi nhập | `TEXT` | `-` | `B` | `TẤT CẢ` | `_lich_su_db\` |
+| `CH-16l` | `cach_hoan_tac` | Cách hoàn tác | `TEXT` | `-` | `B` | `TẤT CẢ` | Phiếu xác nhận nhập kho |

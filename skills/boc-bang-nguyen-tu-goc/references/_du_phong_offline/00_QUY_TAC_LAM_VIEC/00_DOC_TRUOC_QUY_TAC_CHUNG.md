@@ -1,9 +1,9 @@
 # QUY TẮC LÀM VIỆC CHUNG - AGENT BÓC DỮ LIỆU NGUYÊN TỬ GỐC
 
-- **Phiên bản quy tắc:** `v0.3` (03/12/2026; đổi số thứ tự thư mục gốc NGHIA: `04_DU_LIEU_SO_NGUYEN_TU` thành `05_DU_LIEU_SO_NGUYEN_TU`, bản v0.2 lưu ở `_lich_su_quy_tac`)
+- **Phiên bản quy tắc:** `v0.4` (29/12/2026; thêm dữ liệu duyệt hồ sơ ở Bước 1, nơi lưu bản vẽ gốc ở Điều 9). Bản trước `v0.3` (03/12/2026; đổi số thứ tự thư mục gốc NGHIA: `04_DU_LIEU_SO_NGUYEN_TU` thành `05_DU_LIEU_SO_NGUYEN_TU`, bản v0.2 lưu ở `_lich_su_quy_tac`)
 - **Thư mục gốc áp dụng:** `\\phuongthanhtranconsin.data.com\Public\KY THUAT THI CONG\NGHIA\05_DU_LIEU_SO_NGUYEN_TU` (ổ map thường gặp: `X:\KY THUAT THI CONG\NGHIA\05_DU_LIEU_SO_NGUYEN_TU`).
 - **Đối tượng bắt buộc tuân thủ:** Agent `ky-su-boc-bang-nguyen-tu` và **mọi phiên Kuro trên bất kỳ máy tính nào** trong Phòng Kỹ thuật - Thi công khi thực hiện bóc tách, kiểm tra hoặc đối chiếu bảng dữ liệu nguyên tử gốc.
-- **Quy ước đường dẫn:** Mọi đường dẫn ghi trong DB, JSON, CSV, Markdown bên trong thư mục này bắt buộc dùng **đường dẫn tương đối tính từ gốc `05_DU_LIEU_SO_NGUYEN_TU`** (không ghi cứng chữ ổ đĩa `X:\`, `Z:\` vì mỗi máy map ổ khác nhau).
+- **Quy ước đường dẫn:** Mọi đường dẫn ghi trong DB, JSON, CSV, Markdown bên trong thư mục này bắt buộc dùng **đường dẫn tương đối tính từ gốc `05_DU_LIEU_SO_NGUYEN_TU`** (không ghi cứng chữ ổ đĩa `X:\`, `Z:\` vì mỗi máy map ổ khác nhau). Riêng cột `duong_dan_kho` của bản vẽ gốc tính từ gốc `NGHIA`, bắt đầu bằng `04_KHO_DU_AN`.
 
 ---
 
@@ -23,7 +23,7 @@ Trước khi hỏi Bước 0 hoặc đọc bất kỳ bản vẽ nào, Kuro / Ag
    - Đọc `01_YEU_CAU_TRUONG_CHUAN\01_BANG_CHUAN_HIEN_HANH\01_CHUNG_DINH_DANH_VA_TRUC_VI_TRI.md` và đúng tệp hạng mục liên quan.
    - Liệt kê 1 cấp thư mục `01_YEU_CAU_TRUONG_CHUAN\02_DE_XUAT_TU_CAC_MAY\CHO_TONG_HOP\` để xem có máy nào vừa đề xuất trường mới cho cùng hạng mục đang chờ tổng hợp hay không.
 3. **In dòng xác nhận kiểm chứng ở đầu câu trả lời đầu tiên:**
-   `[GỐC: 05_DU_LIEU_SO_NGUYEN_TU | QUY TẮC: v0.3 | BỘ TRƯỜNG: <phiên bản> | MÃ MÁY: <COMPUTERNAME> | CHẾ ĐỘ: TRỰC TUYẾN]`
+   `[GỐC: 05_DU_LIEU_SO_NGUYEN_TU | QUY TẮC: v0.4 | BỘ TRƯỜNG: <phiên bản> | MÃ MÁY: <COMPUTERNAME> | CHẾ ĐỘ: TRỰC TUYẾN]`
 
 ## Điều 3. Xử lý khi máy tính không kết nối được thư mục gốc chung
 Chỉ khi cả đường dẫn UNC lẫn ổ map đều không truy cập được:
@@ -47,7 +47,7 @@ Toàn bộ quá trình và kết quả làm việc chỉ thực hiện trong `05
 ## Điều 5. Bước 0 (Hỏi lại) và Bảy bước bóc rạch ròi
 1. **Bước 0 - Hỏi lại trước khi làm** (chỉ hỏi mục chưa rõ): (a) Hạng mục và phạm vi thi công của Phương Thành (phần ngoài phạm vi như cầu trái tuyến XL01 thì không nạp); (b) Đợt bản vẽ nguồn (TKKT, BVTC lần mấy, tệp nào); (c) Chế độ làm việc: **A - Bóc mới / bổ sung trường**, **B - Kiểm tra hồ sơ bản vẽ**, **C - So sánh theo yêu cầu**; (d) Nếu là Chế độ C: hỏi rõ so cái nào với cái nào (BVTC so TKKT; giữa các bản BVTC; tổng hợp TKKT so bill; tổng hợp BVTC so bill hợp đồng; loại khác), phạm vi, trường đối chiếu và mẫu báo cáo.
 2. **Bảy bước thực hiện và báo cáo trung thực:**
-   - Bước 1: Hồ sơ và đợt bản vẽ (tính SHA-256, số trang, phân loại chữ nhúng/scan, quét thư mục nguồn tìm tệp chưa đăng ký MDR; không dùng khung tên "Lần xuất bản" làm khóa duy nhất).
+   - Bước 1: Hồ sơ và đợt bản vẽ (tính SHA-256, số trang, phân loại chữ nhúng/scan, quét thư mục nguồn tìm tệp chưa đăng ký MDR; không dùng khung tên "Lần xuất bản" làm khóa duy nhất). Đọc trang bìa, dấu và quyết định kèm theo để ghi dữ liệu duyệt của từng đợt (`CH-15a..h`: số quyết định, ngày, cơ quan, người ký, thẩm tra, thẩm định, trạng thái, đợt thay thế); hồ sơ không có thì để trống.
    - Bước 2: Kiểm tra kích thước trên bản vẽ (đối chiếu chéo từ 2 hình chiếu trở lên; đổi gì so với đợt trước).
    - Bước 3: Kiểm tra bảng tổng hợp trong bản vẽ so với kích thước hình học trên bản vẽ (kiểm số học cộng nhân trong bảng chỉ là một phần, phải ghi rõ).
    - Bước 4: Kiểm tra tổng hợp từ các bảng chi tiết (đủ trụ, đủ nhịp, không trùng, khớp số đơn nguyên).
@@ -77,7 +77,9 @@ Khi một máy gặp hạng mục chưa có trong `01_BANG_CHUAN_HIEN_HANH\` ho�
 
 ## Điều 9. Cổng chốt duyệt đưa từ Vùng Tạm sang Vùng Lưu Trữ Chính
 1. Kết quả từ các máy nhân viên luôn dừng tại `02_VUNG_TAM_CHO_DUYET\CHO_DUYET\`.
-2. Việc đưa dữ liệu vào `03_DU_LIEU_CHINH_THUC\` chỉ thực hiện khi Người quản lý kiểm tra đạt và xác nhận tường minh cho từng lần nhập (**"ĐỒNG Ý NHẬP CHÍNH THỨC <Mã lô>"**) trên Phiếu xác nhận nhập kho (liệt kê lô nguồn, bảng/số dòng tác động, tệp đích, đường dẫn bản sao lưu `_lich_su_db\`, cách hoàn tác). Xác nhận lần trước không áp dụng cho lần sau.
+2. Việc đưa dữ liệu vào `03_DU_LIEU_CHINH_THUC\` chỉ thực hiện khi Người quản lý kiểm tra đạt và xác nhận tường minh cho từng lần nhập (**"ĐỒNG Ý NHẬP CHÍNH THỨC <Mã lô>"**) trên Phiếu xác nhận nhập kho (liệt kê lô nguồn, bảng/số dòng tác động, tệp đích, đường dẫn bản sao lưu `_lich_su_db\`, cách hoàn tác). Xác nhận lần trước không áp dụng cho lần sau. Mỗi lần nhập ghi một dòng vào sổ `ver_nhap_kho` (`CH-16a..l`).
+3. **Bản vẽ gốc đi cùng lô được duyệt:** khi nhập kho, chép bản vẽ gốc của lô vào `04_KHO_DU_AN\<MaDuAn>_<TenNgan>\02_KHAO_SAT_THIET_KE_VA_BIM\`: BVTC ở `03_TKBVTC_Phe_duyet_va_Dieu_chinh\<MaDot>\`, TKCS và TKKT ở `02_Thiet_ke_co_so_va_Thiet_ke_ky_thuat\<MaDot>\`. Mỗi đợt một thư mục, không ghi đè, không xóa bản cũ. Chép xong phải kiểm SHA-256 trùng bản nguồn rồi mới ghi `duong_dan_kho`. Tên tệp giữ nguyên; dài quá 100 ký tự thì rút gọn, tên cũ còn ở `duong_dan_nguon`.
+4. Thiếu dữ liệu duyệt hoặc chưa có bản vẽ gốc trong kho thì để trống ô tương ứng, bổ sung sau; không chặn nhập kho.
 
 ## Điều 10. Kỷ luật bảo vệ dữ liệu và bảo mật
 1. Không tự ý xóa bất kỳ tệp/thư mục nào trong `05_DU_LIEU_SO_NGUYEN_TU`; tệp cần dọn phải liệt kê danh sách + kích thước chờ Người quản lý xác nhận hoặc đưa vào thư mục chờ dọn.

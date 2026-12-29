@@ -4,7 +4,7 @@ description: "Quy trình chuẩn toàn phòng bóc hồ sơ thiết kế (TKKT, 
 group: "Việc thường xuyên PKTTC"
 ---
 
-# Bóc bảng dữ liệu nguyên tử gốc (v0.2 - Đa máy)
+# Bóc bảng dữ liệu nguyên tử gốc (v0.4 - Đa máy)
 
 Skill dùng cho Agent `ky-su-boc-bang-nguyen-tu` và mọi phiên Kuro trong phòng khi làm việc với dữ liệu nguyên tử gốc.
 
@@ -21,6 +21,8 @@ Skill dùng cho Agent `ky-su-boc-bang-nguyen-tu` và mọi phiên Kuro trong ph�
 ## 2. Ba chế độ & Bảy bước rạch ròi
 - **Bước 0:** Dùng `references/CAU_HOI_HOI_LAI.md` hỏi các mục chưa rõ (hạng mục, phạm vi Phương Thành, đợt bản vẽ, chế độ A/B/C, loại so sánh).
 - **Bước 1..7:** Thực hiện đúng 7 bước theo `00_QUY_TAC_LAM_VIEC\QUY_TRINH_7_BUOC_VA_3_CHE_DO.md`. Dùng công cụ tại `00_QUY_TAC_LAM_VIEC\cong_cu_chung\` trên ổ chung (hoặc `scripts/` của skill khi ngoại tuyến): `quet_ho_so.py`, `ocr_trang_pdf.py`, `so_hai_pdf.py`.
+- **Dữ liệu duyệt (Bước 1):** đọc trang bìa, dấu, quyết định rồi ghi `CH-15a..h` cho từng đợt vào `ver_dot_phat_hanh` và bảng cùng tên trong `PHIEU_NOP_LO_BOC.md`. Không có thì để trống.
+- **Bản vẽ gốc (khi nhập kho đã được duyệt):** chép vào `04_KHO_DU_AN` theo mã đợt, kiểm SHA-256, ghi `duong_dan_kho`, theo Điều 9 của `00_DOC_TRUOC_QUY_TAC_CHUNG.md`. Thiếu thì để trống, không chặn nhập kho.
 - **Nơi ghi duy nhất của máy nhân viên:**
   - Lô kết quả: `02_VUNG_TAM_CHO_DUYET\CHO_DUYET\<MaDuAn>\<YYYYMMDD_HHMM>__<MaMay>__<NguoiDung>__<HangMuc>\` (gồm `PHIEU_NOP_LO_BOC.md`, `BAO_CAO_7_BUOC.md`, `du_lieu_lo.db`, `EXCEL\`, `scripts\`, `trung_gian\`).
   - Đề xuất thêm trường / thêm hạng mục: `01_YEU_CAU_TRUONG_CHUAN\02_DE_XUAT_TU_CAC_MAY\CHO_TONG_HOP\DXT_<YYYYMMDD_HHMM>__<MaMay>__<NguoiDung>__<MaNhom>.md`.
