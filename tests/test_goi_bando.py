@@ -125,6 +125,146 @@ class KetNoi(unittest.TestCase):
         self.assertIn("http://nas:3000", e.exception.thong_bao)
 
 
+class CongGia:
+    """Cổng làm việc chung giả, có Bản đồ ở /ban-do: đếm lần đăng nhập, ghi cookie và tiêu đề từng lời gọi tới Bản đồ."""
+
+    def __init__(self, mo_ban_do=True, dang_nhap_tra=None, doi_mk=False, ban_do_tra=None):
+        self.mo_ban_do, self.dang_nhap_tra, self.doi_mk, self.ban_do_tra = mo_ban_do, dang_nhap_tra, doi_mk, ban_do_tra
+        self.dang_nhap = 0
+        self.goi = []   # (đường, cookie, x-nguon)
+        self.het_phien_mot_lan = False
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        p = req.url.path
+        if p == "/api/v1/auth/status":
+            return httpx.Response(200, json={"data": {"needsSetup": False}})
+        if p == "/ban-do/health":
+            return httpx.Response(200, json={"status": "ok"}) if self.mo_ban_do else httpx.Response(502, text="Ban do chua chay")
+        if p == "/api/v1/auth/login":
+            self.dang_nhap += 1
+            body = json.loads(req.content)
+            if self.dang_nhap_tra:
+                return httpx.Response(self.dang_nhap_tra, json={"error": {"code": "X", "message": "câu của Cổng"}})
+            if body != {"identifier": "mau.gdbdh", "password": "dung"}:
+                return httpx.Response(401, json={"error": {"code": "INVALID_CREDENTIALS", "message": "câu của Cổng"}})
+            return httpx.Response(200, json={"data": {"user": {"displayName": "Trần Thị Cổng", "mustChangePassword": self.doi_mk}}},
+                                  headers={"set-cookie": "pt_session=bi-mat-phien; Path=/; HttpOnly"})
+        if p == "/ban-do/api/version":
+            return httpx.Response(200, json={"phien_ban": "0.5.0"})
+        if p.startswith("/ban-do/api/"):
+            self.goi.append((p, req.headers.get("cookie"), req.headers.get("x-nguon")))
+            if self.ban_do_tra:
+                return httpx.Response(self.ban_do_tra[0], json={"loi": self.ban_do_tra[1]})
+            if self.het_phien_mot_lan:
+                self.het_phien_mot_lan = False
+                return httpx.Response(401, json={"loi": "Chưa đăng nhập", "cong": "http://cong:3020"})
+            if p == "/ban-do/api/projects":
+                return httpx.Response(200, json=[{"id": 4, "name": "Phương Thành", "role": "ky_thuat"}])
+        return httpx.Response(404, json={"loi": "Không có đường dẫn này"})
+
+
+def qua_cong(gia, mat_khau="dung"):
+    return kn.NenTang("http://cong:3020", "mau.gdbdh", mat_khau, transport=httpx.MockTransport(gia))
+
+
+class QuaCong(unittest.TestCase):
+    """Đặc tả 002 của hệ thống quản trị (contracts/kuro-dang-nhap.md): Bản đồ nằm sau Cổng, đăng nhập bằng tài khoản Cổng."""
+
+    def tearDown(self):
+        kn.xoa_cau_hinh()
+
+    def test_nhan_biet_ba_kieu_may_chu(self):
+        nt = qua_cong(CongGia())
+        kq = nt.kiem_tra()
+        self.assertEqual(nt.kieu, "cong")
+        self.assertEqual(kq, {"ho_ten": "Trần Thị Cổng", "phien_ban_nen_tang": "0.5.0", "so_du_an": 1, "dia_chi": "http://cong:3020"})
+
+        gia = CongGia(mo_ban_do=False)
+        with self.assertRaises(kn.LoiNenTang) as e:
+            qua_cong(gia).kiem_tra()
+        self.assertEqual(e.exception.ma, "chua_mo")
+        self.assertIn("Cổng này chưa mở Bản đồ", e.exception.thong_bao)
+        self.assertEqual(gia.dang_nhap, 0)
+
+        nt = nen_tang(NenTangGia())
+        nt.kiem_tra()
+        self.assertEqual(nt.kieu, "rieng")
+        self.assertEqual(nt.duong_dan("/du-an/4"), "http://nas:3000/du-an/4")
+
+    def test_goi_ban_do_qua_cong_kem_cookie_va_nguon(self):
+        gia = CongGia()
+        nt = qua_cong(gia)
+        self.assertEqual(nt.goi("GET", "/api/projects")[0]["id"], 4)
+        self.assertEqual(gia.goi, [("/ban-do/api/projects", "pt_session=bi-mat-phien", "kuro-os")])
+        self.assertEqual(nt.duong_dan("/du-an/4"), "http://cong:3020/ban-do/du-an/4")
+
+    def test_het_phien_dang_nhap_lai_dung_mot_lan(self):
+        gia = CongGia()
+        nt = qua_cong(gia)
+        nt.goi("GET", "/api/projects")
+        gia.het_phien_mot_lan = True
+        self.assertEqual(nt.goi("GET", "/api/projects")[0]["id"], 4)
+        self.assertEqual(gia.dang_nhap, 2)
+
+    def test_doi_loi_sang_cau_bao(self):
+        for gia, mk, ma, cau in [
+            (CongGia(), "sai", "sai_mat_khau", "Sai mã nhân viên hoặc mật khẩu Cổng"),
+            (CongGia(dang_nhap_tra=423), "dung", "bi_khoa", "Tài khoản đang bị khóa, liên hệ quản trị Cổng"),
+            (CongGia(dang_nhap_tra=429), "dung", "qua_nhieu_lan", "Gõ sai quá nhiều lần, chờ ít phút rồi thử lại"),
+            (CongGia(doi_mk=True), "dung", "doi_mat_khau", "Đăng nhập Cổng trên trình duyệt để đổi mật khẩu trước"),
+            (CongGia(ban_do_tra=(403, "Cần đổi mật khẩu ở Cổng làm việc chung trước khi vào Bản đồ.")), "dung", "doi_mat_khau",
+             "Đăng nhập Cổng trên trình duyệt để đổi mật khẩu trước"),
+            (CongGia(ban_do_tra=(403, "Tài khoản chưa được cấp quyền vào Bản đồ. Liên hệ quản trị Cổng.")), "dung", "khong_quyen",
+             "Tài khoản chưa được giao quyền Bản đồ ở Cổng"),
+            (CongGia(ban_do_tra=(403, "Tài khoản Bản đồ cũ của anh/chị đang chờ quản trị Bản đồ ghép.")), "dung", "cho_ghep",
+             "Tài khoản Bản đồ cũ chưa được ghép, liên hệ quản trị Bản đồ"),
+            (CongGia(ban_do_tra=(403, "Chỉ trưởng nhóm mới sửa được.")), "dung", "khong_quyen", "Chỉ trưởng nhóm mới sửa được."),
+            (CongGia(ban_do_tra=(503, "Cổng làm việc chung đang ngừng. Thử lại sau ít phút.")), "dung", "cong_ngung", "Cổng đang ngừng, thử lại sau"),
+        ]:
+            with self.assertRaises(kn.LoiNenTang) as e:
+                qua_cong(gia, mk).goi("GET", "/api/projects")
+            self.assertEqual(e.exception.ma, ma, e.exception.thong_bao)
+            self.assertIn(cau, e.exception.thong_bao)
+            self.assertNotIn("câu của Cổng", e.exception.thong_bao)
+            self.assertLessEqual(gia.dang_nhap, 1, ma)   # không lỗi nào làm gói tự đăng nhập lại
+
+    def test_dia_chi_cu_da_chuyen_sang_cong(self):
+        dem = {"dang_nhap": 0}
+
+        def ban_do_sau_cong(req):
+            if req.url.path == "/api/version":
+                return httpx.Response(200, json={"phien_ban": "0.5.0"})
+            if req.url.path == "/api/login":
+                dem["dang_nhap"] += 1
+                return httpx.Response(409, json={"loi": "Bản đồ đang đăng nhập qua Cổng làm việc chung.", "cong": "http://cong:3020"})
+            return httpx.Response(404, json={"loi": "Không có đường dẫn này"})
+        with self.assertRaises(kn.LoiNenTang) as e:
+            kn.NenTang("http://nas:3000", "chihuy", "cu", transport=httpx.MockTransport(ban_do_sau_cong)).kiem_tra()
+        self.assertEqual(e.exception.ma, "da_chuyen")
+        self.assertIn("http://cong:3020", e.exception.thong_bao)
+        self.assertIn("Khai kết nối", e.exception.thong_bao)
+        self.assertNotIn("Sai", e.exception.thong_bao)
+        self.assertEqual(dem["dang_nhap"], 1)
+
+    def test_luu_kieu_va_cookie_khong_ghi_ra_dia(self):
+        kn.luu_cau_hinh("http://cong:3020", "mau.gdbdh", "dung", "Trần Thị Cổng", "cong")
+        self.assertEqual(kn.doc_cau_hinh()["kieu"], "cong")
+        gia = CongGia()
+        kn.NenTang.tu_cau_hinh(httpx.MockTransport(gia)).goi("GET", "/api/projects")
+        self.assertEqual(len(gia.goi), 1)
+        for tep in Path(TMP).rglob("*"):
+            if tep.is_file():
+                self.assertNotIn(b"bi-mat-phien", tep.read_bytes(), tep.name)
+
+    def test_khong_toi_duoc_goi_y_hoi_dia_chi_moi(self):
+        def mat_mang(_req):
+            raise httpx.ConnectError("refused")
+        with self.assertRaises(kn.LoiNenTang) as e:
+            kn.NenTang("http://nas:3000", "thu", "dung", transport=httpx.MockTransport(mat_mang)).goi("GET", "/api/projects")
+        self.assertEqual(e.exception.ma, "khong_toi_duoc")
+        self.assertIn("địa chỉ mới", e.exception.thong_bao)
+
+
 if __name__ == "__main__":
     unittest.main()
 

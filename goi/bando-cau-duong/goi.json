@@ -4,7 +4,7 @@
   "skill": "bando-cau-duong",
   "pip": [],
   "import": ["httpx", "mcp"],
-  "phien_ban": "0.2.0",
+  "phien_ban": "0.3.0",
   "kiem_tra": "scripts/bando_setup.py status",
   "mcp": {
     "bando": {

@@ -35,7 +35,8 @@ def _khop(q: str, s: str) -> bool:
 
 def _loi(e: Exception) -> dict:
     if isinstance(e, kn.LoiNenTang):
-        goi_y = {"chua_khai": "Nhờ người dùng vào Cài đặt › Plugins › Bản đồ Cầu Đường › Khai kết nối. KHÔNG hỏi mật khẩu trong khung chat.",
+        khai = "Nhờ người dùng vào Cài đặt › Plugins › Bản đồ Cầu Đường › Khai kết nối. KHÔNG hỏi mật khẩu trong khung chat."
+        goi_y = {"chua_khai": khai, "da_chuyen": khai,
                  "sai_mat_khau": "Mật khẩu đã đổi? Nhờ người dùng Ngắt kết nối rồi Khai kết nối lại trong Cài đặt › Plugins.",
                  "khong_quyen": "Tài khoản của người dùng không có quyền việc này trên nền tảng; không thử cách khác."}.get(e.ma)
         return {"loi": e.thong_bao, "ma": e.ma, **({"goi_y": goi_y} if goi_y else {})}

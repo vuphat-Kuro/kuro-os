@@ -11,6 +11,11 @@ Kuro nói chuyện với nền tảng qua MCP `bando`, bằng **tài khoản n�
 
 - Gọi `ket_noi_trang_thai` khi chưa chắc đã kết nối, hoặc khi công cụ khác báo lỗi kết nối.
 - `chua_khai`: chỉ người dùng vào **Cài đặt › Plugins › Bản đồ Cầu Đường › Khai kết nối**. Hộp khai mở trên máy, mật khẩu mã hoá theo tài khoản Windows.
+- Khai gì: **địa chỉ Cổng làm việc chung** và **tài khoản Cổng** (mã nhân viên, mật khẩu Cổng). Gói tự nhận biết địa chỉ là Cổng hay Bản đồ chạy riêng;
+  Bản đồ chưa nối Cổng thì nhập địa chỉ và tài khoản Bản đồ như trước.
+- `da_chuyen`: Bản đồ đã chuyển sang đăng nhập qua Cổng. Đọc câu báo (có địa chỉ Cổng) rồi chỉ người dùng Khai kết nối lại bằng địa chỉ đó và tài khoản Cổng.
+- `doi_mat_khau`: người dùng phải tự đăng nhập Cổng trên trình duyệt để đổi mật khẩu; Kuro không đổi hộ.
+- `chua_mo`, `cho_ghep`, `cong_ngung`, `qua_nhieu_lan`: đọc nguyên lý do; việc mở Bản đồ, ghép tài khoản, giao quyền do quản trị làm, Kuro không làm thay. Không thử lại liên tục.
 - **KHÔNG BAO GIỜ** hỏi, nhận, nhắc lại mật khẩu trong khung chat.
 - Đổi máy chủ: Plugins › Ngắt kết nối rồi Khai kết nối, sửa địa chỉ (thông tin cũ điền sẵn).
 - `sai_mat_khau`, `bi_khoa`, `ban_cu`, `khong_toi_duoc`: đọc nguyên lý do tiếng Việt cho người dùng; không thử lại liên tục (nền tảng khoá 15 phút sau 5 lần sai).
