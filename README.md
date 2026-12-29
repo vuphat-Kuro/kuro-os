@@ -53,7 +53,7 @@ Kuro chạy trên máy của bạn và trả lời tiếng Việt. Giao diện l
 
 Gửi ảnh vào khung chat kèm câu có chữ **"diễn hoạ"** (hoặc "render"), ví dụ "diễn hoạ thành nhà phố 3 tầng, mặt tiền
 kính, buổi chiều". Kuro vẽ **2 phương án** ảnh thật giữ đúng nét bản vẽ, hiện ngay trong chat và lưu vào
-`<dự án>/dien-hoa/`. Dùng được với mọi AI; bản vẽ không gửi ra Internet (chỉ câu mô tả được gửi cho AI để dịch).
+`<dự án>/dien-hoa/` (dự án có `03_KET_QUA` thì trong `03_KET_QUA/dien-hoa/`). Dùng được với mọi AI; bản vẽ không gửi ra Internet (chỉ câu mô tả được gửi cho AI để dịch).
 
 - **Loại ảnh** Kuro tự nhận theo câu chữ: mặc định là bản vẽ nét; có "hiện trạng" hoặc "ảnh chụp" thì là ảnh chụp
   công trình; có "mô hình", "3D", "Revit", "BIM" thì là ảnh mô hình.

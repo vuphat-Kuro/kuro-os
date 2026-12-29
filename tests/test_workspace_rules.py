@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TMP = tempfile.mkdtemp()
 os.environ["KURO_STATE_DIR"] = TMP
@@ -114,6 +115,29 @@ class WorkspaceRulesTest(unittest.TestCase):
         self.assertEqual(workspace_rules.attachments_dir(ws), ws / ".attachments")
         (ws / "02_KURO_XU_LY").mkdir()
         self.assertEqual(workspace_rules.attachments_dir(ws), ws / "02_KURO_XU_LY" / ".attachments")
+
+    def test_tinh_python_script_inside_xu_ly(self):
+        import calc
+        ws = self.tmp / "DU_AN_TINH"
+        ws.mkdir()
+        self.client.post("/api/workspaces/open", json={"path": str(ws)})
+        self.client.post("/api/workspaces/rules", json={"mode": "standard"})
+        self.assertTrue(calc.run_python("print(1)").startswith("[OK]"))
+        self.assertEqual(len(list((ws / "02_KURO_XU_LY" / "tinh-toan").glob("*.py"))), 1)
+        self.assertFalse((ws / "tinh-toan").exists())
+
+    def test_agent_pkttc_storage_wins_over_project_rules(self):
+        ws = self.tmp / "DU_AN_PKTTC"
+        ws.mkdir()
+        cau = "AGENT CÓ NƠI LƯU RIÊNG"
+        with mock.patch.object(config, "KHO_MANG_DUOC_PHEP", [r"\\may\Public\NGHIA"]):
+            p = self.prompt(ws)
+            self.assertLess(p.index("NƠI LƯU KẾT QUẢ BẮT BUỘC"), p.index(cau))
+            (ws / RF).write_text("- Kết quả lưu vào XUAT/\n", encoding="utf-8")
+            p = self.prompt(ws)
+            self.assertLess(p.index("XUAT/"), p.index(cau))
+        with mock.patch.object(config, "KHO_MANG_DUOC_PHEP", []):   # máy không có vùng ngoại lệ: kho mạng vẫn chỉ đọc
+            self.assertNotIn(cau, self.prompt(ws))
 
 
 if __name__ == "__main__":

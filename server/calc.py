@@ -1,7 +1,8 @@
 """Tool tinh_python: tính toán bằng code thật thay vì để model tự nhẩm.
 
 Chạy đoạn Python trong tiến trình riêng của venv Kuro (có sẵn thư viện kỹ thuật trong
-requirements-ky-thuat.txt). Mỗi lần chạy lưu script vào <dự án đang mở>/tinh-toan/ để soát lại về sau.
+requirements-ky-thuat.txt). Mỗi lần chạy lưu script vào <dự án đang mở>/tinh-toan/ để soát lại về sau
+(dự án có 02_KURO_XU_LY thì vào 02_KURO_XU_LY/tinh-toan/).
 """
 import asyncio
 import json
@@ -17,6 +18,7 @@ import kho
 import tien_do as tien_do_mod
 import bo_nao
 import giao_viec
+import workspace_rules
 
 TIMEOUT_S = 120
 OUT_MAX = 20_000
@@ -25,7 +27,7 @@ DESC = (
     "Chạy Python để TÍNH TOÁN chính xác, dùng cho MỌI con số kỹ thuật (không tự nhẩm). Có sẵn: pint (đơn vị), "
     "numpy, scipy, pandas, sectionproperties (đặc trưng tiết diện), concreteproperties (tiết diện BTCT), "
     "PyNiteFEA (phân tích khung), shapely, ezdxf, openpyxl, python-docx, pdfplumber, ifcopenshell. "
-    "In kết quả bằng print(), kèm đơn vị. Thư mục làm việc là tinh-toan/ trong dự án đang mở. Giới hạn 120 giây."
+    "In kết quả bằng print(), kèm đơn vị. Thư mục làm việc là tinh-toan/ trong dự án đang mở (dự án có 02_KURO_XU_LY thì là 02_KURO_XU_LY/tinh-toan/). Giới hạn 120 giây."
 )
 
 
@@ -35,7 +37,7 @@ def run_python(code: str, muc_dich: str = "") -> str:
     if config.xoa_tren_kho_mang(code):
         return config.TU_CHOI_XOA_KHO
     ws = engine.active_workspace_dir()
-    d = (config.STATE if config.la_kho_mang(ws) else ws) / "tinh-toan"   # dự án trên kho mạng (chỉ đọc): script lưu ở máy
+    d = (config.STATE if config.la_kho_mang(ws) else workspace_rules.thu_muc_xu_ly(ws)) / "tinh-toan"   # dự án trên kho mạng (chỉ đọc): script lưu ở máy
     d.mkdir(parents=True, exist_ok=True)
     f = d / f"{datetime.now():%Y%m%d-%H%M%S-%f}.py"
     f.write_text((f"# {muc_dich}\n" if muc_dich else "") + code, encoding="utf-8")
@@ -97,7 +99,7 @@ async def chay_ma_kho(args):
 @tool("dien_hoa", "Diễn hoạ ảnh thật từ bản vẽ nét, ảnh chụp hiện trạng hoặc ảnh mô hình 3D/BIM (ComfyUI + RealVisXL "
       "+ ControlNet Union SDXL chạy trên máy, không gửi bản vẽ ra ngoài). anh: đường dẫn ảnh (tuyệt đối hoặc trong dự án "
       "đang mở); mo_ta: công trình, vật liệu, cảnh quan, ánh sáng (tiếng Việt được); che_do: net | anh | 3d. Ra 2 phương "
-      "án trong <dự án>/dien-hoa/. Mất 1-3 phút.", {"anh": str, "mo_ta": str, "che_do": str})
+      "án trong <dự án>/dien-hoa/ (dự án có 03_KET_QUA thì trong 03_KET_QUA/dien-hoa/). Mất 1-3 phút.", {"anh": str, "mo_ta": str, "che_do": str})
 async def dien_hoa_tool(args):
     import engine   # nhập muộn: engine nhập calc
     ws = engine.active_workspace_dir()

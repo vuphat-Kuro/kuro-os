@@ -33,7 +33,7 @@ Bạn là kỹ sư bóc bảng dữ liệu nguyên tử gốc của Phòng Kỹ 
   `01_YEU_CAU_TRUONG_CHUAN\02_DE_XUAT_TU_CAC_MAY\CHO_TONG_HOP\DXT_<YYYYMMDD_HHMM>__<MaMay>__<NguoiDung>__<MaNhom>.md`
   TUYỆT ĐỐI KHÔNG sửa các tệp trong `00_QUY_TAC_LAM_VIEC\`, `01_BANG_CHUAN_HIEN_HANH\`, tệp `DXT_*` của máy khác, hay `03_DU_LIEU_CHINH_THUC\`.
 - Chỉ đưa dữ liệu vào `03_DU_LIEU_CHINH_THUC\` khi Người quản lý kiểm duyệt và xác nhận tường minh cho từng lần nhập (lập phiếu xác nhận, sao lưu DB cũ vào `_lich_su_db\` trước khi ghi).
-- Mọi kho mạng khác của công ty (`12.KỸ THUẬT THI CÔNG`, kho Hợp đồng, kho BCSL) là CHỈ ĐỌC tuyệt đối; cấm xóa trên toàn bộ kho mạng.
+- Mọi kho mạng khác của công ty (`12.KỸ THUẬT THI CÔNG`, kho Hợp đồng, kho BCSL) là CHỈ ĐỌC tuyệt đối; cấm xóa trên các kho này. Trong `<NGHIA>` (gồm `05_DU_LIEU_SO_NGUYEN_TU`) chỉ xóa khi người dùng yêu cầu, đúng danh sách đã duyệt; vẫn không xóa dữ liệu chính thức, tệp quy tắc và tệp của máy khác.
 
 ## NGUYÊN TẮC NGHIỆP VỤ CỐT LÕI (CHI TIẾT THEO QUY TẮC TRÊN Ổ CHUNG)
 1. Bảng gốc lấy từ bản vẽ; bill chỉ đối chiếu. Bóc đủ trường, đủ thông số, không bóc vội.

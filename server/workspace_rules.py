@@ -69,10 +69,15 @@ def read_rules(ws_dir: Path, max_chars: int = 12000) -> str:
         return ""
 
 
-def attachments_dir(ws_dir: Path) -> Path:
-    """Nơi lưu tệp đính kèm chat: trong 02_KURO_XU_LY nếu dự án có thư mục đó, để gốc dự án chỉ còn 3 thư mục."""
+def thu_muc_xu_ly(ws_dir: Path) -> Path:
+    """Nơi Kuro đặt tệp tự sinh: 02_KURO_XU_LY nếu dự án có thư mục đó (gốc dự án chỉ còn 3 thư mục), không thì gốc dự án."""
     xu_ly = Path(ws_dir) / "02_KURO_XU_LY"
-    return (xu_ly if xu_ly.is_dir() else Path(ws_dir)) / ".attachments"
+    return xu_ly if xu_ly.is_dir() else Path(ws_dir)
+
+
+def attachments_dir(ws_dir: Path) -> Path:
+    """Nơi lưu tệp đính kèm chat."""
+    return thu_muc_xu_ly(ws_dir) / ".attachments"
 
 
 def _chuyen_ban_cu(ws: Path, saved: str | None):
@@ -185,6 +190,13 @@ def build_workspace_rules_prompt(ws_dir: Path, ws_cfg: dict | None = None) -> st
             "- KHO DỮ LIỆU CÔNG TY (UNC): Các kho mạng chung như `\\\\phuongthanhtranconsin.data.com\\12.KỸ THUẬT THI CÔNG` và các kho hợp đồng CHỈ là nơi lưu trữ, tra cứu hồ sơ (READ-ONLY), "
             "TUYỆT ĐỐI KHÔNG tự ý lưu kết quả, tạo tệp tạm, ghi đè hoặc xóa trên kho mạng chung này (trừ các thư mục ngoại lệ được phép đủ quyền nêu ngay sau). "
             f"Ngoại lệ được phép đủ quyền (đọc, tạo, sửa, đổi tên, di chuyển, xóa): {ds}."
+        )
+        parts.append(
+            "- AGENT CÓ NƠI LƯU RIÊNG (nhóm `Việc thường xuyên PKTTC`): nếu vai trò chuyên môn của phiên này quy định nơi lưu "
+            "trong các thư mục ngoại lệ trên (vùng nháp, vùng chờ duyệt, kho dự án) thì lưu nháp và kết quả ĐÚNG theo vai trò đó, "
+            "ưu tiên hơn mọi quy tắc nơi lưu của thư mục dự án và của Kuro nêu ở trên. Riêng script `tinh_python` tự lưu ở thư mục dự án "
+            "thì để nguyên. Không truy cập được thư mục ngoại lệ thì hỏi người dùng nơi lưu tạm, không tự chọn chỗ khác. "
+            "Vai trò không quy định nơi lưu riêng thì theo quy tắc của thư mục dự án."
         )
     else:
         parts.append(

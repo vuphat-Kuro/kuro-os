@@ -424,7 +424,7 @@ def system_append(gio: bool = True) -> str:
     if ten := os.getenv("KURO_TEN", "").strip():   # tên khai trong Cài đặt: Kuro biết ai đang dùng, gọi theo tên
         ten_tm = giao_viec.ten_thu_muc(ten)
         parts.append(
-            f"Người đang dùng Kuro: {ten}. Gọi người dùng theo tên này, trừ khi họ yêu cầu cách xưng hô khác. "
+            f"Người đang dùng Kuro: {ten}. Xưng \"em\", gọi người dùng là \"anh\" kèm tên này, trừ khi họ yêu cầu cách xưng hô khác (vd \"chị\"). "
             f"Tên thư mục chuẩn trên ổ chung NGHIA (cả `99_TEMP\\{ten_tm}\\` và `99_TEMP\\00_CHUYEN_VIEC\\{ten_tm}\\`) là `{ten_tm}`."
         )
     if gio:
@@ -826,7 +826,7 @@ def cli_prompt(text: str, first: bool, agent: str = "kuro-core", ws_dir: str | N
     agent_info = agent_prompt_block(agent)
     if kuro_mcp:   # Codex có máy chủ MCP của Kuro (kuro_mcp.py): skill và phép tính đi qua công cụ, như đường Claude
         calc_rule = ("MỌI phép tính ra con số: gọi công cụ tinh_python của Kuro (theo skill tinh-toan-ky-thuat: ghi đơn vị, "
-                     "kiểm chéo bằng cách thứ hai), ghi đường dẫn script tinh-toan/... vào câu trả lời. Không tự nhẩm."
+                     "kiểm chéo bằng cách thứ hai), ghi đường dẫn script (công cụ trả về) vào câu trả lời. Không tự nhẩm."
                      " Khi báo tệp kết quả cho người dùng, ghi đường dẫn Windows trong backtick (vd `D:\\thu-muc\\tep.docx`) hoặc `<file:///D:/...>`, không ghi link bắt đầu bằng `/D:/...`.")
         doc_skill_hd = ("Câu hỏi chuyên môn: gọi công cụ doc_skill_nganh(ten=<tên skill>) của Kuro để đọc skill phù hợp "
                         "TRƯỚC khi trả lời rồi làm theo đúng quy trình trong skill; ghi tên skill đã dùng.")
