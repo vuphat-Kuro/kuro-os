@@ -1,5 +1,12 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.17] - 2026-12-30
+- **Sửa danh sách "đổi" cộng sự không đọc được ở nền tối:**
+  - Nguyên nhân: bản 1.10.16 ép chữ trong danh sách thả xuống thành màu đen, trong khi ở nền tối trình duyệt vẽ danh sách nền tối, nên chữ chìm vào nền.
+  - Chữ trong danh sách giờ theo màu chữ của giao diện: nền tối chữ sáng, nền sáng chữ tối. Ô chọn ở trang Sổ tay bị cùng lỗi, sửa luôn.
+  - **Người dùng cần làm:** cập nhật Kuro rồi mở lại.
+  - **Kiểm thử:** đo màu trình duyệt tính ra ở cả hai nền; `tests.test_soat_ui` 15 bài đạt. Chưa nhìn tận mắt danh sách khi mở ra.
+
 ## [1.10.16] - 2026-12-30
 - **Đọc PDF bản vẽ chính xác hơn: công cụ phóng to trả thêm chữ và số máy đọc được (OCR):**
   - Nguyên nhân: bản vẽ CAD in ra PDF có số kích thước là nét vẽ và bảng khối lượng là ảnh, nên không trích được thành chữ. AI phải nhìn ảnh để đọc số, có lúc nhầm, anh em phải làm 1 - 2 lần mới đúng.
