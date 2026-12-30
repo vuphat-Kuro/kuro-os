@@ -539,6 +539,12 @@ function buildProcessingHtml(label, tools = []) {
   return `<div class="kuro-thinking-box"><div class="kuro-thinking-row"><span class="kuro-thinking-dots"><i></i><i></i><i></i></span><span class="kuro-thinking-label">${safeLabel}</span></div>${toolsHtml}</div>`;
 }
 
+// Bấm vào dòng "Đang..." để xem/ẩn danh sách công cụ đã gọi (mặc định ẩn ở mọi chế độ, cả trình duyệt lẫn app)
+if ($("log")) $("log").addEventListener("click", (e) => {
+  const box = e.target.closest && e.target.closest(".kuro-thinking-box");
+  if (box) box.classList.toggle("mini-expanded");
+});
+
 function ensureProcessingBotEl(sessData, agentName, label) {
   if (!sessData) return null;
   if (!sessData.tools) sessData.tools = [];
@@ -8848,16 +8854,6 @@ function initKuroFloatingMode() {
       }
     });
   });
-
-  // Bấm vào dòng xử lý tool thu gọn trong chế độ Mini để xem/ẩn chi tiết tool
-  const logEl = $("log");
-  if (logEl) {
-    logEl.addEventListener("click", (e) => {
-      if (_kuroFloatingMode !== "mini") return;
-      const box = e.target && e.target.closest ? e.target.closest(".kuro-thinking-box") : null;
-      if (box) box.classList.toggle("mini-expanded");
-    });
-  }
 
   // Nút ẩn/hiện Kuro pet trên thanh trên cùng; máy không tạo được pet thì nút ẩn
   const btnPet = $("btn-pet");

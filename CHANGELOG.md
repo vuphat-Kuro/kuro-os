@@ -1,5 +1,13 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.18] - 2026-12-30
+- **Ẩn hàng ô công cụ dưới câu trả lời đang chạy:**
+  - Trước: mỗi lần AI gọi công cụ, dưới câu trả lời hiện thêm một ô tên kỹ thuật (`Kuro mở PDF`, `mcp__kuro__phong_to_pdf`...), gây rối.
+  - Giờ chỉ còn một dòng "Đang sử dụng công cụ: ..." để biết Kuro vẫn đang chạy. Bấm vào dòng đó để xem danh sách công cụ đã gọi, bấm lần nữa để ẩn.
+  - Áp dụng cho cả trình duyệt lẫn cửa sổ app (trước đây bấm để xem chỉ có ở chế độ thu nhỏ của app).
+  - **Người dùng cần làm:** cập nhật Kuro rồi mở lại.
+  - **Kiểm thử:** thử trên trình duyệt: ẩn lúc đầu, bấm thì hiện, bấm lại thì ẩn; `tests.test_soat_ui`, `tests.test_core` 105 bài đạt. Chưa thử trong cửa sổ app và chế độ thu nhỏ.
+
 ## [1.10.17] - 2026-12-30
 - **Sửa danh sách "đổi" cộng sự không đọc được ở nền tối:**
   - Nguyên nhân: bản 1.10.16 ép chữ trong danh sách thả xuống thành màu đen, trong khi ở nền tối trình duyệt vẽ danh sách nền tối, nên chữ chìm vào nền.

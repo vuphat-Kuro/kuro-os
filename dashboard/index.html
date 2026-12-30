@@ -4556,10 +4556,12 @@
     40% { opacity: 1; transform: scale(1.15); }
   }
   .kuro-thinking-tools {
-    display: flex;
+    display: none;   /* danh sách công cụ đã gọi: ẩn cho gọn, bấm vào dòng "Đang..." để xem */
     flex-wrap: wrap;
     gap: 6px;
   }
+  .kuro-thinking-box.mini-expanded .kuro-thinking-tools { display: flex; }
+  .kuro-thinking-row { cursor: pointer; }
   .kuro-thinking-tools .tool {
     margin: 0;
     font-size: 11px;
