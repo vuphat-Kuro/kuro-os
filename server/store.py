@@ -39,6 +39,7 @@ def init() -> None:
         "ALTER TABLE sessions ADD COLUMN usage_json TEXT DEFAULT '{}'",
         # 1 = ghim cộng sự (chọn tay, phiên cũ, Telegram, lịch hẹn); 0 = Kuro tự chọn nên được tự đổi giữa chừng (specs/014)
         "ALTER TABLE sessions ADD COLUMN agent_tay INTEGER DEFAULT 1",
+        "ALTER TABLE sessions ADD COLUMN parent TEXT DEFAULT ''",   # mã phiên mẹ; rỗng = phiên thường (specs/015)
         "ALTER TABLE messages ADD COLUMN provider TEXT DEFAULT ''",
         "ALTER TABLE messages ADD COLUMN meta TEXT DEFAULT ''",   # {"tien_do": [...], "giay": n} (specs/007)
     ):
@@ -206,6 +207,12 @@ def set_agent_tay(sid: str, tay: bool) -> None:
     _q("UPDATE sessions SET agent_tay=? WHERE id=?", (int(tay), sid))
 
 
+def dat_parent(sid: str, parent: str) -> None:
+    """Ghi phiên mẹ của một phiên con (specs/015). Chỉ gọi lúc tạo phiên nên không thành vòng; mẹ không có thì bỏ qua."""
+    if parent and parent != sid and get(parent):
+        _q("UPDATE sessions SET parent=? WHERE id=?", (parent, sid))
+
+
 def set_provider(sid: str, provider: str) -> None:
     _q("UPDATE sessions SET provider=?, updated=? WHERE id=?", ((provider or "").strip(), time.time(), sid))
 
@@ -228,6 +235,7 @@ def set_title(sid: str, title: str) -> str:
 def delete_session(sid: str) -> None:
     _q("DELETE FROM messages WHERE session_id=?", (sid,))
     _q("DELETE FROM sessions WHERE id=?", (sid,))
+    _q("UPDATE sessions SET parent='' WHERE parent=?", (sid,))   # phiên con trồi lên thành phiên thường (specs/015)
 
 
 def replace_messages(sid: str, new_messages: list[dict]) -> None:
@@ -257,7 +265,7 @@ def sessions(limit: int = 100, agent: str | None = None, workspace: str | None =
         args.append(norm_ws)
 
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-    sql = f"SELECT id,title,updated,agent,agent_tay,workspace,model,provider,claude_id FROM sessions {where} ORDER BY updated DESC LIMIT ?"
+    sql = f"SELECT id,title,updated,agent,agent_tay,parent,workspace,model,provider,claude_id FROM sessions {where} ORDER BY updated DESC LIMIT ?"
     args.append(limit)
     rows = _q(sql, tuple(args))
     for r in rows:

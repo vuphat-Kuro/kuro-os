@@ -1,5 +1,15 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.19] - 2026-12-30
+- **Phiên con, giai đoạn 1: cột trái xếp thành cây và nút "Tách phiên con" (specs/015):**
+  - Rê chuột vào một phiên, bấm nút "Tách phiên con" (cạnh nút đổi tên, xoá): Kuro mở phiên mới, gõ việc rồi gửi là phiên đó nằm ngay dưới phiên mẹ, dùng cùng bộ não và model với phiên mẹ.
+  - Phiên con thụt dưới phiên mẹ, phiên cháu thụt thêm một cấp (tối đa 2 cấp). Phiên mẹ có mũi tên gập/mở, Kuro nhớ trạng thái gập sau khi tải lại.
+  - Xoá phiên mẹ thì phiên con thành phiên thường, không mất dữ liệu. Lúc tìm kiếm danh sách hiện phẳng như cũ.
+  - Phiên cũ không đổi: cơ sở dữ liệu chỉ thêm cột `parent`.
+  - Chưa có (giai đoạn 2, 3): AI gợi ý phiên con bằng thẻ, tự mở khi người dùng nói "tách phiên riêng", giới hạn 3 phiên con chạy cùng lúc, dòng báo về phiên mẹ.
+  - **Người dùng cần làm:** cập nhật Kuro rồi mở lại.
+  - **Kiểm thử:** 284 bài test đạt; thử thật trên trình duyệt với Codex (tách, hỏi, tải lại, gập/mở, xoá phiên mẹ, nền sáng, nền tối, màn hình điện thoại). Chưa thử trên cửa sổ app, chưa thử tách từ phiên của dự án khác, chưa chạy thật với agy và bộ não API.
+
 ## [1.10.18] - 2026-12-30
 - **Ẩn hàng ô công cụ dưới câu trả lời đang chạy:**
   - Trước: mỗi lần AI gọi công cụ, dưới câu trả lời hiện thêm một ô tên kỹ thuật (`Kuro mở PDF`, `mcp__kuro__phong_to_pdf`...), gây rối.

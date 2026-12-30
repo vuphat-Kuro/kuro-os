@@ -3683,6 +3683,7 @@ async def ws(sock: WebSocket):
             if not existing_sess:
                 if gui_agent in ("", "auto"):
                     store.set_agent_tay(sid, False)   # Kuro tự chọn thì các lượt sau được tự đổi theo câu hỏi (specs/014)
+                store.dat_parent(sid, str(req.get("parent") or ""))   # phiên con (specs/015): chỉ ghi lúc tạo phiên
             elif agent != (existing_sess.get("agent") or "kuro-core"):
                 doi_tu = existing_sess.get("agent") or "kuro-core"
                 store.set_agent(sid, agent)

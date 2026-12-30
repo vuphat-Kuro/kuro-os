@@ -78,7 +78,7 @@ class SoatBangNode(unittest.TestCase):
     def test_su_kien_session_khong_keo_may_khac_doi_phien(self):
         khoi = _doan('if (m.type === "session") {', "if (m.provider !== undefined)")
         kq = _node("""
-let session, busy, selectedAgent = "kuro", runningSessions;
+let session, busy, selectedAgent = "kuro", runningSessions, currentSessions = [{ id: "B" }];
 function updateSendButtonState() {}
 function xl(m) {""" + khoi + """ return "doi"; }
 function thu(phien, khoa) {
@@ -346,7 +346,7 @@ let currentSessions = [
 """ + _doan("// specs/014: cột trái hiện hội thoại của mọi cộng sự, gom theo dự án (thư mục làm việc)\n",
             "async function loadSessions(agentSlug) {")
             + _doan("// Gom hội thoại theo dự án: dự án đang mở đứng đầu và mở sẵn, dự án khác thu gọn; bấm tên dự án để thu/mở\n",
-                    "function getProviderShort") .split("function createSessionItem(s) {")[0] + """
+                    "function getProviderShort") .split("function createSessionItem(")[0] + """
 const ve = () => hop.con.map((x) => x.phien || ("[" + x.innerHTML.replace(/<[^>]+>/g, " ").trim().replace(/\\s+/g, " ") + (x.className.includes("dong") ? " dong" : "") + "]"));
 (async () => {
   const out = {};
@@ -368,6 +368,52 @@ const ve = () => hop.con.map((x) => x.phien || ("[" + x.innerHTML.replace(/<[^>]
         # chỉ chuyển thư mục khi hội thoại thuộc dự án khác, và không tự tạo thư mục đã mất
         self.assertEqual(kq["goiDoi"], [["d:/duan/b", "Cầu B", False]])
         self.assertEqual(kq["mo"], ["a1", "b1", "k1"])
+
+    @unittest.skipUnless(NODE, "máy không có node")
+    def test_cay_phien_con(self):
+        """specs/015: phiên con nằm dưới phiên mẹ cùng dự án, gập được; mồ côi, khác dự án, đang tìm kiếm thì hiện phẳng."""
+        kq = _node("""
+const kho = {};
+const localStorage = { getItem: (k) => kho[k] || null, setItem: (k, v) => { kho[k] = v; } };
+const hop = { con: [], appendChild(x) { this.con.push(x); } };
+Object.defineProperty(hop, "innerHTML", { set(v) { this.con = []; }, get() { return ""; } });
+const tim = { value: "" };
+function $(id) { return id === "sessions" ? hop : tim; }
+const document = { createElement: () => ({ setAttribute() {} }) };
+function kuroIcon() { return ""; }
+function escapeHtml(x) { return x; }
+function createSessionItem(s, cap, soCon) { return { phien: s.id + ":" + (cap || 0) + ":" + (soCon || 0) }; }
+let currentWorkspace = { path: "d:/duan/a", name: "A" }, recentWorkspaces = [];
+let currentSessions = [
+  { id: "con2", title: "con hai", workspace: "d:/duan/a", parent: "me" },
+  { id: "khac", title: "khác dự án", workspace: "d:/duan/b", parent: "me" },
+  { id: "chat", title: "chắt", workspace: "d:/duan/a", parent: "chau" },
+  { id: "me", title: "mẹ", workspace: "d:/duan/a", parent: "" },
+  { id: "chau", title: "cháu", workspace: "d:/duan/a", parent: "con1" },
+  { id: "moCoi", title: "mồ côi", workspace: "d:/duan/a", parent: "da-xoa" },
+  { id: "con1", title: "con một", workspace: "d:/duan/a", parent: "me" },
+  { id: "cu", title: "phiên cũ", workspace: "d:/duan/a" },
+];
+""" + _doan("// specs/014: cột trái hiện hội thoại của mọi cộng sự, gom theo dự án (thư mục làm việc)\n",
+            "async function lamMoiDanhSachPhien() {")
+            + _doan("// Gom hội thoại theo dự án: dự án đang mở đứng đầu và mở sẵn, dự án khác thu gọn; bấm tên dự án để thu/mở\n",
+                    "// Mở hội thoại; hội thoại thuộc dự án khác") + """
+const ve = () => hop.con.filter((x) => x.phien).map((x) => x.phien);
+const out = {};
+renderSessionList(); out.cay = ve();
+phienConDong = { con1: true }; renderSessionList(); out.gap = ve();
+phienConDong = {}; tim.value = "ch"; renderSessionList(); out.tim = ve();
+console.log(JSON.stringify(out));
+""")
+        # mẹ rồi các con theo thứ tự mới dùng trước; cấp 3 vẫn vẽ (giao diện tự giới hạn thụt 2 cấp); dự án B đang thu gọn
+        self.assertEqual(kq["cay"], ["me:0:2", "con2:1:0", "con1:1:1", "chau:2:1", "chat:3:0", "moCoi:0:0", "cu:0:0"])
+        self.assertEqual(kq["gap"], ["me:0:2", "con2:1:0", "con1:1:1", "moCoi:0:0", "cu:0:0"])
+        self.assertEqual(kq["tim"], ["chat:0:0", "chau:0:0"])
+        # nút tách phiên con: không tạo phiên rỗng, câu hỏi đầu gửi kèm mã phiên mẹ rồi quên ngay
+        self.assertIn("parent: session ? undefined : (phienMeCho || undefined)", _ham("function sendChatMessage(displayText, promptToSend) {"))
+        self.assertIn('phienMeCho = "";', _ham("function newSession() {"))
+        self.assertIn("btn-tach-phien", _ham("function createSessionItem(s, cap = 0, soCon = 0) {"))
+        self.assertIn("body .session-item.cap-2 { margin-left: 28px; }", self.HTML)
 
     @unittest.skipUnless(NODE, "máy không có node")
     def test_cot_trai_ba_khung(self):

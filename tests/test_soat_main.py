@@ -269,6 +269,28 @@ class SoatMainApi(unittest.TestCase):
             w.send_json({"type": "stop", "session": sid})
             doi(w, "turn_stopped")
 
+    def test_cau_hoi_dau_kem_parent(self):
+        """specs/015: phiên mới gửi kèm mã phiên mẹ thì thành phiên con; phiên đã có thì không đổi mẹ."""
+        async def chat_gia(*_a, **_k):
+            return "xong"
+
+        def doi(w, loai):
+            while True:
+                m = w.receive_json()
+                if m.get("type") == loai:
+                    return m
+
+        me = store.ensure(None, title="mẹ")
+        with mock.patch.object(engine, "chat", chat_gia), \
+                self.client.websocket_connect("ws://127.0.0.1:7788/ws") as w:
+            w.send_json({"text": "việc con", "parent": me})
+            con = doi(w, "session")["id"]
+            doi(w, "session_saved")
+            w.send_json({"text": "câu 2", "session": me, "parent": con})
+            doi(w, "session_saved")
+        self.assertEqual(store.get(con)["parent"], me)
+        self.assertEqual(store.get(me)["parent"], "")
+
     def test_nen_phien_khong_chay_chong(self):
         trong = []
 
@@ -399,6 +421,29 @@ class CongSuChoLuot(unittest.TestCase):
         client.post(f"/api/sessions/{sid}/agent", json={"agent": "ky-su-qaqc"})
         self.assertEqual(store.get(sid)["agent_tay"], 1)
         self.assertEqual(store.get(store.ensure(None, title="phiên kiểu cũ"))["agent_tay"], 1)   # Telegram, lịch hẹn: ghim
+
+
+class PhienCon(unittest.TestCase):
+    """specs/015 giai đoạn 1: phiên con ghi mã phiên mẹ; xoá mẹ thì con thành phiên thường."""
+
+    def _ds(self):
+        return {s["id"]: s for s in store.sessions(limit=500, agent="all", workspace="all")}
+
+    def test_parent_luu_va_xoa_me(self):
+        store.init()
+        me, con, chau = (store.ensure(None, title=t) for t in ("mẹ", "con", "cháu"))
+        self.assertEqual(self._ds()[con]["parent"], "")     # phiên thường (và phiên cũ trước bản này): rỗng
+        store.dat_parent(con, me)
+        store.dat_parent(chau, con)
+        store.dat_parent(me, "khong-co")                    # mẹ không tồn tại: bỏ qua
+        store.dat_parent(me, me)                            # không tự làm mẹ mình
+        ds = self._ds()
+        self.assertEqual([ds[me]["parent"], ds[con]["parent"], ds[chau]["parent"]], ["", me, con])
+        client = TestClient(srv_main.app, base_url="http://127.0.0.1:7788", client=("127.0.0.1", 5000))
+        self.assertEqual(client.delete(f"/api/sessions/{me}").status_code, 200)
+        ds = self._ds()
+        self.assertNotIn(me, ds)
+        self.assertEqual([ds[con]["parent"], ds[chau]["parent"]], ["", con])   # con trồi lên, cháu vẫn dưới con
 
 
 if __name__ == "__main__":

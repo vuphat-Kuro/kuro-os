@@ -390,6 +390,7 @@ let agentTay = false;   // false: hội thoại mới để Kuro tự chọn c�
 function dangTuChon() { return !session && !agentTay; }
 let phienGhim = false;  // hội thoại đang mở đã ghim cộng sự (chọn tay): Kuro không tự đổi giữa chừng
 let currentSessions = [];
+let phienMeCho = "";    // "Tách phiên con" (specs/015): mã phiên mẹ gửi kèm câu hỏi đầu của phiên mới
 
 // Linh vật Kuro: Chibi kỹ sư robot đội mũ bảo hộ
 const MASCOT_SVG = `<svg viewBox="-100 -100 200 200" aria-hidden="true">
@@ -1597,6 +1598,8 @@ if (btnCollapseAll) {
 let luotTaiPhien = 0;
 let nhomDuAnDong = {};
 try { nhomDuAnDong = JSON.parse(localStorage.getItem("kuro_nhom_du_an_dong") || "{}") || {}; } catch (_) {}
+let phienConDong = {};   // mã phiên mẹ -> true khi người dùng gập các phiên con của nó (specs/015)
+try { phienConDong = JSON.parse(localStorage.getItem("kuro_phien_con_dong") || "{}") || {}; } catch (_) {}
 function khoaDuAn(p) { return (p || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase(); }
 function tenDuAn(p) {   // tên thật (đúng chữ hoa) lấy từ dự án đang mở và danh sách dự án gần đây; không có thì lấy tên thư mục
   const k = khoaDuAn(p);
@@ -1604,15 +1607,21 @@ function tenDuAn(p) {   // tên thật (đúng chữ hoa) lấy từ dự án đ
   return (biet && biet.name) || (p || "").replace(/\\/g, "/").replace(/\/+$/, "").split("/").pop() || "Chưa gắn dự án";
 }
 
-async function loadSessions(agentSlug) {
+// Tải lại danh sách và vẽ cột trái, KHÔNG đổi hội thoại đang xem. Trả false khi máy chủ lỗi hoặc đã có lượt tải mới hơn.
+async function lamMoiDanhSachPhien() {
   const luot = ++luotTaiPhien;
+  const res = await fetch("/api/sessions?agent=all&workspace=all&limit=300");
+  if (!res.ok) return false;
+  const ds = await res.json();
+  if (luot !== luotTaiPhien) return false;   // đã có lượt tải mới hơn: bỏ kết quả cũ
+  currentSessions = ds;
+  renderSessionList();
+  return true;
+}
+
+async function loadSessions(agentSlug) {
   try {
-    const res = await fetch("/api/sessions?agent=all&workspace=all&limit=300");
-    if (!res.ok) return;
-    const ds = await res.json();
-    if (luot !== luotTaiPhien) return;   // đã có lượt tải mới hơn: bỏ kết quả cũ
-    currentSessions = ds;
-    renderSessionList();
+    if (!(await lamMoiDanhSachPhien())) return;
     const hienTai = khoaDuAn(currentWorkspace && currentWorkspace.path);
     const cuaDuAn = currentSessions.filter((s) => khoaDuAn(s.workspace) === hienTai);
     if (!session && cuaDuAn.length > 0) {
@@ -1669,7 +1678,21 @@ function renderSessionList() {
       renderSessionList();
     };
     container.appendChild(dau);
-    if (!dong) g.ds.forEach((s) => container.appendChild(createSessionItem(s)));
+    if (dong) return;
+    // Cây phiên (specs/015): phiên con nằm dưới phiên mẹ cùng dự án; mẹ không có trong danh sách hoặc đang tìm kiếm thì hiện phẳng
+    const co = new Set(g.ds.map((s) => s.id));
+    const con = new Map();
+    const goc = g.ds.filter((s) => {
+      if (filter || !s.parent || !co.has(s.parent)) return true;
+      con.set(s.parent, [...(con.get(s.parent) || []), s]);
+      return false;
+    });
+    const ve = (s, cap) => {
+      const ds = con.get(s.id) || [];
+      container.appendChild(createSessionItem(s, cap, ds.length));
+      if (!phienConDong[s.id]) ds.forEach((c) => ve(c, cap + 1));
+    };
+    goc.forEach((s) => ve(s, 0));
   });
 }
 
@@ -1679,6 +1702,19 @@ async function moPhien(s) {
     await switchWorkspace(s.workspace, tenDuAn(s.workspace), false);
   }
   await openSession(s.id);
+}
+
+// Tách phiên con (specs/015): mở màn phiên mới; câu hỏi đầu gửi kèm mã phiên mẹ để máy chủ ghi quan hệ, không tạo phiên rỗng
+async function tachPhienCon(s) {
+  if (s.workspace && khoaDuAn(s.workspace) !== khoaDuAn(currentWorkspace && currentWorkspace.path)) {
+    await switchWorkspace(s.workspace, tenDuAn(s.workspace), false);
+  }
+  agentTay = false;
+  pendingSessionProvider = s.provider || "";   // phiên con dùng cùng bộ não và model với phiên mẹ, đổi được trước khi gửi
+  pendingSessionModel = s.model || "";
+  newSession();
+  phienMeCho = s.id;
+  $("q").placeholder = `Phiên con của "${(s.title || "").slice(0, 40)}": gõ việc cần làm... (Enter để gửi)`;
 }
 
 function formatSessionTime(ts) {
@@ -1796,9 +1832,9 @@ function startRenameSession(el, s) {
   input.onblur = () => commit();
 }
 
-function createSessionItem(s) {
+function createSessionItem(s, cap = 0, soCon = 0) {   // cap: cấp trong cây phiên (thụt tối đa 2 cấp); soCon: số phiên con
   const el = document.createElement("div");
-  el.className = "session-item" + (s.id === session ? " on" : "");
+  el.className = "session-item" + (s.id === session ? " on" : "") + (cap ? ` cap-${Math.min(cap, 2)}` : "") + (soCon ? " co-con" : "");
   el.setAttribute("data-sid", s.id);
   el.onclick = () => {
     if (el.classList.contains("editing")) return;
@@ -1817,7 +1853,10 @@ function createSessionItem(s) {
   const cs = s.agent && s.agent !== "kuro-core" ? agents.find((a) => a.slug === s.agent) : null;
   const tagCongSu = cs ? `<span class="session-agent-tag" title="${escapeHtml(cs.name)}">${escapeHtml(cs.name)}</span>` : "";
 
+  const dongCon = !!phienConDong[s.id];
+  const nutGap = soCon ? `<button class="btn-gap-phien${dongCon ? " dong" : ""}" type="button" title="${dongCon ? "Mở" : "Thu gọn"} ${soCon} phiên con" aria-expanded="${!dongCon}">${kuroIcon("ic-chevron-down", "ic-xs")}</button>` : "";
   el.innerHTML = `
+    ${nutGap}
     <div class="session-title" title="${safeTitle}">${safeTitle}</div>
     <div class="session-item-sub">
       <span class="session-time">${formatSessionTime(s.updated)}</span>
@@ -1826,6 +1865,7 @@ function createSessionItem(s) {
       ${runningBadge}
     </div>
     <div class="session-actions">
+      <button class="btn-tach-phien" type="button" title="Tách phiên con: mở phiên mới nằm dưới phiên này">${kuroIcon("ic-git-branch", "ic-xs")}</button>
       <button class="btn-rename-session" type="button" title="Đổi tên phiên này">${kuroIcon("ic-pencil", "ic-xs")}</button>
       <button class="btn-del-session" type="button" title="Xóa phiên này">${kuroIcon("ic-trash-2", "ic-xs")}</button>
     </div>
@@ -1839,6 +1879,17 @@ function createSessionItem(s) {
   el.querySelector(".btn-rename-session").onclick = (e) => {
     e.stopPropagation();
     startRenameSession(el, s);
+  };
+
+  el.querySelector(".btn-tach-phien").onclick = (e) => {
+    e.stopPropagation();
+    tachPhienCon(s);
+  };
+  if (soCon) el.querySelector(".btn-gap-phien").onclick = (e) => {
+    e.stopPropagation();
+    phienConDong[s.id] = !dongCon;
+    localStorage.setItem("kuro_phien_con_dong", JSON.stringify(phienConDong));
+    renderSessionList();
   };
 
   el.querySelector(".btn-del-session").onclick = async (e) => {
@@ -1859,6 +1910,7 @@ let _openSeq = 0;
 async function openSession(id, tuDongBo = false) {
   const seq = ++_openSeq;
   session = id;
+  phienMeCho = "";
   const phienMo = currentSessions.find((x) => x.id === id);
   if (phienMo && phienMo.agent && phienMo.agent !== selectedAgent) {   // danh sách chung mọi cộng sự: giao diện theo cộng sự của hội thoại
     selectedAgent = phienMo.agent;
@@ -1992,6 +2044,7 @@ async function openSession(id, tuDongBo = false) {
 // Tạo phiên mới
 function newSession() {
   session = null;
+  phienMeCho = "";
   updateActiveAgentUI();
   $("log").replaceChildren();
   renderSessionList();
@@ -2722,6 +2775,7 @@ function connect() {
       if (m.type === "session") {
         // Sự kiện phát cho MỌI máy: luôn chuyển __pending__ sang id thật (không rò trạng thái bận),
         // nhưng chỉ máy vừa tạo phiên mới (đang ở màn phiên trống) mới đổi phiên đang xem.
+        if (!currentSessions.some((s) => s.id === m.id)) lamMoiDanhSachPhien().catch(() => {});   // phiên mới (kể cả phiên con) hiện ngay ở cột trái
         const pending = runningSessions.get("__pending__");
         if (pending) {
           runningSessions.delete("__pending__");
@@ -3715,8 +3769,10 @@ function sendChatMessage(displayText, promptToSend) {
     provider: chosenProvider,
     model: chosenModel,
     thinking: currentThinkingMode,
-    attachments: sentAttachments
+    attachments: sentAttachments,
+    parent: session ? undefined : (phienMeCho || undefined)
   }));
+  phienMeCho = "";
 
   startSessionAutoSync(session);
 
