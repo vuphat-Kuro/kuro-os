@@ -34,6 +34,7 @@ import dinh_tuyen
 import giao_viec
 import config
 import goi
+import phien_con
 import store
 import tiet_kiem
 import token_stats
@@ -702,7 +703,7 @@ def options(claude_id: str | None, agent: str = "kuro-core", cwd: str | None = N
     tich = [t for t in config.ALLOWED_TOOLS if not t.startswith("mcp__")] + (["Skill"] if du_an_co_skill else []) + tool_agent
     if giu_tich is not None:
         tich = [t for t in tich if t in giu_tich]
-    append_text = system_append(gio=False) + extra + ws_note + DOC_TEP_LON + pm_mac_dinh + SKILL_NGANH.format(skills=skill_index(gon=True), thu_muc=(config.BRAIN / ".claude" / "skills").as_posix()) + tiet_kiem.huong_dan(shell) + mcp_goi_y
+    append_text = system_append(gio=False) + extra + ws_note + DOC_TEP_LON + pm_mac_dinh + SKILL_NGANH.format(skills=skill_index(gon=True), thu_muc=(config.BRAIN / ".claude" / "skills").as_posix()) + tiet_kiem.huong_dan(shell) + phien_con.loi_dan() + mcp_goi_y
     extra_args: dict[str, str | None] = {"strict-mcp-config": None}
     if os.name == "nt" and len(append_text) > 26000:
         # Tránh WinError 206 (CreateProcessW giới hạn 32.767 ký tự) khi agent chuyên trách có system prompt lớn
@@ -891,7 +892,7 @@ def cli_prompt(text: str, first: bool, agent: str = "kuro-core", ws_dir: str | N
     return (f"<huong_dan_kuro>\n{system_append()}{agent_info}{ws_note}{pm_mac_dinh}\n\n## Skill ngành\n{doc_skill_hd}{thu_muc_hd}\n{skill_index(gon=True)}"
             f"\n\n## Kho skill (specs/002)\nSkill trên không phủ việc thì tra kho 230 skill (DDC xây dựng, archify, "
             f"anatomy...): {kho_hd} Ghi tên skill và repo đã dùng. Dữ liệu giá CWICR cấm dùng thương mại: báo trước khi dùng.\n\n"
-            f"## Tính toán\n{calc_rule}{tiet_kiem.huong_dan(can_shell)}\n</huong_dan_kuro>\n\n"
+            f"## Tính toán\n{calc_rule}{tiet_kiem.huong_dan(can_shell)}{phien_con.loi_dan()}\n</huong_dan_kuro>\n\n"
             # nhắc lại sát câu hỏi: đặt giữa khối hướng dẫn dài thì Codex bỏ qua, tự nhẩm (thử 26/11/2026)
             + (QUY_TAC_KURO_MCP if kuro_mcp else (QUY_TAC_AGY_MCP if agy_mcp else "")) + "Câu hỏi của người dùng:\n" + text)
 
@@ -1443,11 +1444,15 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
     except asyncio.CancelledError:
         # Bấm Dừng: giữ phần đã trả lời, không thì tải lại trang là mất và lượt sau không ai biết AI đã nói gì
         if shown:
-            store.add(sid, "assistant", "".join(shown) + "\n\n[Đã dừng]", provider=chosen_provider, meta={"dung": True})
+            store.add(sid, "assistant", phien_con.tach("".join(shown))[0] + "\n\n[Đã dừng]", provider=chosen_provider, meta={"dung": True})
         raise
     finally:
         dinh_tuyen.NHOM_LUOT.reset(tok_nhom)
     answer = "".join(shown) or final
+    # Khối gợi ý phiên con (specs/015): luôn bỏ khỏi câu trả lời; công tắc tắt thì không vẽ thẻ
+    answer, de_xuat = phien_con.tach(answer)
+    if not phien_con.bat():
+        de_xuat = []
     if tep_tt.is_file() and store.get_conv_ids(sid).get(chosen_provider):
         tep_tt.unlink(missing_ok=True)   # hội thoại mới đã nhận bản tóm tắt
     giay = round(time.monotonic() - bat_dau)
@@ -1466,8 +1471,10 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
     nho = [{"path": x["path"], "chu_de": x["chu_de"]} for x in bo_nao.nhat_ky(tu=bat_dau_ts) if x.get("loai") == "ghi_nho"]
     if nho and emit:
         await emit({"type": "ghi_nho", "ds": nho})
+    if de_xuat and emit:
+        await emit({"type": "de_xuat_phien", "ds": de_xuat})
     meta = {k: v for k, v in (("tien_do", buoc), ("giay", giay), ("cost", round(cost, 4) if cost else 0),
                               ("token", token), ("ghi_nho", nho), ("nhom", nhom if nhom is not None else "du"),
-                              ("goi_y", goi_y)) if v}
+                              ("goi_y", goi_y), ("de_xuat", de_xuat)) if v}
     store.add(sid, "assistant", answer, provider=chosen_provider, meta=meta or None)
     return answer

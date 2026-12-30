@@ -291,6 +291,36 @@ class SoatMainApi(unittest.TestCase):
         self.assertEqual(store.get(con)["parent"], me)
         self.assertEqual(store.get(me)["parent"], "")
 
+    def test_mo_phien_con_tu_the_goi_y(self):
+        """specs/015: nút "Mở phiên": phiên con cùng thư mục, bộ não, model với phiên mẹ, có parent, lượt đầu được chạy;
+        không phát user_message (tin đó kéo máy đang xem phiên mẹ sang cộng sự của phiên con)."""
+        goi, phat = [], []
+
+        async def chat_gia(sid, text, **k):
+            goi.append((sid, text, k.get("provider"), k.get("model"), store.normalize_workspace(k.get("workspace"))))
+            return "xong"
+
+        async def phat_gia(tin):
+            phat.append(tin)
+
+        me = store.ensure(None, title="mẹ", workspace=TMP, model="gpt-x", provider="chatgpt")
+
+        async def chay():
+            con = await srv_main.mo_phien_con(me, "Bóc thép trụ T2", "Theo KC-05, xuất Excel")
+            await srv_main.session_chat_tasks[con]
+            return con
+
+        with mock.patch.object(engine, "chat", chat_gia), mock.patch.object(srv_main.manager, "broadcast", phat_gia):
+            con = asyncio.run(chay())
+        sc = store.get(con)
+        self.assertEqual((sc["parent"], sc["title"], sc["provider"], sc["model"], sc["workspace"], sc["agent_tay"]),
+                         (me, "Bóc thép trụ T2", "chatgpt", "gpt-x", store.normalize_workspace(TMP), 0))
+        self.assertEqual(goi, [(con, "Bóc thép trụ T2\n\nTheo KC-05, xuất Excel", "chatgpt", "gpt-x", store.normalize_workspace(TMP))])
+        self.assertEqual([t["type"] for t in phat], ["session", "turn_complete", "session_saved"])
+        self.assertNotIn(con, srv_main.session_chat_tasks)          # lượt xong thì tự gỡ khỏi bảng đang chạy
+        self.assertEqual(self.client.post(f"/api/sessions/{me}/con", json={"tieu_de": " ", "noi_dung": "x"}).status_code, 400)
+        self.assertEqual(self.client.post("/api/sessions/khong-co/con", json={"tieu_de": "a", "noi_dung": "x"}).status_code, 404)
+
     def test_nen_phien_khong_chay_chong(self):
         trong = []
 

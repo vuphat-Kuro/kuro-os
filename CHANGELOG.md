@@ -1,5 +1,17 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.20] - 2026-12-30
+- **Phiên con, giai đoạn 2: thẻ gợi ý tách việc dưới câu trả lời (specs/015):**
+  - Việc giao có phần tách riêng được thì AI gợi ý tối đa 3 việc; Kuro vẽ mỗi việc thành một thẻ ngay dưới câu trả lời.
+  - Nút **Mở phiên**: tạo phiên con dưới phiên đang mở và chạy luôn việc đó, cùng thư mục dự án, bộ não, model với phiên mẹ; màn hình vẫn ở phiên mẹ. Nút **Làm tại đây**: làm ngay trong phiên đang mở.
+  - Thẻ đã mở đổi thành "Đã mở, sang phiên con". Tải lại trang thẻ vẫn còn.
+  - AI gợi ý bằng một khối chữ ở cuối câu trả lời (Kuro tách ra, không hiện cho người dùng), không bằng công cụ, nên dùng chung cho mọi bộ não.
+  - Công tắc mới `KURO_PHIEN_CON` (mặc định 1). 0 = tắt lời dặn và thẻ; cây phiên và nút "Tách phiên con" vẫn dùng được. Lời dặn thêm khoảng 175 token (đo trên Codex).
+  - Máy chủ: hàm chạy một lượt AI dời ra khỏi vòng lặp WebSocket (`_chay_luot`, `_bat_dau_luot`), thêm `POST /api/sessions/{sid}/con`.
+  - Giới hạn đã biết: hội thoại Codex/agy mở trước bản này chưa gợi ý cho tới khi mở hội thoại mới; thẻ đã bấm "Làm tại đây" hoặc phiên con bị đổi tên thì sau khi tải lại hiện lại hai nút; chưa giới hạn số phiên con chạy cùng lúc và chưa có dòng báo về phiên mẹ (giai đoạn 3).
+  - **Người dùng cần làm:** cập nhật Kuro rồi mở lại.
+  - **Kiểm thử:** 295 bài test đạt; thử thật với Codex và Claude (ra thẻ, mở phiên con, làm tại đây, hai phiên chạy song song, tải lại trang, nền sáng, nền tối). Chưa chạy thật với agy và bộ não API, chưa thử trên cửa sổ app và điện thoại; màn "Bộ não" lúc chữ đang chạy có thể lộ khối đánh dấu vài giây.
+
 ## [1.10.19] - 2026-12-30
 - **Phiên con, giai đoạn 1: cột trái xếp thành cây và nút "Tách phiên con" (specs/015):**
   - Rê chuột vào một phiên, bấm nút "Tách phiên con" (cạnh nút đổi tên, xoá): Kuro mở phiên mới, gõ việc rồi gửi là phiên đó nằm ngay dưới phiên mẹ, dùng cùng bộ não và model với phiên mẹ.

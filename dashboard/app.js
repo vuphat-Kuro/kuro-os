@@ -605,6 +605,58 @@ function veGhiNho(botEl, ds) {
   botEl.insertAdjacentHTML("afterend", `<div class="kuro-nho">${ds.map(x =>
     `<span>🧠 Kuro vừa nhớ: <b>${escapeHtml(x.chu_de)}</b> <button type="button" data-bo-ky-uc="${escapeHtml(x.path)}" title="Bỏ ký ức này (cất vào memory/.bo, lấy lại được)">Bỏ</button></span>`).join("")}</div>`);
 }
+// Thẻ gợi ý phiên con (specs/015): AI viết khối <de_xuat_phien> ở cuối câu trả lời, máy chủ tách ra và gửi thành danh sách.
+function anKhoiDeXuat(t) {   // lúc chữ đang chạy: giấu từ khối đánh dấu trở đi, kể cả khi thẻ mở mới viết dở
+  t = String(t || "");
+  const i = t.indexOf("<de_xuat_phien");
+  if (i >= 0) return t.slice(0, i);
+  const m = t.match(/<[a-z_]{0,13}$/);
+  return m && "<de_xuat_phien".startsWith(m[0]) ? t.slice(0, m.index) : t;
+}
+function nutDaMoHtml(id) {
+  return `<button type="button" data-sang-phien="${escapeHtml(id)}">Đã mở, sang phiên con ›</button>`;
+}
+function veDeXuat(botEl, ds, me) {
+  if (!botEl || !ds || !ds.length || !me) return;
+  let sau = botEl;
+  while (sau.nextElementSibling && sau.nextElementSibling.classList.contains("kuro-nho")) sau = sau.nextElementSibling;
+  if (sau.nextElementSibling && sau.nextElementSibling.classList.contains("kuro-de-xuat")) return;
+  sau.insertAdjacentHTML("afterend", `<div class="kuro-de-xuat" data-me="${escapeHtml(me)}">
+    <div class="dx-dau">${kuroIcon("ic-git-branch", "ic-xs")} Kuro gợi ý tách ${ds.length} việc ra phiên con</div>${ds.map((x) => {
+    // Thẻ đã mở hay chưa suy từ cột trái: phiên con cùng tên dưới phiên này (đổi tên phiên con thì thẻ hiện lại hai nút)
+    const con = currentSessions.find((s) => s.parent === me && s.title === String(x.tieu_de).slice(0, 80));
+    return `<div class="the-de-xuat" data-tieu-de="${escapeHtml(x.tieu_de)}" data-noi-dung="${escapeHtml(x.noi_dung)}">
+      <b>${escapeHtml(x.tieu_de)}</b><p>${escapeHtml(x.noi_dung)}</p>
+      <div class="dx-nut">${con ? nutDaMoHtml(con.id)
+        : `<button type="button" class="chinh" data-mo-phien-con title="Mở phiên mới nằm dưới phiên này và chạy luôn việc này">Mở phiên</button>
+           <button type="button" data-lam-tai-day title="Làm việc này ngay trong phiên đang mở">Làm tại đây</button>`}</div></div>`;
+  }).join("")}</div>`);
+}
+document.addEventListener("click", async (e) => {
+  const the = e.target.closest(".the-de-xuat");
+  const nut = the && e.target.closest("button");
+  if (!nut) return;
+  const me = the.parentNode.dataset.me, td = the.dataset.tieuDe, nd = the.dataset.noiDung;
+  if (nut.dataset.sangPhien) return openSession(nut.dataset.sangPhien);
+  if ("lamTaiDay" in nut.dataset) {
+    if (session !== me || isCurrentSessionBusy()) return;
+    the.querySelector(".dx-nut").innerHTML = "<span>Đang làm tại phiên này</span>";
+    return sendChatMessage(`Làm luôn tại đây: ${td}`, `Làm luôn tại đây: ${td}\n\n${nd}`);
+  }
+  nut.disabled = true;
+  try {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(me)}/con`, { method: "POST", headers: { "Content-Type": "application/json" },
+                                                                        body: JSON.stringify({ tieu_de: td, noi_dung: nd }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.detail || "Không mở được phiên con");
+    the.querySelector(".dx-nut").innerHTML = nutDaMoHtml(j.id);
+    lamMoiDanhSachPhien().catch(() => {});
+  } catch (err) {
+    nut.disabled = false;
+    nut.textContent = "Lỗi, bấm lại";
+    nut.title = err.message;
+  }
+});
 document.addEventListener("click", (e) => {   // gợi ý model rẻ (specs/011): bấm mới đổi, dùng chọn model sẵn có
   const g = e.target.closest("[data-goi-y-model]");
   if (!g) return;
@@ -2010,6 +2062,7 @@ async function openSession(id, tuDongBo = false) {
         const td = m.meta || {};
         if (td.tien_do || td.giay >= 60) bEl.insertAdjacentHTML("beforebegin", tienDoHtml(td.tien_do, td.giay || 0, "xong"));
         veGhiNho(bEl, td.ghi_nho);
+        veDeXuat(bEl, td.de_xuat, id);
       }
     }
 
@@ -2022,7 +2075,7 @@ async function openSession(id, tuDongBo = false) {
         capNhatTienDo(sessData);
         if (sessData.text) {
           try {
-            sessData.botEl.innerHTML = md(sessData.text);
+            sessData.botEl.innerHTML = md(anKhoiDeXuat(sessData.text));
           } catch (_) {
             sessData.botEl.textContent = sessData.text;
           }
@@ -2528,7 +2581,7 @@ function scheduleBotRender() {
   requestAnimationFrame(() => {
     if (bot) {
       try {
-        bot.innerHTML = md(botText);
+        bot.innerHTML = md(anKhoiDeXuat(botText));
       } catch (err) {
         bot.textContent = botText;
       }
@@ -2957,6 +3010,8 @@ function connect() {
       } else if (m.type === "ghi_nho") {   // AI vừa gọi ghi_nho (specs/009): hiện dòng 🧠 khi xong lượt
         if (sessData) sessData.ghiNho = m.ds || [];
         if (window.__boNaoCapNhat) window.__boNaoCapNhat();
+      } else if (m.type === "de_xuat_phien") {   // thẻ gợi ý phiên con (specs/015): vẽ khi xong lượt
+        if (sessData) sessData.deXuat = m.ds || [];
       } else if (m.type === "tien_do") {
         if (sessData && Array.isArray(m.buoc)) {
           sessData.tienDo = m.buoc;
@@ -3020,7 +3075,7 @@ function connect() {
         if (targetSid === session) loadSessionContext(session);
       } else if (m.type === "turn_complete") {   // "final" của engine bị bỏ: nếu xử lý cả hai, câu trả lời hiện 2 khung
         renderPending = false;
-        const ans = (m.answer || (sessData ? sessData.text : "") || m.text || "").trim();
+        const ans = (m.answer || anKhoiDeXuat(sessData ? sessData.text : "") || m.text || "").trim();
         if (targetSid === session) {
           const a = currentAgent();
           const targetEl = findPendingBotEl(sessData) || addMessage("bot", "", (m.agent || a.name).toUpperCase());
@@ -3038,6 +3093,7 @@ function connect() {
             sau.insertAdjacentHTML("afterend", `<div class="kuro-nho kuro-goi-y"><span>💡 Câu kiểu này model rẻ trả lời đủ (Haiku rẻ hơn ~5 lần).
               <button type="button" data-goi-y-model="${escapeHtml(sessData.goiY)}">Đổi phiên này sang Haiku</button></span></div>`);
           }
+          veDeXuat(targetEl, sessData && sessData.deXuat, targetSid);
           bot = null;
           botText = "";
           if (typeof kiemTraTokenLuot === "function") kiemTraTokenLuot(targetSid, targetEl);

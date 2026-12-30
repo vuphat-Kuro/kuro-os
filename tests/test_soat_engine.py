@@ -379,6 +379,36 @@ class LuotChat(unittest.TestCase):
             self.assertEqual(goi, [(True, "a-cu"), (False, None)])      # tóm tắt trong hội thoại cũ rồi mở mới
             self.assertEqual(store.get_usage("soat-agy-nang", "antigravity")["total_tokens"], 0)
 
+    def test_khoi_goi_y_phien_con_thanh_the(self):
+        """specs/015: khối <de_xuat_phien> bị bỏ khỏi câu trả lời đã lưu, gợi ý vào meta và phát cho giao diện;
+        KURO_PHIEN_CON=0 thì vẫn bỏ khối nhưng không có thẻ, và lời dặn không vào prompt."""
+        khoi = '<de_xuat_phien tieu_de="Bóc thép trụ T2">Bóc thép trụ T2 theo KC-05</de_xuat_phien>'
+
+        async def gia(prompt, resume, cur, **_):
+            yield {"type": "text", "text": "Xong trụ T1.\n\n"}
+            yield {"type": "text", "text": khoi}
+            yield {"type": "final", "text": "", "claude_id": "c2"}
+
+        self._gia(gia)
+        mong = [{"tieu_de": "Bóc thép trụ T2", "noi_dung": "Bóc thép trụ T2 theo KC-05"}]
+        for bat, sid in (("1", "soat-pc-bat"), ("0", "soat-pc-tat")):
+            self._phien(sid, "claude", "c1")
+            phat = []
+
+            async def emit(ev):
+                phat.append(ev)
+
+            with mock.patch.dict(os.environ, {"KURO_PHIEN_CON": bat}), \
+                 mock.patch.object(token_stats, "mot_phien", return_value=None):
+                tra = asyncio.run(engine.chat(sid, "bóc thép", provider="claude", workspace=TMP, emit=emit))
+                co_dan = "<de_xuat_phien" in engine.cli_prompt("hỏi", True, ws_dir=TMP)
+            cuoi = store.messages(sid)[-1]
+            self.assertEqual((tra, cuoi["text"]), ("Xong trụ T1.", "Xong trụ T1."))
+            the = [e["ds"] for e in phat if e["type"] == "de_xuat_phien"]
+            self.assertEqual((the, (cuoi["meta"] or {}).get("de_xuat"), co_dan),
+                             (([mong], mong, True) if bat == "1" else ([], None, False)))
+        self.assertNotIn("<de_xuat_phien", engine.cli_prompt("câu 2", False, ws_dir=TMP))   # lượt sau không gửi lại lời dặn
+
 
 class DoiVaiGiuaHoiThoai(unittest.TestCase):
     """specs/014: đổi cộng sự giữa hội thoại thì vai mới đi kèm câu hỏi, hướng dẫn đầu hội thoại giữ nguyên."""

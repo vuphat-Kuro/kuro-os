@@ -3587,6 +3587,107 @@ def copy_fs_item(body: dict):
         raise HTTPException(500, f"Lỗi sao chép: {e}")
 
 
+# Chạy phản hồi trong Task nền riêng biệt cho từng phiên (không làm nghẽn socket!)
+# Cho phép các phiên khác (kể cả khác nhà cung cấp AI: agy vs claude) chạy song song hoàn toàn độc lập!
+async def _chay_luot(session_id: str, prompt_text: str, session_agent: str, session_ws: str,
+                     session_provider: str, session_model: str | None, session_thinking: str = ""):
+    """Một lượt AI của một phiên: chạy trong task nền riêng, phát tiến trình cho mọi thiết bị. Nằm ngoài vòng lặp
+    WebSocket để máy chủ tự mở được lượt cho phiên con (specs/015); nội dung giữ nguyên như khi còn lồng trong ws()."""
+    try:
+        async def broadcast_chunk(chunk: dict):
+            payload = dict(chunk)
+            payload["session"] = session_id
+            payload["agent"] = session_agent
+            payload["workspace"] = session_ws
+            payload["provider"] = session_provider
+            await manager.broadcast(payload)
+
+        answer = await engine.chat(session_id, prompt_text, agent=session_agent, emit=broadcast_chunk,
+                                   workspace=session_ws, model=session_model, provider=session_provider,
+                                   thinking=session_thinking or None)
+
+        # Broadcast sự kiện hoàn tất lượt với toàn bộ nội dung câu trả lời hoàn chỉnh
+        await manager.broadcast({
+            "type": "turn_complete",
+            "session": session_id,
+            "agent": session_agent,
+            "workspace": session_ws,
+            "provider": session_provider,
+            "answer": answer
+        })
+
+        # Broadcast kết thúc phiên để đồng bộ lịch sử
+        await manager.broadcast({
+            "type": "session_saved",
+            "id": session_id,
+            "agent": session_agent,
+            "workspace": session_ws,
+            "provider": session_provider,
+            "model": session_model or "",
+            "title": prompt_text
+        })
+    except asyncio.CancelledError:
+        # Người dùng bấm dừng phản hồi
+        await manager.broadcast({
+            "type": "turn_stopped",
+            "session": session_id,
+            "agent": session_agent,
+            "workspace": session_ws,
+            "message": "_(Đã dừng phản hồi theo yêu cầu)_"
+        })
+    except Exception as ex:
+        await manager.broadcast({
+            "type": "turn_error",
+            "session": session_id,
+            "agent": session_agent,
+            "workspace": session_ws,
+            "error": str(ex)
+        })
+    finally:
+        # so với chính task này: this_turn_task là biến của vòng lặp, lượt mới gán lại thì lượt cũ gỡ nhầm
+        if session_chat_tasks.get(session_id) is asyncio.current_task():
+            session_chat_tasks.pop(session_id, None)
+
+
+def _bat_dau_luot(sid: str, text: str, agent: str, workspace: str, provider: str, model: str | None, thinking: str = "") -> asyncio.Task:
+    # Nếu phiên này đang có task chạy trước đó thì dừng task cũ
+    if sid in session_chat_tasks and not session_chat_tasks[sid].done():
+        session_chat_tasks[sid].cancel()
+    session_chat_tasks[sid] = asyncio.create_task(_chay_luot(sid, text, agent, workspace, provider, model, thinking))
+    return session_chat_tasks[sid]
+
+
+async def mo_phien_con(me: str, tieu_de: str, noi_dung: str) -> str:
+    """Tạo phiên con của phiên `me` rồi chạy lượt đầu (specs/015 Q5): cùng thư mục dự án, bộ não, model với phiên mẹ;
+    cộng sự do Kuro chọn theo nội dung. Phiên con bắt đầu sạch, không mang hội thoại của phiên mẹ. Trả mã phiên con."""
+    sm = store.get(me)
+    if not sm:
+        raise HTTPException(404, "Không tìm thấy phiên mẹ")
+    text = noi_dung if tieu_de.lower() in noi_dung.lower() else f"{tieu_de}\n\n{noi_dung}"
+    ws_dir = sm.get("workspace") or str(engine.active_workspace_dir())
+    provider = store.session_provider(sm) or config.PROVIDER or "claude"
+    model = sm.get("model") or ""
+    agent = _cong_su_cho_luot("", None, text)
+    sid = store.ensure(None, title=tieu_de, agent=agent, workspace=ws_dir, model=model, provider=provider)
+    store.set_agent_tay(sid, False)
+    store.dat_parent(sid, me)
+    # Không phát "user_message": tin đó kéo cộng sự và thư mục của máy đang xem phiên mẹ sang phiên con
+    await manager.broadcast({"type": "session", "id": sid, "agent": agent, "agent_tay": 0, "workspace": ws_dir,
+                             "title": tieu_de, "provider": provider, "model": model})
+    _bat_dau_luot(sid, text, agent, ws_dir, provider, model)
+    return sid
+
+
+@app.post("/api/sessions/{sid}/con")
+async def tao_phien_con(sid: str, body: dict):
+    """Nút "Mở phiên" trên thẻ gợi ý (specs/015): mở phiên con của phiên `sid` và chạy luôn việc được giao."""
+    tieu_de = " ".join(str(body.get("tieu_de") or "").split())[:80]
+    noi_dung = str(body.get("noi_dung") or "").strip()
+    if not tieu_de or not noi_dung:
+        raise HTTPException(400, "Thiếu tên việc hoặc nội dung giao việc")
+    return {"id": await mo_phien_con(sid, tieu_de, noi_dung)}
+
+
 @app.websocket("/ws")
 async def ws(sock: WebSocket):
     if not (is_local(sock.headers) and da_ghep(sock)):
@@ -3723,73 +3824,7 @@ async def ws(sock: WebSocket):
                 await manager.broadcast({"type": "tool", "session": sid, "agent": agent, "workspace": workspace, "provider": effective_provider,
                                          "name": f"Kuro đổi cộng sự: {ten.get(doi_tu, doi_tu)} → {ten.get(agent, agent)}"})
 
-            # Chạy phản hồi trong Task nền riêng biệt cho từng phiên (không làm nghẽn socket!)
-            # Cho phép các phiên khác (kể cả khác nhà cung cấp AI: agy vs claude) chạy song song hoàn toàn độc lập!
-            async def run_session_turn(session_id: str, prompt_text: str, session_agent: str, session_ws: str,
-                                       session_provider: str, session_model: str | None, session_thinking: str = ""):
-                try:
-                    async def broadcast_chunk(chunk: dict):
-                        payload = dict(chunk)
-                        payload["session"] = session_id
-                        payload["agent"] = session_agent
-                        payload["workspace"] = session_ws
-                        payload["provider"] = session_provider
-                        await manager.broadcast(payload)
-
-                    answer = await engine.chat(session_id, prompt_text, agent=session_agent, emit=broadcast_chunk,
-                                               workspace=session_ws, model=session_model, provider=session_provider,
-                                               thinking=session_thinking or None)
-
-                    # Broadcast sự kiện hoàn tất lượt với toàn bộ nội dung câu trả lời hoàn chỉnh
-                    await manager.broadcast({
-                        "type": "turn_complete",
-                        "session": session_id,
-                        "agent": session_agent,
-                        "workspace": session_ws,
-                        "provider": session_provider,
-                        "answer": answer
-                    })
-
-                    # Broadcast kết thúc phiên để đồng bộ lịch sử
-                    await manager.broadcast({
-                        "type": "session_saved",
-                        "id": session_id,
-                        "agent": session_agent,
-                        "workspace": session_ws,
-                        "provider": session_provider,
-                        "model": session_model or "",
-                        "title": prompt_text
-                    })
-                except asyncio.CancelledError:
-                    # Người dùng bấm dừng phản hồi
-                    await manager.broadcast({
-                        "type": "turn_stopped",
-                        "session": session_id,
-                        "agent": session_agent,
-                        "workspace": session_ws,
-                        "message": "_(Đã dừng phản hồi theo yêu cầu)_"
-                    })
-                except Exception as ex:
-                    await manager.broadcast({
-                        "type": "turn_error",
-                        "session": session_id,
-                        "agent": session_agent,
-                        "workspace": session_ws,
-                        "error": str(ex)
-                    })
-                finally:
-                    # so với chính task này: this_turn_task là biến của vòng lặp, lượt mới gán lại thì lượt cũ gỡ nhầm
-                    if session_chat_tasks.get(session_id) is asyncio.current_task():
-                        session_chat_tasks.pop(session_id, None)
-
-            # Nếu phiên này đang có task chạy trước đó thì dừng task cũ
-            if sid in session_chat_tasks and not session_chat_tasks[sid].done():
-                session_chat_tasks[sid].cancel()
-
-            this_turn_task = asyncio.create_task(
-                run_session_turn(sid, text, agent, workspace, effective_provider, effective_model, req_thinking)
-            )
-            session_chat_tasks[sid] = this_turn_task
+            _bat_dau_luot(sid, text, agent, workspace, effective_provider, effective_model, req_thinking)
     except WebSocketDisconnect:
         manager.disconnect(sock)
     except Exception as e:

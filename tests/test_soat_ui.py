@@ -433,6 +433,33 @@ console.log(JSON.stringify({ ...out, lamMoi }));
         self.assertEqual(kq["la-hoac"], "flex* none none an")
         self.assertEqual(kq["lamMoi"], 1)
 
+    def test_the_goi_y_phien_con(self):
+        """specs/015 giai đoạn 2: giấu khối đánh dấu lúc chữ đang chạy; thẻ có hai nút, thẻ đã mở dẫn sang phiên con."""
+        ma = "\n".join(_ham(f"function {t}(") for t in ("escapeHtml", "anKhoiDeXuat", "nutDaMoHtml", "veDeXuat")) + """
+const kuroIcon = () => "";
+let currentSessions = [{ id: "c1", parent: "me", title: "Việc A" }, { id: "c2", parent: "khac", title: "Việc C" }];
+let html = "";
+const bot = { nextElementSibling: null, insertAdjacentHTML: (_, h) => { html = h; } };
+veDeXuat(bot, [{ tieu_de: "Việc A", noi_dung: "nd <i>" }, { tieu_de: 'Việc "B"', noi_dung: "x" }, { tieu_de: "Việc C", noi_dung: "y" }], "me");
+console.log(JSON.stringify({
+  an: ["Xong.\\n<de_xuat_phien tieu_de=\\"A\\">nd", "Xong.<de_xu", "a < b", "Xong.<del>", ""].map(anKhoiDeXuat),
+  daMo: (html.match(/data-sang-phien="c1"/g) || []).length,
+  mo: (html.match(/data-mo-phien-con/g) || []).length,
+  tai: (html.match(/data-lam-tai-day/g) || []).length,
+  sach: html.includes("nd &lt;i&gt;") && !html.includes("<i>"),
+  nhay: html.includes('data-tieu-de="Việc &quot;B&quot;"'),
+}));
+"""
+        kq = _node(ma)
+        self.assertEqual(kq["an"], ["Xong.\n", "Xong.", "a < b", "Xong.<del>", ""])
+        self.assertEqual((kq["daMo"], kq["mo"], kq["tai"]), (1, 2, 2))   # Việc C là con của phiên khác: chưa mở ở đây
+        self.assertTrue(kq["sach"] and kq["nhay"])
+        self.assertIn('m.type === "de_xuat_phien"', APP_JS)
+        self.assertIn("veDeXuat(bEl, td.de_xuat, id);", APP_JS)
+        self.assertIn("veDeXuat(targetEl, sessData && sessData.deXuat, targetSid);", APP_JS)
+        self.assertIn("md(anKhoiDeXuat(botText))", APP_JS)
+        self.assertIn(".the-de-xuat", (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
