@@ -53,7 +53,7 @@ def doc_skill_nganh(ten: str, tep: str = "SKILL.md") -> str:
 
 @srv.tool(description=calc.DESC)
 def tinh_python(code: str, muc_dich: str = "") -> str:
-    return calc.run_python(code, muc_dich)
+    return calc.run_python(code, muc_dich, Path.cwd())   # thư mục làm việc của AI = dự án của phiên
 
 
 @srv.tool(description="Tìm skill trong KHO 230 skill (BIM, IFC, bóc khối lượng, dự toán, tiến độ, an toàn, hợp đồng...) "

@@ -144,6 +144,25 @@ class ChanXoaTinhPython(unittest.TestCase):
             calc.run_python(f"import shutil; shutil.rmtree(r'{nghia}\\tam')")   # vùng ngoại lệ: vẫn cho chạy
             self.assertEqual(chay.call_count, 1)
 
+    def test_cong_cu_lam_trong_thu_muc_cua_phien(self):
+        """Công cụ của Kuro làm việc trong thư mục dự án của PHIÊN đang chạy lượt, không phải dự án đang mở trên giao diện:
+        chạy 2 phiên ở 2 dự án, hoặc đổi dự án khi lượt còn chạy, thì script tính và sổ khối lượng không rơi nhầm dự án."""
+        mo, phien = Path(tempfile.mkdtemp()).resolve(), Path(tempfile.mkdtemp()).resolve()
+        chay = mock.Mock(return_value=(0, "ok", ""))
+        with mock.patch.object(engine, "active_workspace_dir", return_value=mo), mock.patch.object(calc.kho, "chay_co_han", chay):
+            self.assertIn(str(mo / "tinh-toan"), calc.run_python("print(1)"))        # ngoài lượt chat: dự án đang mở
+            tok = calc.WS_LUOT.set(str(phien))
+            try:
+                self.assertEqual(calc._ws(), phien)
+                self.assertIn(str(phien / "tinh-toan"), calc.run_python("print(1)"))
+            finally:
+                calc.WS_LUOT.reset(tok)
+            self.assertEqual(calc._ws(), mo)
+            # Codex/agy: kuro_mcp chạy trong thư mục làm việc của AI (= dự án của phiên) và truyền thẳng thư mục đó
+            import kuro_mcp
+            with mock.patch.object(kuro_mcp.Path, "cwd", return_value=phien):
+                self.assertIn(str(phien / "tinh-toan"), kuro_mcp.tinh_python("print(2)"))
+
 
 class TokenStats(unittest.TestCase):
     def test_bo_qua_ban_ghi_synthetic(self):
@@ -294,7 +313,8 @@ class LuotChat(unittest.TestCase):
         self._phien(sid, "claude", "c-cu")
 
         async def gia(prompt, resume, cur, **kw):
-            goi.append({"prompt": prompt, "resume": resume, "nhom": dinh_tuyen.NHOM_LUOT.get(), "thinking": kw.get("thinking")})
+            goi.append({"prompt": prompt, "resume": resume, "nhom": dinh_tuyen.NHOM_LUOT.get(), "thinking": kw.get("thinking"),
+                        "ws": calc._ws()})
             if prompt == engine.TOM_TAT:
                 yield {"type": "text", "text": "TÓM TẮT: dầm T33 = 12,5 m3"}
                 yield {"type": "final", "text": "", "claude_id": "c-cu"}
@@ -317,6 +337,8 @@ class LuotChat(unittest.TestCase):
             self.assertIn("web", goi[1]["nhom"])
             self.assertIsNone(goi[1]["resume"])
             self.assertTrue(tep.is_file())                             # lượt mới lỗi: bản tóm tắt còn
+            self.assertEqual({g["ws"] for g in goi}, {Path(TMP).resolve()})   # trong lượt: công cụ thấy thư mục của phiên
+            self.assertEqual(calc.WS_LUOT.get(), "")                   # hết lượt thì trả lại
             self.assertNotIn("claude", store.get_conv_ids(sid))        # hội thoại cũ đã bỏ
             hong[0] = False
             asyncio.run(engine.chat(sid, "làm tiếp", provider="claude", workspace=TMP))

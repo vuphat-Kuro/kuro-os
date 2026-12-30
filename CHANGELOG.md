@@ -1,5 +1,12 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.22] - 2026-12-30
+- **Sửa lỗi công cụ lưu tệp nhầm dự án:**
+  - Trước đây công cụ của Kuro (`tinh_python`, `chay_ma_kho`, `dien_hoa`, `phong_to_pdf`, `luu_khoi_luong`) lấy thư mục theo dự án đang mở trên giao diện. Chạy 2 phiên ở 2 dự án, hoặc đổi dự án khi lượt còn chạy, thì script tính và sổ khối lượng rơi sang dự án kia.
+  - Nay công cụ lấy thư mục dự án của đúng phiên đang chạy lượt (kể cả lượt tóm tắt); ngoài lượt chat mới dùng dự án đang mở. Codex và Antigravity truyền thẳng thư mục làm việc của AI.
+  - **Người dùng cần làm:** cập nhật Kuro rồi mở lại. Tệp đã lưu nhầm trước đây Kuro không tự chuyển, cần thì tự dời bằng tay.
+  - **Kiểm thử:** thử thật với Codex và Claude khi phiên ở dự án khác dự án đang mở: script lưu đúng thư mục của phiên. Chưa thử với Antigravity và các bộ não API (đi chung đường mã).
+
 ## [1.10.21] - 2026-12-30
 - **Phiên con, giai đoạn 3: tự mở khi người dùng nói rõ, giới hạn 3, dòng báo về phiên mẹ (specs/015):**
   - Câu người dùng gõ có "tách ... phiên", "phiên riêng", "phiên khác", "phiên con" hoặc "chạy song song": Kuro tự mở các phiên con được gợi ý trong lượt đó, không cần bấm. Máy chủ so chữ trong câu người dùng, AI không tự quyết được việc mở phiên. Câu thường thì chỉ hiện thẻ.

@@ -1246,6 +1246,7 @@ async def tom_tat(provider: str, model: str | None, resume_id: str, ws_path: str
         if nhom is not None and "kho_skill" not in nhom and agent_dung_kho(agent):
             nhom = sorted(set(nhom) | {"kho_skill"})
         tok = dinh_tuyen.NHOM_LUOT.set(nhom)
+    tok_ws = calc.WS_LUOT.set(ws_path)
     try:
         async for ev in _engine_turn(TOM_TAT, resume_id, provider, agent=agent, cwd=ws_path, model=model, thinking=thinking):
             if ev["type"] == "text":
@@ -1259,6 +1260,7 @@ async def tom_tat(provider: str, model: str | None, resume_id: str, ws_path: str
     finally:
         if tok is not None:
             dinh_tuyen.NHOM_LUOT.reset(tok)
+        calc.WS_LUOT.reset(tok_ws)
     return ("".join(chu) or cuoi).strip()
 
 
@@ -1398,6 +1400,7 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
     if nhom is not None and "kho_skill" not in nhom and agent_dung_kho(agent):   # tệp kèm/script của skill kho (specs/013)
         nhom = sorted(set(nhom) | {"kho_skill"})
     tok_nhom = dinh_tuyen.NHOM_LUOT.set(nhom)
+    tok_ws = calc.WS_LUOT.set(ws_path)   # công cụ của Kuro lưu vào dự án của phiên này, không phải dự án đang mở trên giao diện
     try:
         async for ev in run_turn(
             prompt,
@@ -1451,6 +1454,7 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
         raise
     finally:
         dinh_tuyen.NHOM_LUOT.reset(tok_nhom)
+        calc.WS_LUOT.reset(tok_ws)
     answer = "".join(shown) or final
     # Khối gợi ý phiên con (specs/015): luôn bỏ khỏi câu trả lời; công tắc tắt thì không vẽ thẻ
     answer, de_xuat = phien_con.tach(answer)

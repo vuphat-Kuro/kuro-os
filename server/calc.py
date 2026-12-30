@@ -5,6 +5,7 @@ requirements-ky-thuat.txt). Mỗi lần chạy lưu script vào <dự án đang 
 (dự án có 02_KURO_XU_LY thì vào 02_KURO_XU_LY/tinh-toan/).
 """
 import asyncio
+import contextvars
 import json
 import os
 import sys
@@ -31,12 +32,15 @@ DESC = (
 )
 
 
-def run_python(code: str, muc_dich: str = "") -> str:
-    import engine   # nhập muộn: engine nhập calc
+# Thư mục dự án của phiên đang chạy lượt (engine.chat đặt). Rỗng = ngoài lượt chat, dùng dự án đang mở trên giao diện.
+WS_LUOT: contextvars.ContextVar[str] = contextvars.ContextVar("ws_luot", default="")
+
+
+def run_python(code: str, muc_dich: str = "", ws: Path | None = None) -> str:
     # Codex/agy gọi tinh_python qua kuro_mcp, không đi qua hook PreToolUse của Claude: chặn xóa kho mạng ngay tại đây
     if config.xoa_tren_kho_mang(code):
         return config.TU_CHOI_XOA_KHO
-    ws = engine.active_workspace_dir()
+    ws = ws or _ws()
     d = (config.STATE if config.la_kho_mang(ws) else workspace_rules.thu_muc_xu_ly(ws)) / "tinh-toan"   # dự án trên kho mạng (chỉ đọc): script lưu ở máy
     d.mkdir(parents=True, exist_ok=True)
     f = d / f"{datetime.now():%Y%m%d-%H%M%S-%f}.py"
@@ -87,9 +91,8 @@ async def doc_skill(args):
 @tool("chay_ma_kho", "Chạy một script .py/.mjs/.js của skill trong kho, CHỈ khi mã skill đã được duyệt. Thư mục làm "
       "việc là dự án đang mở. doi_so là danh sách tham số dòng lệnh.", {"skill": str, "tep": str, "doi_so": list})
 async def chay_ma_kho(args):
-    import engine   # nhập muộn: engine nhập calc
     try:
-        cwd = engine.active_workspace_dir()
+        cwd = _ws()
         text = await asyncio.to_thread(kho.chay, args["skill"], args["tep"], args.get("doi_so") or [], cwd)
     except ValueError as e:
         text = f"[LỖI] {e}"
@@ -102,7 +105,7 @@ async def chay_ma_kho(args):
       "án trong <dự án>/dien-hoa/ (dự án có 03_KET_QUA thì trong 03_KET_QUA/dien-hoa/). Mất 1-3 phút.", {"anh": str, "mo_ta": str, "che_do": str})
 async def dien_hoa_tool(args):
     import engine   # nhập muộn: engine nhập calc
-    ws = engine.active_workspace_dir()
+    ws = _ws()
     anh = Path(args["anh"]) if Path(args["anh"]).is_absolute() else ws / args["anh"]
     try:
         ra = await engine.dien_hoa_anh(anh, args.get("mo_ta", ""), args.get("che_do") or "net", str(ws))
@@ -134,7 +137,12 @@ DESC_LUU_KL = ("Lưu MỘT bảng khối lượng đã bóc vào sổ BOC_KHOI_L
                "giải, Nguồn), số để dạng số; nguon: tệp bản vẽ + trang + hình chiếu; ghi_chu: giả định, chỗ cần xác minh.")
 
 
-def _ws():
+def _ws() -> Path:
+    """Thư mục dự án của phiên đang chạy lượt; không có thì dự án đang mở trên giao diện.
+    Lấy theo phiên vì 2 phiên ở 2 dự án chạy cùng lúc, hoặc đổi dự án khi lượt còn chạy, vẫn phải lưu đúng chỗ."""
+    luot = WS_LUOT.get()
+    if luot and Path(luot).is_dir():
+        return Path(luot).resolve()
     import engine   # nhập muộn: engine nhập calc
     return engine.active_workspace_dir()
 
