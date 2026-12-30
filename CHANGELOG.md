@@ -1,5 +1,20 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.16] - 2026-12-30
+- **Đọc PDF bản vẽ chính xác hơn: công cụ phóng to trả thêm chữ và số máy đọc được (OCR):**
+  - Nguyên nhân: bản vẽ CAD in ra PDF có số kích thước là nét vẽ và bảng khối lượng là ảnh, nên không trích được thành chữ. AI phải nhìn ảnh để đọc số, có lúc nhầm, anh em phải làm 1 - 2 lần mới đúng.
+  - Công cụ `phong_to_pdf` giờ trả về ảnh kèm danh sách chữ và số máy đọc được, có vị trí từng số. `?` = máy không chắc, `↕` = số ghi dọc.
+  - Dùng chung cho mọi bộ não: Claude và bộ não API qua công cụ trong Kuro, Codex và Antigravity qua `kuro_mcp.py`. Model chỉ đọc chữ được chỉ sang bản OCR thay vì ảnh.
+  - Thư viện mới trong `requirements-ky-thuat.txt`: `rapidocr==3.10.1`, `onnxruntime==1.32.0` (khoảng 200 MB, tự cài khi cập nhật, chạy trên CPU, không tải gì lúc chạy). Tắt bằng `KURO_OCR=0`.
+- **Kuro tự chọn và tự đổi cộng sự theo câu hỏi (specs/014):**
+  - Hội thoại mới: Kuro chọn cộng sự theo từ khóa của câu hỏi, chạy trên máy, không tốn token. Giữa hội thoại: câu hỏi sang việc khác thì tự đổi, có dòng báo "Kuro đổi cộng sự".
+  - Chọn tay ở nút "đổi" thì hội thoại được ghim, Kuro không tự đổi nữa; chọn "Kuro tự chọn" để bỏ ghim. Hội thoại cũ, Telegram, lịch hẹn giữ nguyên cộng sự.
+  - Tắt bằng `KURO_TU_CHON_CONG_SU=0`, `KURO_TU_DOI_CONG_SU=0`.
+- **Giao diện gọn hơn:** hội thoại gom theo dự án; nút tính năng ẩn vào menu "..." và hiện khi cần; khung chat rộng tối đa 1280 px (trước 860).
+- **Kuro bớt chậm khi kho mạng công ty không tới được:** dò kho mạng chạy song song, không chặn lượt trả lời.
+- **Người dùng cần làm:** cập nhật Kuro rồi mở lại. Lần cập nhật này tải thêm thư viện nên lâu hơn thường lệ.
+- **Kiểm thử:** bộ test 281 bài đạt (1 bỏ qua). Thử thật trên bộ bản vẽ 59 trang A3: Claude và Codex đọc đúng 10/10 dòng bảng khối lượng trang 21; OCR đúng 8/8 số kích thước. Chưa thử thật với Antigravity (tài khoản trên máy thử bị khóa) và bộ não API; chưa thử khổ A1, bản quét mờ.
+
 ## [1.10.15] - 2026-12-29
 - **Agent bóc bảng nguyên tử theo quy tắc v0.4: dữ liệu duyệt hồ sơ và nơi lưu bản vẽ gốc:**
   - Nguyên nhân: bộ trường chung chưa có người duyệt, ngày duyệt hồ sơ; nơi lưu bản vẽ gốc chỉ ghi chung chung nên mỗi máy một cách.

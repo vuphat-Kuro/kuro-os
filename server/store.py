@@ -37,6 +37,8 @@ def init() -> None:
         "ALTER TABLE sessions ADD COLUMN provider TEXT DEFAULT ''",
         "ALTER TABLE sessions ADD COLUMN conv_ids TEXT DEFAULT '{}'",
         "ALTER TABLE sessions ADD COLUMN usage_json TEXT DEFAULT '{}'",
+        # 1 = ghim cộng sự (chọn tay, phiên cũ, Telegram, lịch hẹn); 0 = Kuro tự chọn nên được tự đổi giữa chừng (specs/014)
+        "ALTER TABLE sessions ADD COLUMN agent_tay INTEGER DEFAULT 1",
         "ALTER TABLE messages ADD COLUMN provider TEXT DEFAULT ''",
         "ALTER TABLE messages ADD COLUMN meta TEXT DEFAULT ''",   # {"tien_do": [...], "giay": n} (specs/007)
     ):
@@ -200,6 +202,10 @@ def set_agent(sid: str, agent: str) -> None:
     _q("UPDATE sessions SET agent=?, updated=? WHERE id=?", (agent, time.time(), sid))
 
 
+def set_agent_tay(sid: str, tay: bool) -> None:
+    _q("UPDATE sessions SET agent_tay=? WHERE id=?", (int(tay), sid))
+
+
 def set_provider(sid: str, provider: str) -> None:
     _q("UPDATE sessions SET provider=?, updated=? WHERE id=?", ((provider or "").strip(), time.time(), sid))
 
@@ -251,7 +257,7 @@ def sessions(limit: int = 100, agent: str | None = None, workspace: str | None =
         args.append(norm_ws)
 
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-    sql = f"SELECT id,title,updated,agent,workspace,model,provider,claude_id FROM sessions {where} ORDER BY updated DESC LIMIT ?"
+    sql = f"SELECT id,title,updated,agent,agent_tay,workspace,model,provider,claude_id FROM sessions {where} ORDER BY updated DESC LIMIT ?"
     args.append(limit)
     rows = _q(sql, tuple(args))
     for r in rows:

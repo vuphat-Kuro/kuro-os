@@ -260,6 +260,16 @@ class KhoMangNhoTam(unittest.TestCase):
             engine._add_dirs_kho_mang()
             self.assertEqual(do.call_count, 2)
 
+    def test_do_o_mang_treo_khong_giu_luot_chat(self):
+        """Rời mạng công ty isdir treo tới 60 s: lượt chat chỉ chờ 2 s, và trong 60 s sau không chờ lại."""
+        engine._KHO_MANG_TAM.update(khoa=None, luong=None)
+        with mock.patch.object(engine, "_do_kho_mang", lambda *a: time.sleep(4)):
+            t = time.monotonic(); engine._add_dirs_kho_mang(); lan1 = time.monotonic() - t
+            t = time.monotonic(); engine._add_dirs_kho_mang(); lan2 = time.monotonic() - t
+        self.assertLess(lan1, 3)
+        self.assertLess(lan2, 0.5)
+        engine._KHO_MANG_TAM.update(khoa=None, luong=None)   # luồng giả còn ngủ: test sau phải dò bằng luồng mới
+
 
 class LuotChat(unittest.TestCase):
     @classmethod
@@ -368,6 +378,31 @@ class LuotChat(unittest.TestCase):
             asyncio.run(engine.chat("soat-agy-nang", "hỏi", provider="antigravity", workspace=TMP))
             self.assertEqual(goi, [(True, "a-cu"), (False, None)])      # tóm tắt trong hội thoại cũ rồi mở mới
             self.assertEqual(store.get_usage("soat-agy-nang", "antigravity")["total_tokens"], 0)
+
+
+class DoiVaiGiuaHoiThoai(unittest.TestCase):
+    """specs/014: đổi cộng sự giữa hội thoại thì vai mới đi kèm câu hỏi, hướng dẫn đầu hội thoại giữ nguyên."""
+
+    def test_vai_luot(self):
+        with mock.patch.dict(engine._VAI_DA_GUI, {}, clear=True), \
+                mock.patch.object(engine, "agent_persona", lambda a: ({"name": f"Tên {a}"}, "")), \
+                mock.patch.object(engine, "agent_prompt_block", lambda a: "" if a == "kuro-core" else f"\n\nVAI {a}"):
+            self.assertEqual(engine._vai_luot(None, "ky-su-qs")[:2], ("ky-su-qs", ""))           # lượt đầu
+            self.assertEqual(engine._vai_luot("claude:x", "ky-su-qs")[:2], ("ky-su-qs", ""))     # Kuro vừa khởi động lại
+            engine._VAI_DA_GUI["claude:x"] = ("kuro-core", "kuro-core", frozenset({"kuro-core"}))
+            self.assertEqual(engine._vai_luot("claude:x", "kuro-core")[:2], ("kuro-core", ""))   # vai không đổi: không gửi gì
+            goc, khoi, co = engine._vai_luot("claude:x", "ky-su-qs")
+            self.assertEqual(goc, "kuro-core")                                               # hướng dẫn đầu giữ nguyên (còn cache)
+            self.assertIn("VAI ky-su-qs", khoi)
+            self.assertTrue(khoi.startswith("<doi_cong_su>"))
+            self.assertEqual(co, {"kuro-core", "ky-su-qs"})
+            engine._VAI_DA_GUI["claude:x"] = ("kuro-core", "ky-su-qs", co)                   # lượt đổi đã xong
+            self.assertEqual(engine._vai_luot("claude:x", "ky-su-qs")[1], "")                # lượt sau không gửi lại
+            self.assertIn("Kuro chung", engine._vai_luot("claude:x", "kuro-core")[1])        # đổi về Kuro chung
+            engine._VAI_DA_GUI["claude:x"] = ("kuro-core", "ky-su-ke-hoach", co | {"ky-su-ke-hoach"})
+            khoi = engine._vai_luot("claude:x", "ky-su-qs")[1]                               # quay lại vai đã có hồ sơ: chỉ nhắc tên
+            self.assertIn("Tên ky-su-qs", khoi)
+            self.assertNotIn("VAI ky-su-qs", khoi)
 
 
 if __name__ == "__main__":

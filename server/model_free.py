@@ -500,7 +500,8 @@ def anthropic_to_openai_request(
                         res_txt = _cap_tool_text(
                             res_txt
                             + "\n[Model hiện tại chỉ hỗ trợ văn bản nên không xem trực tiếp được ảnh; "
-                            "hãy chuyển sang model có thị giác như Nemotron 3.5 Super VL / Gemma 4 31B hoặc dùng OCR/Python]"
+                            "hãy chuyển sang model có thị giác như Nemotron 3.5 Super VL / Gemma 4 31B; ảnh trang PDF thì gọi công cụ phong_to_pdf để nhận "
+                            "chữ và số máy đọc (OCR), ảnh khác thì dùng Python]"
                         )
                     oai_msgs.append({
                         "role": "tool",

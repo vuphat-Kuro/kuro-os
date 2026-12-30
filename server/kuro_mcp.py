@@ -83,7 +83,8 @@ def chay_ma_kho(skill: str, tep: str, doi_so: list[str] | None = None) -> str:
 @srv.tool(description=calc.DESC_PHONG_TO)
 def phong_to_pdf(pdf: str, trang: int, vung: str, dpi: int = doc_pdf.DPI_PHONG) -> str:
     try:
-        return doc_pdf.phong_to(pdf, trang, vung, dpi, Path.cwd())
+        with contextlib.redirect_stdout(sys.stderr):   # thư viện OCR in gì ra stdout là hỏng kênh MCP của Codex/agy
+            return doc_pdf.phong_to(pdf, trang, vung, dpi, Path.cwd())
     except Exception as e:
         return f"[LỖI] {e}"
 

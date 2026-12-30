@@ -653,6 +653,13 @@ class PdfDocumentImageAndClampTests(unittest.TestCase):
         oai_txt = model_free.anthropic_to_openai_request({"model": "nvidia/nemotron-3.5-lightning:free", "messages": msgs[:2]}, allow_images=False)
         self.assertNotIn("image_url", json.dumps(oai_txt))
         self.assertIn("chỉ hỗ trợ văn bản", oai_txt["messages"][-1]["content"])
+        self.assertIn("phong_to_pdf", oai_txt["messages"][-1]["content"])   # model không nhìn được ảnh: chỉ sang bản OCR
+        # Chữ OCR của phong_to_pdf phải tới model chỉ-văn-bản nguyên vẹn (cả ↕ và ?)
+        ocr = "(OCR ở 300 dpi.)\n0.15: 0.35 1000\n0.55: 0.10 800↕ | 0.80 19↕?"
+        oai_ocr = model_free.anthropic_to_openai_request({"model": "nvidia/nemotron-3.5-lightning:free", "messages": [
+            msgs[0], {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "tu_0",
+                                                   "content": [{"type": "text", "text": ocr}]}]}]}, allow_images=False)
+        self.assertIn(ocr, oai_ocr["messages"][-1]["content"])
 
     def test_max_tokens_clamp_vision_routing_and_error_extract(self):
         # Clamp max_tokens theo max_output_tokens của model

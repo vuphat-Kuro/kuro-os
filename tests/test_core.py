@@ -1091,6 +1091,65 @@ class DocPdf(unittest.TestCase):
             with self.assertRaises(ValueError):
                 doc_pdf.phong_to(str(p), 1, "0,0,1", 300, ws)                    # thiếu số
 
+    def test_ocr_ghep_hai_luot(self):
+        """OCR đọc hai lượt (ảnh gốc, ảnh xoay 90 độ): chữ ghi dọc lấy theo lượt xoay; chữ dọc lượt xoay không xác nhận thì đánh dấu ?."""
+        import doc_pdf
+        from types import SimpleNamespace as NS
+        from PIL import Image
+        hop = lambda x0, y0, x1, y1: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+        goi = []
+
+        def may(a):
+            goi.append(a.shape[:2])
+            if len(goi) == 1:   # ảnh gốc rộng 400, cao 200: "800" ghi dọc bị đọc thành "80", "19" là nét vẽ nhận nhầm
+                return NS(boxes=[hop(100, 20, 180, 40), hop(30, 80, 50, 140), hop(310, 80, 330, 140)],
+                          txts=["1000", "80", "19"], scores=[0.99, 0.67, 0.9])
+            # ảnh xoay: "800" nằm ngang quanh (xr=90, yr=40), tức (40, 110) trên ảnh gốc; "1000" giờ thành dọc nên bỏ
+            return NS(boxes=[hop(60, 30, 120, 50), hop(150, 100, 170, 180)], txts=["800", "1000"], scores=[0.98, 0.9])
+
+        kq = doc_pdf._doc_ocr(Image.new("RGB", (400, 200), "white"), may)
+        self.assertEqual(goi, [(200, 400), (400, 200)])
+        chu = {c[3]: c for c in kq}
+        self.assertEqual(set(chu), {"1000", "800", "19"})
+        self.assertEqual((chu["800"][4], chu["800"][5]), (True, False))
+        self.assertEqual((chu["19"][4], chu["19"][5]), (True, True))
+        self.assertEqual((chu["1000"][4], chu["1000"][5]), (False, False))
+        self.assertEqual(doc_pdf._xep_dong(kq, 0, 0, 1, 1), "0.15: 0.35 1000\n0.55: 0.10 800↕ | 0.80 19↕?")
+        # vị trí đổi về tỉ lệ trên TRANG: vùng là góc dưới-phải
+        self.assertEqual(doc_pdf._xep_dong([(0.2, 0.4, 0.1, "A", False, False)], 0.5, 0.5, 1.0, 1.0), "0.70: 0.60 A")
+        self.assertEqual(doc_pdf._xep_dong([], 0, 0, 1, 1), "")
+        self.assertEqual(doc_pdf._doc_ocr(Image.new("RGB", (40, 20)), lambda a: NS(boxes=None, txts=None, scores=None)), [])
+
+    def test_ocr_that_va_phong_to(self):
+        """Máy có cài rapidocr: đọc đúng số ngang và số ghi dọc trên ảnh; máy chưa cài thì phong_to vẫn trả ảnh như cũ."""
+        import doc_pdf
+        import pypdfium2 as pdfium
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "trang-trang.pdf"
+            pdf = pdfium.PdfDocument.new()
+            pdf.new_page(842, 595)
+            pdf.save(str(p))
+            pdf.close()
+            with mock.patch.object(doc_pdf, "_may_ocr", lambda: None):
+                kq = doc_pdf.phong_to(str(p), 1, "0,0,0.5,0.5", 300, Path(d))
+            self.assertIn("Mở ảnh này bằng công cụ xem ảnh", kq)
+            self.assertNotIn("OCR", kq)
+            self.assertEqual(list(Path(d).rglob("*.ocr.txt")), [])
+        if not doc_pdf.co_ocr():
+            self.skipTest("máy chưa cài rapidocr (requirements-ky-thuat.txt)")
+        from PIL import Image, ImageDraw, ImageFont
+        font = ImageFont.load_default(size=44)
+        anh = Image.new("RGB", (900, 500), "white")
+        ImageDraw.Draw(anh).text((320, 380), "1250", fill="black", font=font)
+        doc = Image.new("RGB", (160, 70), "white")
+        ImageDraw.Draw(doc).text((10, 8), "800", fill="black", font=font)
+        anh.paste(doc.rotate(90, expand=True), (60, 150))   # số kích thước ghi dọc, đọc từ dưới lên như bản vẽ CAD
+        chu = {c[3]: c for c in doc_pdf._doc_ocr(anh, doc_pdf._may_ocr())}
+        self.assertIn("1250", chu)
+        self.assertIn("800", chu)
+        self.assertTrue(chu["800"][4])
+        self.assertFalse(chu["1250"][4])
+
     def test_so_boc_khoi_luong(self):
         """Bảng khối lượng ghi ra Excel + .md trong dự án; lưu lại cùng tên thì thay; '12,5' không bị đọc thành 125."""
         import openpyxl

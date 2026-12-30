@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import threading
 import time
 import unicodedata
 from datetime import datetime
@@ -608,7 +609,39 @@ async def thinking_support(provider: str, model: str | None) -> dict:
 # Dò ổ mạng (realpath từng ổ + isdir trên UNC) mất vài giây khi máy rời mạng công ty, mà mỗi lượt gọi 2-3 lần ngay trên
 # event loop: nhớ tạm 60 s, _engine_turn làm mới ở luồng phụ trước khi dựng prompt.
 # shortcut: ổ mạng vừa map/ngắt được nhận trễ tối đa 60 s; cần nhận ngay thì gán _KHO_MANG_TAM["khoa"] = None.
-_KHO_MANG_TAM: dict = {"han": 0.0, "khoa": None, "bmap": {}, "ds": []}
+_KHO_MANG_TAM: dict = {"han": 0.0, "khoa": None, "bmap": {}, "ds": [], "luong": None}
+
+
+def _do_kho_mang(raws: list[str], khoa) -> None:
+    """Dò từng thư mục ở luồng riêng và ghi dần kết quả: thư mục treo không giữ chân thư mục còn truy cập được."""
+    bang_map = config._o_mang_da_map()
+    cands: list[str] = []
+    seen: set[str] = set()
+    for raw in raws:
+        cand = config.doi_unc_sang_o_map(raw.strip(), bang_map) if raw.strip() else ""
+        if cand and cand.lower() not in seen:
+            seen.add(cand.lower())
+            cands.append(cand)
+    co: set[str] = set()
+    _KHO_MANG_TAM.update(khoa=khoa, bmap=bang_map, ds=[])
+
+    def thu(c: str) -> None:
+        try:
+            ok = os.path.isdir(c)
+        except OSError:
+            ok = False
+        if ok:
+            co.add(c)
+            if _KHO_MANG_TAM["khoa"] == khoa:   # cấu hình đổi giữa chừng thì lần dò mới ghi, không phải lần này
+                _KHO_MANG_TAM["ds"] = [x for x in cands if x in co]
+
+    ts = [threading.Thread(target=thu, args=(c,), daemon=True) for c in cands]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    if _KHO_MANG_TAM["khoa"] == khoa:
+        _KHO_MANG_TAM["han"] = time.monotonic() + 60
 
 
 def _add_dirs_kho_mang() -> list[str]:
@@ -617,23 +650,19 @@ def _add_dirs_kho_mang() -> list[str]:
     khoa = (config._o_mang_da_map, raws)   # kèm chính hàm dò: test thay hàm bằng mock thì không đọc nhầm kết quả cũ
     if _KHO_MANG_TAM["khoa"] == khoa and time.monotonic() < _KHO_MANG_TAM["han"]:
         return list(_KHO_MANG_TAM["ds"])
-    bang_map = config._o_mang_da_map()
-    out: list[str] = []
-    seen: set[str] = set()
-    for raw in raws:
-        raw = raw.strip()
-        if not raw:
-            continue
-        cand = config.doi_unc_sang_o_map(raw, bang_map)
-        try:
-            exists = os.path.isdir(cand)
-        except OSError:
-            exists = False
-        if exists and cand.lower() not in seen:
-            seen.add(cand.lower())
-            out.append(cand)
-    _KHO_MANG_TAM.update(han=time.monotonic() + 60, khoa=khoa, bmap=bang_map, ds=out)
-    return list(out)
+    t = _KHO_MANG_TAM["luong"]
+    if not (t and t.is_alive() and t.khoa == khoa):   # luồng đang treo của cấu hình cũ không được chặn lần dò mới
+        _KHO_MANG_TAM["han"] = 0.0   # đang dò: lượt khác vào cùng lúc phải chờ luồng này, không đọc kết quả dở
+        t = _KHO_MANG_TAM["luong"] = threading.Thread(target=_do_kho_mang, args=(raws, khoa), daemon=True)
+        t.khoa = khoa
+        t.start()
+    # Rời mạng công ty, isdir lên UNC treo tới 60 giây (đo 30/12/2026: lượt chat chờ 40 giây trước khi tới AI):
+    # chờ tối đa 2 giây rồi dùng các thư mục đã trả lời; luồng nền dò xong sẽ tự ghi phần còn lại.
+    t.join(2)
+    if t.is_alive():
+        giu = {} if _KHO_MANG_TAM["khoa"] == khoa else {"bmap": {}, "ds": []}   # cấu hình đã đổi thì kết quả cũ không còn đúng
+        _KHO_MANG_TAM.update(han=time.monotonic() + 60, khoa=khoa, **giu)
+    return list(_KHO_MANG_TAM["ds"])
 
 
 def _luu_system_prompt_file(text: str) -> Path:
@@ -749,6 +778,28 @@ def skill_index(duong_dan: bool = True, gon: bool = False) -> str:
 
 
 _QUY_TAC_DA_GUI: dict[str, str] = {}   # mã hội thoại CLI -> quy tắc thư mục đã gửi (khởi động lại Kuro thì gửi lại một lần)
+
+
+# Cộng sự đổi giữa hội thoại (specs/014): mã hội thoại AI -> (vai trong hướng dẫn đầu hội thoại, vai báo gần nhất,
+# các vai hội thoại đã có hồ sơ).
+# Vai mới đi kèm câu hỏi, hướng dẫn đầu giữ nguyên: sửa hướng dẫn là mất bộ nhớ đệm của cả hội thoại, và CLI
+# (Codex, agy) chỉ nhận hướng dẫn ở lượt đầu.
+# shortcut: chỉ nhớ trong bộ nhớ; Kuro khởi động lại rồi đổi vai ngay lượt kế thì CLI không được báo, cần thì lưu vào kuro.db
+_VAI_DA_GUI: dict[str, tuple[str, str, frozenset]] = {}
+
+
+def _vai_luot(key: str | None, agent: str) -> tuple[str, str, frozenset]:
+    """(vai trong hướng dẫn đầu hội thoại, khối báo đổi vai cho lượt này - rỗng nếu vai không đổi, các vai đã có hồ sơ)."""
+    goc, hien, co = _VAI_DA_GUI.get(key or "", (agent, agent, frozenset({agent})))
+    if hien == agent:
+        return goc, "", co
+    vai = agent_prompt_block(agent).strip()
+    if not vai:
+        vai = "Làm trợ lý Kuro chung, không giữ vai chuyên môn riêng."
+    elif agent in co:   # hồ sơ vai này đã nằm trong hội thoại (đo 30/12/2026: ~10 nghìn token một hồ sơ): chỉ nhắc tên
+        vai = f"Trở lại vai chuyên môn **{agent_persona(agent)[0].get('name') or agent}** đã nêu đầy đủ trước đó trong hội thoại này."
+    return goc, ("<doi_cong_su>\nTừ lượt này đổi vai, thay cho vai chuyên môn trước đó trong hội thoại. Các quy tắc khác "
+                 f"của Kuro giữ nguyên.\n{vai}\n</doi_cong_su>\n\n"), co | {agent}
 
 
 def _quy_tac(ws_path: str) -> str:
@@ -1054,8 +1105,9 @@ async def _may_cuc_bo_chay(url: str, exe: str = "") -> bool:
 async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "kuro-core", cwd: str | None = None, model: str | None = None,
                        thinking: str | None = None):
     ws_path = cwd or str(active_workspace_dir())
-    await tiet_kiem.headroom_kiem()   # proxy Headroom sẵn sàng thì lượt này nén ngữ cảnh qua nó (mọi bộ não trừ agy)
-    await asyncio.to_thread(_add_dirs_kho_mang)   # dò ổ mạng ở luồng phụ: rời mạng công ty không làm đứng mọi phiên
+    # Hai bước chuẩn bị không phụ thuộc nhau nên chạy cùng lúc: proxy Headroom sẵn sàng thì lượt này nén ngữ cảnh qua nó
+    # (mọi bộ não trừ agy); dò ổ mạng ở luồng phụ để rời mạng công ty không làm đứng mọi phiên.
+    await asyncio.gather(tiet_kiem.headroom_kiem(), asyncio.to_thread(_add_dirs_kho_mang))
     if kind := cli_kind(cur):
         eff_model = model
         if kind == "agy":
@@ -1063,15 +1115,17 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
                 model if model is not None else config.get_provider_model(cur),
                 thinking if thinking in THINK_LEVELS else None,
             )
+        vai_goc, khoi_vai, vai_co = _vai_luot(resume, agent)
         codex_mcp, codex_dung = ({}, [])
         if kind == "codex":
             codex_mcp, _, codex_dung = mcp_cho_luot(prompt, resume, ws_path=ws_path)
         try:
-            async for ev in cli_engines.run(kind, cli_prompt(prompt, resume is None, agent=agent, ws_dir=ws_path, key=resume,
+            async for ev in cli_engines.run(kind, cli_prompt(khoi_vai + prompt, resume is None, agent=agent, ws_dir=ws_path, key=resume,
                                                              kuro_mcp=(kind == "codex"), agy_mcp=(kind == "agy")),
                                             resume, cwd=ws_path, model=eff_model, provider=cur, thinking=thinking,
                                             mcp_servers=codex_mcp if kind == "codex" else None):
                 if ev["type"] == "final" and ev.get("claude_id"):
+                    _VAI_DA_GUI[ev["claude_id"]] = (vai_goc, agent, vai_co)
                     if resume is None:
                         _QUY_TAC_DA_GUI[ev["claude_id"]] = _quy_tac(ws_path)   # lượt đầu đã gửi quy tắc trong khối hướng dẫn
                     if kind == "codex" and codex_dung:
@@ -1092,8 +1146,9 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
         if thinking in THINK_LEVELS:
             think = thinking_options(claude_cap(await claude_models_caps(), model or config.get_provider_model(cur)), thinking)
         # giờ nằm trong câu hỏi (không trong system prompt) để prompt cache dùng lại được giữa các lượt
-        turn_prompt, ws_rules_cur = _claude_turn_prompt(prompt, resume, ws_path)
-        async for m in query(prompt=turn_prompt, options=options(resume, agent=agent, cwd=ws_path, model=model, provider=cur, think=think, prompt=prompt)):
+        vai_goc, khoi_vai, vai_co = _vai_luot(f"claude:{resume}", agent)
+        turn_prompt, ws_rules_cur = _claude_turn_prompt(khoi_vai + prompt, resume, ws_path)
+        async for m in query(prompt=turn_prompt, options=options(resume, agent=vai_goc, cwd=ws_path, model=model, provider=cur, think=think, prompt=prompt)):
             if isinstance(m, StreamEvent):
                 ev = m.event
                 if m.parent_tool_use_id is None and ev.get("type") == "content_block_delta" \
@@ -1112,8 +1167,10 @@ async def _engine_turn(prompt: str, resume: str | None, cur: str, agent: str = "
                     yield {"type": "error", "text": m.result or "; ".join(map(str, m.errors or [])) or m.subtype}
                 elif m.session_id:
                     _QUY_TAC_DA_GUI[f"claude:{m.session_id}"] = ws_rules_cur
+                    _VAI_DA_GUI[f"claude:{m.session_id}"] = (vai_goc, agent, vai_co)
                     if resume:
                         _QUY_TAC_DA_GUI[f"claude:{resume}"] = ws_rules_cur
+                        _VAI_DA_GUI[f"claude:{resume}"] = (vai_goc, agent, vai_co)
                 u = m.usage or {}   # token cả lượt (kể cả đọc cache) cho bảng thống kê phiên
                 yield {"type": "final", "text": m.result or "", "claude_id": m.session_id, "cost": m.total_cost_usd,
                        "token": sum(int(u.get(k) or 0) for k in ("input_tokens", "output_tokens", "cache_read_input_tokens",

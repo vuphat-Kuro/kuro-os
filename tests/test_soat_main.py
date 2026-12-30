@@ -366,5 +366,40 @@ class SoatMainNen(unittest.TestCase):
             self.assertEqual(client.post("/api/bo-nao/tu-hoc").status_code, 409)
 
 
+class CongSuChoLuot(unittest.TestCase):
+    """specs/014: hội thoại mới thì tự chọn hoặc theo tên gửi lên, hội thoại cũ luôn giữ cộng sự; đổi qua API."""
+
+    def test_moi_cu_doi(self):
+        f = srv_main._cong_su_cho_luot
+        self.assertEqual(f("auto", None, "Kiểm tra dự toán hạng mục cống hộp"), "ky-su-qs")
+        self.assertEqual(f("", None, "Chào em"), "kuro-core")
+        self.assertEqual(f("auto", {"agent": "ky-su-qaqc"}, "Kiểm tra dự toán hạng mục cống hộp"), "ky-su-qaqc")
+        self.assertEqual(f("", {"agent": None}, "Kiểm tra dự toán"), "kuro-core")
+        self.assertEqual(f("ky-su-trac-dia", {"agent": "ky-su-qaqc"}, "Kiểm tra dự toán"), "ky-su-qaqc")
+        self.assertEqual(f("ky-su-trac-dia", None, "Kiểm tra dự toán"), "ky-su-trac-dia")
+        # hội thoại Kuro tự chọn (agent_tay = 0): tự đổi khi câu hỏi rõ là việc của cộng sự khác; đã ghim thì giữ
+        self.assertEqual(f("auto", {"agent": "kuro-core", "agent_tay": 0}, "Kiểm tra dự toán hạng mục cống hộp"), "ky-su-qs")
+        self.assertEqual(f("", {"agent": "ky-su-qs", "agent_tay": 0}, "Thế còn phần móng thì sao?"), "ky-su-qs")
+        self.assertEqual(f("", {"agent": "kuro-core", "agent_tay": 1}, "Kiểm tra dự toán hạng mục cống hộp"), "kuro-core")
+
+    def test_api_doi_cong_su(self):
+        store.init()
+        sid = store.ensure(None, title="thử đổi", agent="ky-su-qs")
+        client = TestClient(srv_main.app, base_url="http://127.0.0.1:7788", client=("127.0.0.1", 5000))
+        self.assertEqual(client.post(f"/api/sessions/{sid}/agent", json={"agent": "khong-co"}).status_code, 400)
+        self.assertEqual(client.post("/api/sessions/khong-co/agent", json={"agent": "ky-su-qaqc"}).status_code, 404)
+        self.assertEqual(client.post(f"/api/sessions/{sid}/agent", json={"agent": "ky-su-qaqc"}).status_code, 200)
+        self.assertEqual(store.get(sid)["agent"], "ky-su-qaqc")
+        self.assertEqual(srv_main._cong_su_cho_luot("auto", store.get(sid), "Kiểm tra dự toán"), "ky-su-qaqc")
+        # "auto" = bỏ ghim: giữ cộng sự đang có, lượt sau được tự đổi; chọn tay lại thì ghim lại
+        self.assertEqual(client.post(f"/api/sessions/{sid}/agent", json={"agent": "auto"}).json(),
+                         {"ok": True, "agent": "ky-su-qaqc", "tay": False})
+        self.assertEqual(store.get(sid)["agent_tay"], 0)
+        self.assertEqual(srv_main._cong_su_cho_luot("auto", store.get(sid), "Kiểm tra dự toán hạng mục cống hộp"), "ky-su-qs")
+        client.post(f"/api/sessions/{sid}/agent", json={"agent": "ky-su-qaqc"})
+        self.assertEqual(store.get(sid)["agent_tay"], 1)
+        self.assertEqual(store.get(store.ensure(None, title="phiên kiểu cũ"))["agent_tay"], 1)   # Telegram, lịch hẹn: ghim
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -775,6 +775,9 @@
     border-radius:3px; background:rgba(34,211,238,.12); color:var(--cyan-soft);
     border:1px solid rgba(34,211,238,.3); white-space:nowrap;
   }
+  .doi-cong-su { width: 46px; flex: none; padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 11px; text-decoration: underline; cursor: pointer; }
+  .doi-cong-su:hover, .doi-cong-su:focus-visible { color: var(--text); }
+  .doi-cong-su option, .doi-cong-su optgroup { color: #000; }
   .agent-badge-tag.sys {
     background:rgba(251,191,36,.12); color:var(--amber); border-color:rgba(251,191,36,.35);
   }
@@ -4960,6 +4963,7 @@
   }
 
   /* === TOÀN BỘ POPOVER & CONTEXT MENU TRÊN NỀN SÁNG === */
+  body .hdr-more-menu,
   body .attach-menu-popover,
   body .menu-flyout-sub,
   body .model-menu-popover,
@@ -6102,6 +6106,29 @@
     0%, 100% { transform: scale(1); opacity: 1; }
     50% { transform: scale(1.22); opacity: 0.72; }
   }
+  /* ===== specs/014: giao diện gọn - cột trái là hội thoại theo dự án, thanh trên ít nút, cột chat ở giữa ===== */
+  body .tab-item[hidden] { display: none !important; }
+  body .session-project { display: flex; align-items: center; gap: 6px; width: 100%; padding: 9px 6px 4px; border: 0; background: transparent; color: var(--muted); font: 600 11.5px/1.2 var(--body); text-align: left; cursor: pointer; }
+  body .session-project:hover, body .session-project:focus-visible, body .session-project.hien-tai { color: var(--text); }
+  body .session-project .sp-ten { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body .session-project .sp-so { flex: none; font-weight: 500; opacity: .7; }
+  body .session-project .sp-mui { flex: none; transition: transform .15s; }
+  body .session-project.dong .sp-mui { transform: rotate(-90deg); }
+  body .session-agent-tag { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--muted); }
+  body .header-controls > .btn-hdr:not(#btn-workspace-header) .btn-text { display: none !important; }
+  body .hdr-more-menu { position: fixed; z-index: 4000; min-width: 210px; max-height: 80vh; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+  body .hdr-more-menu[hidden], body .hdr-more-menu .btn-hdr[hidden] { display: none !important; }
+  body .hdr-more-menu .btn-hdr { width: 100%; height: 34px; justify-content: flex-start; gap: 8px; padding: 0 10px; border: 0; background: transparent; box-shadow: none; }
+  body .hdr-more-menu .btn-hdr:hover, body .hdr-more-menu .btn-hdr:focus-visible { background: var(--surface); }
+  body .hdr-more-menu .btn-hdr .btn-text { display: inline-block !important; max-width: none !important; opacity: 1 !important; margin-left: 0 !important; }
+  body:not(.kuro-floating-mini) #log { padding-left: max(clamp(20px, 2.6vw, 36px), calc((100% - 1280px) / 2)); padding-right: max(clamp(38px, 3.2vw, 48px), calc((100% - 1280px) / 2)); }
+  body:not(.kuro-floating-mini) form#f { padding-left: max(clamp(20px, 2.6vw, 36px), calc((100% - 1280px) / 2)); padding-right: max(clamp(20px, 2.6vw, 36px), calc((100% - 1280px) / 2)); }
+  @media (prefers-reduced-motion: reduce) { body .session-project .sp-mui { transition: none; } }
+  body #hdr-more-menu #gear2 { display: flex !important; }
+  @media (min-width: 769px) {
+    body #btn-menu-agents { display: inline-flex !important; }
+    body #agents-sidebar.collapsed { display: none !important; }
+  }
 </style>
 </head>
 <body spellcheck="false">
@@ -6141,6 +6168,9 @@
   <symbol id="ic-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
   <symbol id="ic-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="ic-menu" viewBox="0 0 24 24"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></symbol>
+  <symbol id="ic-panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+  <symbol id="ic-panel-right" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></symbol>
+  <symbol id="ic-more-horizontal" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
   <symbol id="ic-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
   <symbol id="ic-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
   <symbol id="ic-layout-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
@@ -6203,6 +6233,51 @@
 </svg>
 
 <!-- LỚP MỜ BACKDROP KHI MỞ DRAWER TRÊN MOBILE -->
+<!-- specs/014: menu "..." của thanh trên, gom các nút ít dùng (đặt ngoài header để không bị cắt) -->
+<div id="hdr-more-menu" class="hdr-more-menu" role="menu" aria-label="Thêm chức năng" hidden>
+  <button id="btn-hdr-agents" class="btn-hdr" type="button" title="Xem, tạo, sửa cộng sự">
+    <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-bot"/></svg></span>
+    <span class="btn-text">Cộng sự</span>
+  </button>
+  <button id="btn-version-header" class="btn-hdr btn-version-tag" type="button" title="Phiên bản Kuro OS (Bấm để kiểm tra cập nhật)">
+    <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-rocket"/></svg></span>
+    <span class="btn-text" id="header-version-text">v1.7.8</span>
+  </button>
+  <button id="btn-remote-header" class="btn-hdr btn-remote-tag" type="button" title="Đồng bộ ĐT & Kết nối từ xa (Tailscale 4G)">
+    <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-smartphone"/></svg></span>
+    <span class="btn-text">Đồng bộ ĐT</span>
+  </button>
+  <button id="btn-floating-mini" class="btn-hdr" type="button" title="Thu gọn thành bóng chat nổi trên CAD / phần mềm khác (Alt+K)">
+    <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-message-circle-more"/></svg></span>
+    <span class="btn-text">Bóng chat</span>
+  </button>
+  <button id="btn-bo-nao" class="btn-hdr" type="button" title="Bộ não: mạng tri thức, ký ức, tự học của Kuro">
+    <span class="btn-icon"><svg xmlns="http://www.w3.org/2000/svg" class="bn-brain-ic" aria-hidden="true" viewBox="-4 -4 136 136" fill="none">  <style> .obsAnim_pulse { stroke-dasharray: 14 54; stroke-dashoffset: 68; animation: obsAnim_flow 2.2s linear infinite; } .obsAnim_pulse2 { stroke-dasharray: 12 58; stroke-dashoffset: 70; animation: obsAnim_flow 2.7s linear infinite reverse; } .obsAnim_node { transition: opacity 0.25s ease; opacity: 0.8; } .obsAnim_core { animation: obsAnim_breathe 2.4s ease-in-out infinite; transform-origin: center; transform-box: fill-box; } #btn-bo-nao:hover .obsAnim_pulse, #btn-bo-nao:hover .obsAnim_pulse2 { animation-duration: 0.85s; } #btn-bo-nao:hover .obsAnim_node { opacity: 1; } @keyframes obsAnim_flow { to { stroke-dashoffset: 0; } } @keyframes obsAnim_breathe { 0%, 100% { opacity: 0.88; transform: scale(1); } 50% { opacity: 1; transform: scale(1.18); } } @media (prefers-reduced-motion: reduce) { .obsAnim_pulse, .obsAnim_pulse2, .obsAnim_core { animation: none; } } </style><g><line x1="57" y1="16" x2="41" y2="20" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="71" y1="16" x2="87" y2="20" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="41" y1="20" x2="25" y2="33" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="87" y1="20" x2="103" y2="33" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="33" x2="16" y2="51" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="33" x2="112" y2="51" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="51" x2="16" y2="71" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="51" x2="112" y2="71" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="71" x2="25" y2="90" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="71" x2="103" y2="90" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="90" x2="40" y2="105" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="90" x2="88" y2="105" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="40" y1="105" x2="56" y2="110" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="88" y1="105" x2="72" y2="110" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="57" y1="16" x2="55" y2="38" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="71" y1="16" x2="73" y2="38" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="55" y1="38" x2="53" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="73" y1="38" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="53" y1="63" x2="55" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="75" y1="63" x2="73" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="55" y1="87" x2="56" y2="110" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="73" y1="87" x2="72" y2="110" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="57" y1="16" x2="36" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="71" y1="16" x2="92" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="41" y1="20" x2="36" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="87" y1="20" x2="92" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="33" x2="36" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="33" x2="92" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="55" y1="38" x2="36" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="73" y1="38" x2="92" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="33" x2="33" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="33" x2="95" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="51" x2="33" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="51" x2="95" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="71" x2="33" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="71" x2="95" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="36" y1="44" x2="33" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="92" y1="44" x2="95" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="71" x2="38" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="71" x2="90" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="90" x2="38" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="90" x2="90" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="40" y1="105" x2="38" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="88" y1="105" x2="90" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="33" y1="66" x2="38" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="95" y1="66" x2="90" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="36" y1="44" x2="53" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="92" y1="44" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="33" y1="66" x2="53" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="95" y1="66" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="38" y1="87" x2="53" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="90" y1="87" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="38" y1="87" x2="55" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="90" y1="87" x2="73" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="40" y1="105" x2="55" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="88" y1="105" x2="73" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="55" y1="38" x2="73" y2="38" stroke="currentColor" stroke-opacity="0.55" stroke-width="2.01" stroke-linecap="round" /><line x1="53" y1="63" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.55" stroke-width="2.01" stroke-linecap="round" /><line x1="55" y1="87" x2="73" y2="87" stroke="currentColor" stroke-opacity="0.55" stroke-width="2.01" stroke-linecap="round" /> <g stroke="currentColor" stroke-width="2.19" stroke-linecap="round" fill="none"> <path class="obsAnim_pulse" d="M25,33 L36,44 L53,63 L75,63 L92,44 L103,33" /> <path class="obsAnim_pulse2" d="M16,71 L33,66 L53,63 L75,63 L95,66 L112,71" /> <path class="obsAnim_pulse" d="M40,105 L38,87 L55,87 L73,87 L90,87 L88,105" /> <path class="obsAnim_pulse2" d="M41,20 L57,16 L55,38 L73,38 L71,16 L87,20" /> </g><circle class="obsAnim_node" cx="57" cy="16" r="2.9" fill="currentColor" /><circle class="obsAnim_node" cx="71" cy="16" r="2.9" fill="currentColor" /><circle class="obsAnim_node" cx="41" cy="20" r="3.1" fill="currentColor" /><circle class="obsAnim_node" cx="87" cy="20" r="3.1" fill="currentColor" /><circle class="obsAnim_node" cx="25" cy="33" r="3.3" fill="currentColor" /><circle class="obsAnim_node" cx="103" cy="33" r="3.3" fill="currentColor" /><circle class="obsAnim_node" cx="16" cy="51" r="3.5" fill="currentColor" /><circle class="obsAnim_node" cx="112" cy="51" r="3.5" fill="currentColor" /><circle class="obsAnim_node" cx="16" cy="71" r="3.4" fill="currentColor" /><circle class="obsAnim_node" cx="112" cy="71" r="3.4" fill="currentColor" /><circle class="obsAnim_node" cx="25" cy="90" r="3.2" fill="currentColor" /><circle class="obsAnim_node" cx="103" cy="90" r="3.2" fill="currentColor" /><circle class="obsAnim_node" cx="40" cy="105" r="3.1" fill="currentColor" /><circle class="obsAnim_node" cx="88" cy="105" r="3.1" fill="currentColor" /><circle class="obsAnim_node" cx="56" cy="110" r="2.9" fill="currentColor" /><circle class="obsAnim_node" cx="72" cy="110" r="2.9" fill="currentColor" /><circle class="obsAnim_node" cx="55" cy="38" r="3.9" fill="currentColor" /><circle class="obsAnim_node" cx="73" cy="38" r="3.9" fill="currentColor" /><circle class="obsAnim_node obsAnim_core" cx="53" cy="63" r="4.9" fill="currentColor" /><circle class="obsAnim_node obsAnim_core" cx="75" cy="63" r="4.9" fill="currentColor" /><circle class="obsAnim_node" cx="55" cy="87" r="3.9" fill="currentColor" /><circle class="obsAnim_node" cx="73" cy="87" r="3.9" fill="currentColor" /><circle class="obsAnim_node" cx="36" cy="44" r="4.2" fill="currentColor" /><circle class="obsAnim_node" cx="92" cy="44" r="4.2" fill="currentColor" /><circle class="obsAnim_node" cx="33" cy="66" r="4.4" fill="currentColor" /><circle class="obsAnim_node" cx="95" cy="66" r="4.4" fill="currentColor" /><circle class="obsAnim_node" cx="38" cy="87" r="3.9" fill="currentColor" /><circle class="obsAnim_node" cx="90" cy="87" r="3.9" fill="currentColor" /></g></svg></span>
+    <span class="btn-text">Bộ não</span>
+  </button>
+  <button id="btn-pet" class="btn-hdr" type="button" title="Ẩn/hiện Kuro pet" hidden>
+    <span class="btn-icon"><img src="/kuro_os_64.png" alt="" class="btn-pet-img"></span>
+    <span class="btn-text">Pet</span>
+  </button>
+  <button id="btn-thong-bao" class="btn-hdr" type="button" title="Trung tâm & Lịch sử thông báo của Kuro Pet">
+    <span class="btn-icon">🔔</span>
+    <span class="btn-text">Thông báo</span>
+    <span id="tb-badge" hidden>0</span>
+  </button>
+  <button id="btn-token-stats" class="btn-hdr" type="button" title="Quản lý token đã đốt: Kuro, Claude, Codex">
+    <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-gauge"/></svg></span>
+    <span class="btn-text">Token</span>
+  </button>
+  <button id="btn-theme-toggle" class="btn-hdr" type="button" title="Đổi chế độ Giao diện Sáng / Tối">
+    <span class="btn-icon" id="theme-toggle-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-moon"/></svg></span>
+    <span class="btn-text" id="theme-toggle-text">Bản tối</span>
+  </button>
+  <button id="gear2" class="btn-hdr" type="button" title="Cài đặt hệ thống (AI Model, Key, Telegram)">
+    <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-settings"/></svg></span>
+    <span class="btn-text">Cài đặt</span>
+  </button>
+</div>
+
 <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
 
 <!-- CỘT 1: DANH SÁCH CỘNG SỰ & CÂY THƯ MỤC -->
@@ -6222,17 +6297,35 @@
   </div>
 
   <div class="sidebar-header-tabs">
-    <button class="tab-item active" id="tab-btn-agents" type="button">
-      <svg class="ic ic-xs" aria-hidden="true"><use href="#ic-bot"/></svg><span>Cộng sự</span>
-      <span class="tab-badge" id="agent-count">7</span>
+    <button class="tab-item active" id="tab-btn-chats" type="button">
+      <svg class="ic ic-xs" aria-hidden="true"><use href="#ic-message-square"/></svg><span>Hội thoại</span>
     </button>
     <button class="tab-item" id="tab-btn-explorer" type="button">
       <svg class="ic ic-xs" aria-hidden="true"><use href="#ic-folder-tree"/></svg><span>Thư mục</span>
     </button>
+    <button class="tab-item" id="tab-btn-agents" type="button" hidden>
+      <svg class="ic ic-xs" aria-hidden="true"><use href="#ic-bot"/></svg><span>Cộng sự</span>
+      <span class="tab-badge" id="agent-count">7</span>
+    </button>
+  </div>
+
+  <!-- VIEW 0: HỘI THOẠI GOM THEO DỰ ÁN (specs/014) -->
+  <div id="view-chats" class="sidebar-view">
+    <div class="history-actions">
+      <button id="btn-new-conv" class="btn-new-chat" type="button"><svg class="ic ic-xs" aria-hidden="true"><use href="#ic-plus"/></svg><span>Phiên mới</span></button>
+      <div class="search-box">
+        <svg class="ic ic-xs ic-muted" aria-hidden="true"><use href="#ic-search"/></svg>
+        <input id="session-search" type="search" placeholder="Tìm hội thoại..." aria-label="Tìm kiếm phiên">
+      </div>
+    </div>
+
+    <div id="sessions">
+      <!-- Render hội thoại gom theo dự án (specs/014) -->
+    </div>
   </div>
 
   <!-- VIEW 1: DANH SÁCH CỘNG SỰ (AGENTS) -->
-  <div id="view-agents" class="sidebar-view">
+  <div id="view-agents" class="sidebar-view" style="display:none;">
     <div class="search-wrap">
       <div class="search-box">
         <svg class="ic ic-xs ic-muted" aria-hidden="true"><use href="#ic-search"/></svg>
@@ -6275,11 +6368,6 @@
         </button>
         <input type="file" id="agent-file-input" accept=".zip,.md,.skill" style="display:none;" multiple>
       </div>
-      <div class="sys-status-row">
-        <div><span class="dot"></span>Kết nối <span class="val" id="net">Đang nối</span></div>
-        <div>AI <span class="val" id="core">-</span></div>
-      </div>
-      <button id="gear" type="button"><svg class="ic ic-xs" aria-hidden="true"><use href="#ic-settings"/></svg><span>Cài đặt hệ thống</span></button>
     </div>
   </div>
 
@@ -6340,6 +6428,13 @@
       <button id="btn-fs-workspace-footer" class="btn-link" type="button" title="Xem lịch sử dự án & Duyệt ổ đĩa"><svg class="ic ic-xs" aria-hidden="true"><use href="#ic-hard-drive"/></svg><span>Lịch sử &amp; Duyệt ổ đĩa</span></button>
     </div>
   </div>
+  <div class="sidebar-bottom">
+  <div class="sys-status-row">
+    <div><span class="dot"></span>Kết nối <span class="val" id="net">Đang nối</span></div>
+    <div>AI <span class="val" id="core">-</span></div>
+  </div>
+  <button id="gear" type="button"><svg class="ic ic-xs" aria-hidden="true"><use href="#ic-settings"/></svg><span>Cài đặt hệ thống</span></button>
+  </div>
 </aside>
 
 <!-- CỘT 2: KHUNG CHAT LÀM VIỆC VỚI AGENT ĐANG CHỌN -->
@@ -6365,12 +6460,13 @@
   <header>
     <div class="header-top-bar">
       <div class="header-agent-zone">
-        <button id="btn-menu-agents" class="btn-hdr" type="button" title="Mở danh sách cộng sự"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-menu"/></svg></button>
+        <button id="btn-menu-agents" class="btn-hdr" type="button" title="Ẩn/hiện cột hội thoại" aria-label="Ẩn/hiện cột hội thoại"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-panel-left"/></svg></button>
         <div class="header-avatar" id="header-avatar"></div>
         <div class="header-agent-texts">
           <div class="header-agent-title-row">
             <span class="header-agent-title" id="header-agent-name">Kuro Core</span>
             <span class="agent-badge-tag sys" id="header-agent-badge">Hệ thống</span>
+            <select id="doi-cong-su" class="doi-cong-su" title="Đổi cộng sự cho hội thoại này" aria-label="Đổi cộng sự cho hội thoại này"></select>
           </div>
           <div class="header-agent-role" id="header-agent-role">Trợ lý hệ thống điều phối tổng thể</div>
         </div>
@@ -6379,7 +6475,7 @@
         <span id="state-mobile" class="state-indicator" title="Trạng thái hệ thống: Sẵn sàng">
           <span class="state-dot"></span>
         </span>
-        <button id="btn-toggle-history-mobile" class="btn-hdr btn-quick-top" type="button" title="Lịch sử hội thoại & Ngữ cảnh">
+        <button id="btn-toggle-history-mobile" class="btn-hdr btn-quick-top" type="button" title="Ngữ cảnh">
           <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-history"/></svg></span>
         </button>
         <button id="gear-mobile" class="btn-hdr btn-quick-top" type="button" title="Cài đặt hệ thống (AI Model, Key, Telegram)">
@@ -6398,14 +6494,6 @@
         <span class="btn-text">Phiên mới</span>
       </button>
       <select id="model-pick" aria-label="Đổi model" hidden></select>
-      <button id="btn-version-header" class="btn-hdr btn-version-tag" type="button" title="Phiên bản Kuro OS (Bấm để kiểm tra cập nhật)">
-        <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-rocket"/></svg></span>
-        <span class="btn-text" id="header-version-text">v1.7.8</span>
-      </button>
-      <button id="btn-remote-header" class="btn-hdr btn-remote-tag" type="button" title="Đồng bộ ĐT & Kết nối từ xa (Tailscale 4G)">
-        <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-smartphone"/></svg></span>
-        <span class="btn-text">Đồng bộ ĐT</span>
-      </button>
       <button id="btn-toggle-explorer" class="btn-hdr" type="button" title="Cây thư mục dự án">
         <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-folder-tree"/></svg></span>
         <span class="btn-text">Thư mục</span>
@@ -6414,44 +6502,18 @@
         <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-gauge"/></svg></span>
         <span class="btn-text" id="header-context-text">0%</span>
       </button>
-      <button id="btn-floating-mini" class="btn-hdr" type="button" title="Thu gọn thành bóng chat nổi trên CAD / phần mềm khác (Alt+K)">
-        <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-message-circle-more"/></svg></span>
-        <span class="btn-text">Bóng chat</span>
-      </button>
-      <button id="btn-bo-nao" class="btn-hdr" type="button" title="Bộ não: mạng tri thức, ký ức, tự học của Kuro">
-        <span class="btn-icon"><svg xmlns="http://www.w3.org/2000/svg" class="bn-brain-ic" aria-hidden="true" viewBox="-4 -4 136 136" fill="none">  <style> .obsAnim_pulse { stroke-dasharray: 14 54; stroke-dashoffset: 68; animation: obsAnim_flow 2.2s linear infinite; } .obsAnim_pulse2 { stroke-dasharray: 12 58; stroke-dashoffset: 70; animation: obsAnim_flow 2.7s linear infinite reverse; } .obsAnim_node { transition: opacity 0.25s ease; opacity: 0.8; } .obsAnim_core { animation: obsAnim_breathe 2.4s ease-in-out infinite; transform-origin: center; transform-box: fill-box; } #btn-bo-nao:hover .obsAnim_pulse, #btn-bo-nao:hover .obsAnim_pulse2 { animation-duration: 0.85s; } #btn-bo-nao:hover .obsAnim_node { opacity: 1; } @keyframes obsAnim_flow { to { stroke-dashoffset: 0; } } @keyframes obsAnim_breathe { 0%, 100% { opacity: 0.88; transform: scale(1); } 50% { opacity: 1; transform: scale(1.18); } } @media (prefers-reduced-motion: reduce) { .obsAnim_pulse, .obsAnim_pulse2, .obsAnim_core { animation: none; } } </style><g><line x1="57" y1="16" x2="41" y2="20" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="71" y1="16" x2="87" y2="20" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="41" y1="20" x2="25" y2="33" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="87" y1="20" x2="103" y2="33" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="33" x2="16" y2="51" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="33" x2="112" y2="51" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="51" x2="16" y2="71" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="51" x2="112" y2="71" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="71" x2="25" y2="90" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="71" x2="103" y2="90" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="90" x2="40" y2="105" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="90" x2="88" y2="105" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="40" y1="105" x2="56" y2="110" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="88" y1="105" x2="72" y2="110" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="57" y1="16" x2="55" y2="38" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="71" y1="16" x2="73" y2="38" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="55" y1="38" x2="53" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="73" y1="38" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="53" y1="63" x2="55" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="75" y1="63" x2="73" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="55" y1="87" x2="56" y2="110" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="73" y1="87" x2="72" y2="110" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="57" y1="16" x2="36" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="71" y1="16" x2="92" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="41" y1="20" x2="36" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="87" y1="20" x2="92" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="33" x2="36" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="33" x2="92" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="55" y1="38" x2="36" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="73" y1="38" x2="92" y2="44" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="33" x2="33" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="33" x2="95" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="51" x2="33" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="51" x2="95" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="71" x2="33" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="71" x2="95" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="36" y1="44" x2="33" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="92" y1="44" x2="95" y2="66" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="16" y1="71" x2="38" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="112" y1="71" x2="90" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="25" y1="90" x2="38" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="103" y1="90" x2="90" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="40" y1="105" x2="38" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="88" y1="105" x2="90" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="33" y1="66" x2="38" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="95" y1="66" x2="90" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="36" y1="44" x2="53" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="92" y1="44" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="33" y1="66" x2="53" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="95" y1="66" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="38" y1="87" x2="53" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="90" y1="87" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="38" y1="87" x2="55" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="90" y1="87" x2="73" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="40" y1="105" x2="55" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="88" y1="105" x2="73" y2="87" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.75" stroke-linecap="round" /><line x1="55" y1="38" x2="73" y2="38" stroke="currentColor" stroke-opacity="0.55" stroke-width="2.01" stroke-linecap="round" /><line x1="53" y1="63" x2="75" y2="63" stroke="currentColor" stroke-opacity="0.55" stroke-width="2.01" stroke-linecap="round" /><line x1="55" y1="87" x2="73" y2="87" stroke="currentColor" stroke-opacity="0.55" stroke-width="2.01" stroke-linecap="round" /> <g stroke="currentColor" stroke-width="2.19" stroke-linecap="round" fill="none"> <path class="obsAnim_pulse" d="M25,33 L36,44 L53,63 L75,63 L92,44 L103,33" /> <path class="obsAnim_pulse2" d="M16,71 L33,66 L53,63 L75,63 L95,66 L112,71" /> <path class="obsAnim_pulse" d="M40,105 L38,87 L55,87 L73,87 L90,87 L88,105" /> <path class="obsAnim_pulse2" d="M41,20 L57,16 L55,38 L73,38 L71,16 L87,20" /> </g><circle class="obsAnim_node" cx="57" cy="16" r="2.9" fill="currentColor" /><circle class="obsAnim_node" cx="71" cy="16" r="2.9" fill="currentColor" /><circle class="obsAnim_node" cx="41" cy="20" r="3.1" fill="currentColor" /><circle class="obsAnim_node" cx="87" cy="20" r="3.1" fill="currentColor" /><circle class="obsAnim_node" cx="25" cy="33" r="3.3" fill="currentColor" /><circle class="obsAnim_node" cx="103" cy="33" r="3.3" fill="currentColor" /><circle class="obsAnim_node" cx="16" cy="51" r="3.5" fill="currentColor" /><circle class="obsAnim_node" cx="112" cy="51" r="3.5" fill="currentColor" /><circle class="obsAnim_node" cx="16" cy="71" r="3.4" fill="currentColor" /><circle class="obsAnim_node" cx="112" cy="71" r="3.4" fill="currentColor" /><circle class="obsAnim_node" cx="25" cy="90" r="3.2" fill="currentColor" /><circle class="obsAnim_node" cx="103" cy="90" r="3.2" fill="currentColor" /><circle class="obsAnim_node" cx="40" cy="105" r="3.1" fill="currentColor" /><circle class="obsAnim_node" cx="88" cy="105" r="3.1" fill="currentColor" /><circle class="obsAnim_node" cx="56" cy="110" r="2.9" fill="currentColor" /><circle class="obsAnim_node" cx="72" cy="110" r="2.9" fill="currentColor" /><circle class="obsAnim_node" cx="55" cy="38" r="3.9" fill="currentColor" /><circle class="obsAnim_node" cx="73" cy="38" r="3.9" fill="currentColor" /><circle class="obsAnim_node obsAnim_core" cx="53" cy="63" r="4.9" fill="currentColor" /><circle class="obsAnim_node obsAnim_core" cx="75" cy="63" r="4.9" fill="currentColor" /><circle class="obsAnim_node" cx="55" cy="87" r="3.9" fill="currentColor" /><circle class="obsAnim_node" cx="73" cy="87" r="3.9" fill="currentColor" /><circle class="obsAnim_node" cx="36" cy="44" r="4.2" fill="currentColor" /><circle class="obsAnim_node" cx="92" cy="44" r="4.2" fill="currentColor" /><circle class="obsAnim_node" cx="33" cy="66" r="4.4" fill="currentColor" /><circle class="obsAnim_node" cx="95" cy="66" r="4.4" fill="currentColor" /><circle class="obsAnim_node" cx="38" cy="87" r="3.9" fill="currentColor" /><circle class="obsAnim_node" cx="90" cy="87" r="3.9" fill="currentColor" /></g></svg></span>
-        <span class="btn-text">Bộ não</span>
-      </button>
-      <button id="btn-pet" class="btn-hdr" type="button" title="Ẩn/hiện Kuro pet" hidden>
-        <span class="btn-icon"><img src="/kuro_os_64.png" alt="" class="btn-pet-img"></span>
-        <span class="btn-text">Pet</span>
-      </button>
-      <button id="btn-thong-bao" class="btn-hdr" type="button" title="Trung tâm & Lịch sử thông báo của Kuro Pet">
-        <span class="btn-icon">🔔</span>
-        <span class="btn-text">Thông báo</span>
-        <span id="tb-badge" hidden>0</span>
-      </button>
-      <button id="btn-token-stats" class="btn-hdr" type="button" title="Quản lý token đã đốt: Kuro, Claude, Codex">
-        <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-gauge"/></svg></span>
-        <span class="btn-text">Token</span>
-      </button>
-      <button id="btn-theme-toggle" class="btn-hdr" type="button" title="Đổi chế độ Giao diện Sáng / Tối">
-        <span class="btn-icon" id="theme-toggle-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-moon"/></svg></span>
-        <span class="btn-text" id="theme-toggle-text">Bản tối</span>
-      </button>
       <span id="state" class="state-indicator" title="Trạng thái hệ thống: Sẵn sàng" hidden>
         <span class="state-dot"></span>
         <span class="state-text">Sẵn sàng</span>
       </span>
-      <button id="gear2" class="btn-hdr" type="button" title="Cài đặt hệ thống (AI Model, Key, Telegram)">
-        <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-settings"/></svg></span>
-        <span class="btn-text">Cài đặt</span>
-      </button>
-      <button id="btn-toggle-history" class="btn-hdr" type="button" title="Thu gọn bảng Lịch sử & Ngữ cảnh" aria-label="Đóng/mở bảng Lịch sử & Ngữ cảnh">
+      <button id="btn-toggle-history" class="btn-hdr" type="button" title="Mở bảng Ngữ cảnh" aria-label="Đóng/mở bảng Ngữ cảnh">
         <span class="btn-icon" aria-hidden="true">
-          <svg class="panel-toggle-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#ic-panel-right"/></svg>
         </span>
         <span class="btn-text" id="history-toggle-text">Thu gọn</span>
+      </button>
+      <button id="btn-hdr-more" class="btn-hdr" type="button" title="Thêm chức năng" aria-label="Thêm chức năng" aria-haspopup="menu" aria-expanded="false">
+        <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-more-horizontal"/></svg></span>
       </button>
     </div>
   </header>
@@ -6820,35 +6882,18 @@
 </main>
 
 <!-- CỘT 3: INSPECTOR PANEL (LỊCH SỬ & NGỮ CẢNH THEO PHONG CÁCH CLAUDE CODE) -->
-<aside id="history-sidebar">
+<aside id="history-sidebar" class="collapsed">
   <div class="inspector-tabs">
-    <button class="inspector-tab-item active" id="tab-btn-history" type="button">
-      <svg class="ic ic-xs" aria-hidden="true"><use href="#ic-history"/></svg><span>Lịch sử</span>
-    </button>
-    <button class="inspector-tab-item" id="tab-btn-context" type="button">
+    <button class="inspector-tab-item active" id="tab-btn-context" type="button">
       <svg class="ic ic-xs" aria-hidden="true"><use href="#ic-gauge"/></svg><span>Ngữ cảnh</span>
       <span class="inspector-badge" id="sidebar-context-badge">0%</span>
     </button>
     <button class="btn-icon" id="btn-close-history" title="Thu gọn bảng điều khiển" style="margin-left:auto;"><svg class="ic ic-xs" aria-hidden="true"><use href="#ic-x"/></svg></button>
   </div>
 
-  <!-- VIEW 1: LỊCH SỬ HỘI THOẠI CỦA CỘNG SỰ -->
-  <div id="view-history" class="inspector-view">
-    <div class="history-actions">
-      <button id="btn-new-conv" class="btn-new-chat" type="button"><svg class="ic ic-xs" aria-hidden="true"><use href="#ic-plus"/></svg><span>Phiên mới với cộng sự này</span></button>
-      <div class="search-box">
-        <svg class="ic ic-xs ic-muted" aria-hidden="true"><use href="#ic-search"/></svg>
-        <input id="session-search" type="search" placeholder="Tìm trong hội thoại của cộng sự này..." aria-label="Tìm kiếm phiên">
-      </div>
-    </div>
-
-    <div id="sessions">
-      <!-- Render phiên theo nhóm HÔM NAY / 7 NGÀY QUA / CŨ HƠN -->
-    </div>
-  </div>
 
   <!-- VIEW 2: THỐNG KÊ NGỮ CẢNH (CONTEXT INSPECTOR) -->
-  <div id="view-context" class="inspector-view" style="display:none;">
+  <div id="view-context" class="inspector-view">
     <!-- 1. Môi trường -->
     <div class="ctx-section">
       <div class="ctx-section-title">MÔI TRƯỜNG</div>

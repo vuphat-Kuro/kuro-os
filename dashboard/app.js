@@ -386,6 +386,9 @@ let botText = "";
 let busy = false;
 let agents = [];
 let selectedAgent = localStorage.getItem("kuro_active_agent") || "kuro-core";
+let agentTay = false;   // false: hội thoại mới để Kuro tự chọn cộng sự theo câu hỏi (specs/014)
+function dangTuChon() { return !session && !agentTay; }
+let phienGhim = false;  // hội thoại đang mở đã ghim cộng sự (chọn tay): Kuro không tự đổi giữa chừng
 let currentSessions = [];
 
 // Linh vật Kuro: Chibi kỹ sư robot đội mũ bảo hộ
@@ -1433,11 +1436,9 @@ async function confirmDeleteAgent(slug, name) {
 
 // Khi người dùng bấm chọn một Agent
 async function selectAgent(slug) {
-  if (selectedAgent === slug && session) {
-    if (window.innerWidth <= 768) closeAllDrawers();
-    return;
-  }
+  // specs/014: bấm một cộng sự = mở phiên mới với cộng sự đó; đổi cộng sự của hội thoại đang mở thì dùng nút "đổi"
   selectedAgent = slug;
+  agentTay = true;
   localStorage.setItem("kuro_active_agent", slug);
 
   // Đảm bảo mở nhóm của agent vừa chọn
@@ -1448,17 +1449,9 @@ async function selectAgent(slug) {
     saveCollapsedGroups();
   }
 
-  // Cập nhật highlight thẻ Agent
   renderAgentList();
-  updateActiveAgentUI();
-
-  // Tải danh sách phiên riêng của Agent này
-  await loadSessions(slug);
-
-  // Nếu chưa có phiên nào thì mới tạo phiên mới
-  if (!session && (!currentSessions || currentSessions.length === 0)) {
-    newSession();
-  }
+  newSession();
+  switchSidebarTab("chats");
 
   // Đồng bộ trạng thái Agent sang thiết bị khác (PC / ĐT)
   if (ws && ws.readyState === WebSocket.OPEN) {
@@ -1477,14 +1470,18 @@ async function selectAgent(slug) {
 }
 
 function updateActiveAgentUI() {
-  const a = currentAgent();
+  const a = dangTuChon()
+    ? { ...(agents.find((x) => x.slug === "kuro-core") || currentAgent()), name: "Kuro tự chọn", badge: "Tự chọn",
+        role: "Cứ hỏi, Kuro tự giao đúng cộng sự theo câu hỏi. Muốn chọn tay thì bấm \"đổi\"." }
+    : currentAgent();
   $("header-avatar").innerHTML = getAgentIcon(a.slug);
   $("header-agent-name").textContent = a.name;
   $("header-agent-badge").textContent = a.badge || (a.is_core ? "Hệ thống" : "Chuyên môn");
   $("header-agent-badge").className = "agent-badge-tag " + (a.is_core ? "sys" : "");
   $("header-agent-role").textContent = a.role || "";
 
-  $("q").placeholder = `Hỏi ${a.name}... (Enter để gửi)`;
+  $("q").placeholder = dangTuChon() ? "Hỏi Kuro... (Enter để gửi)" : `Hỏi ${a.name}... (Enter để gửi)`;
+  veDoiCongSu();
 
   // Hero view
   $("hero-avatar").innerHTML = getAgentIcon(a.slug);
@@ -1506,6 +1503,63 @@ function updateActiveAgentUI() {
     };
     promptsBox.appendChild(btn);
   });
+}
+
+// Nút "đổi" ở đầu khung chat (specs/014): danh sách thả xuống các cộng sự, luôn hiện chữ "đổi"
+function veDoiCongSu() {
+  const sel = $("doi-cong-su");
+  if (!sel) return;
+  const nhom = {};
+  agents.forEach((a) => {
+    const g = a.group || (a.is_core ? "Hệ thống" : "Chuyên môn");
+    (nhom[g] = nhom[g] || []).push(a);
+  });
+  const ghim = !!session && phienGhim;
+  sel.style.width = ghim ? "96px" : "";   // nhãn "đã ghim · đổi" dài hơn chữ "đổi"
+  sel.title = !session ? "" : ghim ? "Đã ghim cộng sự này. Chọn \"Kuro tự chọn\" để Kuro tự đổi theo câu hỏi."
+    : "Kuro tự đổi cộng sự khi câu hỏi là việc của người khác. Chọn một cộng sự để ghim.";
+  sel.innerHTML = `<option value="">${ghim ? "đã ghim · đổi" : "đổi"}</option>` +
+    (session && !ghim ? "" : `<option value="auto">Kuro tự chọn</option>`) +
+    Object.entries(nhom).map(([g, ds]) => `<optgroup label="${escapeHtml(g)}">` +
+      ds.map((a) => `<option value="${escapeHtml(a.slug)}">${escapeHtml(a.name)}</option>`).join("") + `</optgroup>`).join("");
+  sel.value = "";
+}
+
+// Đổi cộng sự cho hội thoại đang mở (lưu ở máy chủ), hoặc chọn sẵn cho hội thoại mới
+async function doiCongSu(slug) {
+  if (!slug) return;
+  if (session) {   // "auto" ở hội thoại đã có: bỏ ghim, Kuro lại tự đổi theo câu hỏi
+    const res = await fetch(`/api/sessions/${encodeURIComponent(session)}/agent`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agent: slug })
+    });
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      alert(j.detail || "Không đổi được cộng sự");
+      veDoiCongSu();
+      return;
+    }
+    phienGhim = slug !== "auto";
+  }
+  agentTay = slug !== "auto";
+  if (agentTay) {
+    selectedAgent = slug;
+    localStorage.setItem("kuro_active_agent", slug);
+  }
+  renderAgentList();
+  updateActiveAgentUI();
+  if (session) await loadSessions(selectedAgent);
+}
+if ($("doi-cong-su")) $("doi-cong-su").onchange = (e) => doiCongSu(e.target.value);
+
+// Kuro vừa tự chọn cộng sự cho hội thoại mới của máy này (specs/014): giao diện đi theo cộng sự được chọn
+function nhanCongSuDuocChon(m) {
+  if (m.agent && m.agent !== selectedAgent) {
+    selectedAgent = m.agent;
+    renderAgentList();
+  }
+  const run = runningSessions.get(m.id);
+  if (run && run.botEl) run.botEl.setAttribute("data-sender", currentAgent().name.toUpperCase());
+  updateActiveAgentUI();
 }
 
 // Tìm kiếm và điều khiển nhóm Agent
@@ -1533,21 +1587,33 @@ if (btnCollapseAll) {
 }
 
 // Tải lịch sử phiên cho Agent được chọn (cô lập theo Workspace hiện tại)
+// specs/014: cột trái hiện hội thoại của mọi cộng sự, gom theo dự án (thư mục làm việc)
+let luotTaiPhien = 0;
+let nhomDuAnDong = {};
+try { nhomDuAnDong = JSON.parse(localStorage.getItem("kuro_nhom_du_an_dong") || "{}") || {}; } catch (_) {}
+function khoaDuAn(p) { return (p || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase(); }
+function tenDuAn(p) {   // tên thật (đúng chữ hoa) lấy từ dự án đang mở và danh sách dự án gần đây; không có thì lấy tên thư mục
+  const k = khoaDuAn(p);
+  const biet = [currentWorkspace].concat(typeof recentWorkspaces !== "undefined" ? recentWorkspaces : []).find((w) => w && w.path && khoaDuAn(w.path) === k);
+  return (biet && biet.name) || (p || "").replace(/\\/g, "/").replace(/\/+$/, "").split("/").pop() || "Chưa gắn dự án";
+}
+
 async function loadSessions(agentSlug) {
-  agentSlug = agentSlug || selectedAgent;
+  const luot = ++luotTaiPhien;
   try {
-    const wsParam = currentWorkspace && currentWorkspace.path ? `&workspace=${encodeURIComponent(currentWorkspace.path)}` : "";
-    const res = await fetch(`/api/sessions?agent=${encodeURIComponent(agentSlug)}${wsParam}`);
+    const res = await fetch("/api/sessions?agent=all&workspace=all&limit=300");
     if (!res.ok) return;
     const ds = await res.json();
-    if (agentSlug !== selectedAgent) return;   // đã đổi agent trong lúc chờ
+    if (luot !== luotTaiPhien) return;   // đã có lượt tải mới hơn: bỏ kết quả cũ
     currentSessions = ds;
     renderSessionList();
-    if (!session && currentSessions.length > 0) {
-      await openSession(currentSessions[0].id);
+    const hienTai = khoaDuAn(currentWorkspace && currentWorkspace.path);
+    const cuaDuAn = currentSessions.filter((s) => khoaDuAn(s.workspace) === hienTai);
+    if (!session && cuaDuAn.length > 0) {
+      await openSession(cuaDuAn[0].id);
     } else if (session && !currentSessions.some((s) => s.id === session)) {
-      if (currentSessions.length > 0) {
-        await openSession(currentSessions[0].id);
+      if (cuaDuAn.length > 0) {
+        await openSession(cuaDuAn[0].id);
       } else {
         newSession();
       }
@@ -1559,48 +1625,54 @@ async function loadSessions(agentSlug) {
   }
 }
 
-// Nhóm phiên theo mốc thời gian: Hôm nay / 7 ngày qua / Cũ hơn
+// Gom hội thoại theo dự án: dự án đang mở đứng đầu và mở sẵn, dự án khác thu gọn; bấm tên dự án để thu/mở
 function renderSessionList() {
   const container = $("sessions");
   container.innerHTML = "";
   const filter = ($("session-search").value || "").trim().toLowerCase();
-
   const filtered = currentSessions.filter((s) => {
-    return !filter || s.title.toLowerCase().includes(filter);
+    return !filter || (s.title || "").toLowerCase().includes(filter);
   });
 
   if (!filtered.length) {
-    container.innerHTML = `<div class="session-empty">Chưa có hội thoại nào với ${DOMPurify.sanitize(currentAgent().name)}. Bấm "Phiên mới" để bắt đầu!</div>`;
+    container.innerHTML = `<div class="session-empty">${filter ? "Không tìm thấy hội thoại nào." : "Chưa có hội thoại nào. Cứ gõ câu hỏi để bắt đầu."}</div>`;
     return;
   }
 
-  const now = Date.now() / 1000;
-  const ONE_DAY = 86400;
-  const SEVEN_DAYS = 7 * ONE_DAY;
-
-  const today = [];
-  const week = [];
-  const older = [];
-
+  const nhom = new Map();
   filtered.forEach((s) => {
-    const diff = now - (s.updated || now);
-    if (diff < ONE_DAY) today.push(s);
-    else if (diff < SEVEN_DAYS) week.push(s);
-    else older.push(s);
+    const k = khoaDuAn(s.workspace);
+    if (!nhom.has(k)) nhom.set(k, { path: s.workspace || "", ds: [] });
+    nhom.get(k).ds.push(s);
   });
+  const hienTai = khoaDuAn(currentWorkspace && currentWorkspace.path);
+  const thuTu = [...nhom.keys()].sort((a, b) => (b === hienTai) - (a === hienTai));   // các dự án khác giữ thứ tự mới dùng trước
 
-  const renderGroup = (label, list) => {
-    if (!list.length) return;
-    const gTitle = document.createElement("div");
-    gTitle.className = "session-group-title";
-    gTitle.textContent = label;
-    container.appendChild(gTitle);
-    list.forEach((s) => container.appendChild(createSessionItem(s)));
-  };
+  thuTu.forEach((k) => {
+    const g = nhom.get(k);
+    const dong = filter ? false : (k in nhomDuAnDong ? nhomDuAnDong[k] : k !== hienTai);
+    const dau = document.createElement("button");
+    dau.type = "button";
+    dau.className = "session-project" + (dong ? " dong" : "") + (k === hienTai ? " hien-tai" : "");
+    dau.title = g.path || "Hội thoại chưa gắn thư mục dự án";
+    dau.setAttribute("aria-expanded", String(!dong));
+    dau.innerHTML = `${kuroIcon("ic-chevron-down", "ic-xs", "sp-mui")}<span class="sp-ten">${escapeHtml(tenDuAn(g.path))}</span><span class="sp-so">${g.ds.length}</span>`;
+    dau.onclick = () => {
+      nhomDuAnDong[k] = !dong;
+      localStorage.setItem("kuro_nhom_du_an_dong", JSON.stringify(nhomDuAnDong));
+      renderSessionList();
+    };
+    container.appendChild(dau);
+    if (!dong) g.ds.forEach((s) => container.appendChild(createSessionItem(s)));
+  });
+}
 
-  renderGroup("Hôm nay", today);
-  renderGroup("7 ngày qua", week);
-  renderGroup("Cũ hơn", older);
+// Mở hội thoại; hội thoại thuộc dự án khác thì chuyển thư mục dự án trước (không tự tạo thư mục đã mất)
+async function moPhien(s) {
+  if (s.workspace && khoaDuAn(s.workspace) !== khoaDuAn(currentWorkspace && currentWorkspace.path)) {
+    await switchWorkspace(s.workspace, tenDuAn(s.workspace), false);
+  }
+  await openSession(s.id);
 }
 
 function formatSessionTime(ts) {
@@ -1724,7 +1796,7 @@ function createSessionItem(s) {
   el.setAttribute("data-sid", s.id);
   el.onclick = () => {
     if (el.classList.contains("editing")) return;
-    openSession(s.id);
+    moPhien(s);
   };
 
   const prov = s.provider || "";
@@ -1736,12 +1808,15 @@ function createSessionItem(s) {
   const modelBadge = badgeLabel ? `<span class="session-model-badge ${provCls}" title="${escapeHtml(badgeTitle)}">${escapeHtml(badgeLabel)}</span>` : "";
   const runningBadge = isSessionBusy(s.id) ? `<span class="session-running-indicator" style="font-size:10px; color:#22d3ee; margin-left:6px; font-weight:600; padding:1px 4px; background:rgba(34,211,238,0.12); border-radius:3px; border:1px solid rgba(34,211,238,0.3);"><span class="spinner-dot" style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#22d3ee; margin-right:3px; animation:blink .8s infinite;"></span>Đang xử lý</span>` : "";
   const safeTitle = escapeHtml(s.title || "");
+  const cs = s.agent && s.agent !== "kuro-core" ? agents.find((a) => a.slug === s.agent) : null;
+  const tagCongSu = cs ? `<span class="session-agent-tag" title="${escapeHtml(cs.name)}">${escapeHtml(cs.name)}</span>` : "";
 
   el.innerHTML = `
     <div class="session-title" title="${safeTitle}">${safeTitle}</div>
     <div class="session-item-sub">
       <span class="session-time">${formatSessionTime(s.updated)}</span>
       ${modelBadge}
+      ${tagCongSu}
       ${runningBadge}
     </div>
     <div class="session-actions">
@@ -1778,6 +1853,13 @@ let _openSeq = 0;
 async function openSession(id, tuDongBo = false) {
   const seq = ++_openSeq;
   session = id;
+  const phienMo = currentSessions.find((x) => x.id === id);
+  if (phienMo && phienMo.agent && phienMo.agent !== selectedAgent) {   // danh sách chung mọi cộng sự: giao diện theo cộng sự của hội thoại
+    selectedAgent = phienMo.agent;
+    renderAgentList();
+  }
+  phienGhim = !!phienMo && phienMo.agent_tay !== 0;
+  updateActiveAgentUI();
   pendingSessionModel = "";
   pendingSessionProvider = "";
   $("log").replaceChildren();
@@ -1904,12 +1986,13 @@ async function openSession(id, tuDongBo = false) {
 // Tạo phiên mới
 function newSession() {
   session = null;
+  updateActiveAgentUI();
   $("log").replaceChildren();
   renderSessionList();
   loadSessionContext(null);
 
   // Ưu tiên pending người dùng chọn tay, sau đó tới cấu hình mặc định của Agent đang chọn
-  const ag = typeof currentAgent === "function" ? currentAgent() : null;
+  const ag = dangTuChon() ? null : currentAgent();   // tự chọn: chưa biết cộng sự, để máy chủ lấy AI mặc định của cộng sự được chọn
   const defaultProvVal = pendingSessionProvider || (ag && ag.provider) || "";
   const defaultModelVal = pendingSessionProvider ? pendingSessionModel : (pendingSessionModel || (ag && ag.model) || "");
   activeSessionProvider = defaultProvVal;
@@ -1927,8 +2010,8 @@ function newSession() {
   $("q").focus();
 }
 
-$("new").onclick = newSession;
-$("btn-new-conv").onclick = newSession;
+$("new").onclick = () => { agentTay = false; newSession(); };            // phiên mới: Kuro tự chọn cộng sự
+$("btn-new-conv").onclick = () => { agentTay = false; newSession(); };
 
 // ========================================================
 // QUẢN LÝ NGĂN KÉO DRAWER TRÊN MOBILE & DESKTOP
@@ -1958,7 +2041,7 @@ function syncHistoryToggleBtn() {
   if (!hs || !btn) return;
   const isClosed = hs.classList.contains("collapsed") || (window.innerWidth <= 768 && !hs.classList.contains("open"));
   btn.classList.toggle("is-collapsed", isClosed);
-  btn.title = isClosed ? "Mở rộng bảng Lịch sử & Ngữ cảnh" : "Thu gọn bảng Lịch sử & Ngữ cảnh";
+  btn.title = isClosed ? "Mở bảng Ngữ cảnh" : "Đóng bảng Ngữ cảnh";
   const label = $("history-toggle-text");
   if (label) label.textContent = isClosed ? "Mở rộng" : "Thu gọn";
 }
@@ -2023,20 +2106,13 @@ if ($("sidebar-backdrop")) {
 }
 
 // ===================== THỐNG KÊ NGỮ CẢNH (CONTEXT INSPECTOR) =====================
-let currentInspectorTab = "history";
+let currentInspectorTab = "context";
 let currentContextData = null;
 
 function switchInspectorTab(tab) {
-  currentInspectorTab = tab;
-  const isContext = tab === "context";
-  $("tab-btn-history").classList.toggle("active", !isContext);
-  $("tab-btn-context").classList.toggle("active", isContext);
-  $("view-history").style.display = isContext ? "none" : "flex";
-  $("view-context").style.display = isContext ? "flex" : "none";
-
-  if (isContext) {
-    loadSessionContext(session);
-  }
+  // specs/014: lịch sử hội thoại đã sang cột trái, bảng phải chỉ còn Ngữ cảnh
+  currentInspectorTab = "context";
+  loadSessionContext(session);
 }
 
 function toggleContextAccordion(accId) {
@@ -2659,11 +2735,15 @@ function connect() {
         if (existingItem) {
           if (m.provider !== undefined) existingItem.provider = m.provider || "";
           if (m.model !== undefined) existingItem.model = m.model || "";
+          if (m.agent) existingItem.agent = m.agent;   // Kuro có thể vừa tự đổi cộng sự (specs/014)
+          if (m.agent_tay !== undefined) existingItem.agent_tay = m.agent_tay;
         }
+        if (m.agent_tay !== undefined) phienGhim = m.agent_tay !== 0;
         pendingSessionModel = "";
         pendingSessionProvider = "";
         updateModelPillUI(activeSessionModel, activeSessionProvider);
         renderModelMenuPopover(activeSessionModel, activeSessionProvider);
+        nhanCongSuDuocChon(m);
         updateSendButtonState();
         return;
       }
@@ -3602,7 +3682,7 @@ function sendChatMessage(displayText, promptToSend) {
   const curRun = runningSessions.get(runKey);
   if (curRun) {
     const a = typeof currentAgent === "function" ? currentAgent() : null;
-    ensureProcessingBotEl(curRun, (a && a.name) || selectedAgent, "Đang phân tích yêu cầu...");
+    ensureProcessingBotEl(curRun, dangTuChon() ? "Kuro" : ((a && a.name) || selectedAgent), "Đang phân tích yêu cầu...");
   }
 
   const sentAttachments = [...pendingAttachments];
@@ -3613,7 +3693,8 @@ function sendChatMessage(displayText, promptToSend) {
   $("q").style.height = "auto";
   const wsPath = currentWorkspace && currentWorkspace.path ? currentWorkspace.path : "";
   const sessObj = session ? currentSessions.find(s => s.id === session) : null;
-  const ag = typeof currentAgent === "function" ? currentAgent() : null;
+  const tuChon = dangTuChon();
+  const ag = tuChon ? null : currentAgent();
   const chosenProvider = (session
     ? (activeSessionProvider || (sessObj && sessObj.provider) || "")
     : (pendingSessionProvider || (ag && ag.provider) || "")) || "";
@@ -3623,7 +3704,7 @@ function sendChatMessage(displayText, promptToSend) {
   ws.send(JSON.stringify({
     session: session,
     text: (promptToSend || displayText) + attPrompt,
-    agent: selectedAgent,
+    agent: tuChon ? "auto" : selectedAgent,
     workspace: wsPath,
     provider: chosenProvider,
     model: chosenModel,
@@ -6124,10 +6205,15 @@ function syncExplorerWatchState() {
 
 // Chuyển đổi tab giữa Danh sách Cộng sự và Cây thư mục dự án
 function switchSidebarTab(tabName) {
-  const isExplorer = tabName === "explorer";
-  $("tab-btn-agents").classList.toggle("active", !isExplorer);
+  // specs/014: cột trái có 3 khung - hội thoại (mặc định), thư mục, cộng sự (ẩn sẵn, mở từ menu "...")
+  const tab = ["explorer", "agents"].includes(tabName) ? tabName : "chats";
+  const isExplorer = tab === "explorer";
+  $("tab-btn-chats").classList.toggle("active", tab === "chats");
   $("tab-btn-explorer").classList.toggle("active", isExplorer);
-  $("view-agents").style.display = isExplorer ? "none" : "flex";
+  $("tab-btn-agents").classList.toggle("active", tab === "agents");
+  $("tab-btn-agents").hidden = tab !== "agents";
+  $("view-chats").style.display = tab === "chats" ? "flex" : "none";
+  $("view-agents").style.display = tab === "agents" ? "flex" : "none";
   $("view-explorer").style.display = isExplorer ? "flex" : "none";
 
   syncExplorerWatchState();
@@ -6136,12 +6222,41 @@ function switchSidebarTab(tabName) {
   }
 }
 
+$("tab-btn-chats").onclick = () => switchSidebarTab("chats");
 $("tab-btn-agents").onclick = () => switchSidebarTab("agents");
 $("tab-btn-explorer").onclick = () => switchSidebarTab("explorer");
 $("btn-toggle-explorer").onclick = () => {
-  const isExp = $("view-explorer").style.display === "flex";
-  switchSidebarTab(isExp ? "agents" : "explorer");
+  const isExp = $("view-explorer").style.display === "flex" && !$("agents-sidebar").classList.contains("collapsed");
+  $("agents-sidebar").classList.remove("collapsed");
+  if (window.innerWidth <= 768 && !isExp) openAgentsSidebar();
+  switchSidebarTab(isExp ? "chats" : "explorer");
 };
+
+// specs/014: menu "..." ở thanh trên gom các nút ít dùng; bấm ra ngoài hoặc Esc thì đóng
+(function () {
+  const nut = $("btn-hdr-more"), menu = $("hdr-more-menu");
+  if (!nut || !menu) return;
+  const dong = () => { menu.hidden = true; nut.setAttribute("aria-expanded", "false"); };
+  nut.onclick = (e) => {
+    e.stopPropagation();
+    if (!menu.hidden) { dong(); return; }
+    menu.hidden = false;
+    const r = nut.getBoundingClientRect();
+    menu.style.top = `${r.bottom + 6}px`;
+    menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
+    nut.setAttribute("aria-expanded", "true");
+    const dau = menu.querySelector(".btn-hdr:not([hidden])");
+    if (dau) dau.focus();
+  };
+  menu.addEventListener("click", dong);
+  document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target)) dong(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { dong(); nut.focus(); } });
+  $("btn-hdr-agents").onclick = () => {
+    $("agents-sidebar").classList.remove("collapsed");
+    if (window.innerWidth <= 768) openAgentsSidebar();
+    switchSidebarTab("agents");
+  };
+})();
 
 // Biểu tượng tệp tin theo định dạng (chuẩn Antigravity IDE / VS Code)
 function getFileBadge(ext) {
@@ -6627,7 +6742,7 @@ function openWorkspaceDialog() {
   $("workspace-dialog").showModal();
 }
 
-async function switchWorkspace(path, name) {
+async function switchWorkspace(path, name, create = true) {
   if (!path) return;
   const statusEl = $("state");
   if (statusEl) statusEl.textContent = "Đang chuyển thư mục...";
@@ -6635,7 +6750,7 @@ async function switchWorkspace(path, name) {
     const res = await fetch("/api/workspaces/open", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path: path, name: name, create: true })
+      body: JSON.stringify({ path: path, name: name, create: create })
     });
     const data = await res.json();
     if (!res.ok) {

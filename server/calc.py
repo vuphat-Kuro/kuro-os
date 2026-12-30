@@ -127,7 +127,7 @@ async def goi_tien_ich(args):
 DESC_PHONG_TO = ("Phóng to MỘT VÙNG của trang PDF (bản vẽ) thành ảnh PNG độ phân giải cao (mặc định 300 dpi) để đọc số "
                  "kích thước nhỏ, bảng thống kê thép/khối lượng. pdf: đường dẫn tệp PDF; trang: số trang (từ 1); vung: "
                  "'x0,y0,x1,y1' tỉ lệ 0-1 tính từ góc TRÊN-TRÁI trang (vd góc dưới phải: '0.6,0.6,1,1'); dpi: tùy chọn. "
-                 "Trả về đường dẫn ảnh, mở ảnh để đọc.")
+                 "Trả về đường dẫn ảnh và chữ máy đọc được trong vùng (OCR, kèm vị trí) nếu máy có cài OCR.")
 DESC_LUU_KL = ("Lưu MỘT bảng khối lượng đã bóc vào sổ BOC_KHOI_LUONG.xlsx của dự án đang mở (mỗi hạng mục một sheet, "
                "lưu lại cùng ten thì thay bảng cũ) kèm bản .md để đọc lại. Gọi ngay khi bóc xong mỗi bảng. ten: tên hạng "
                "mục/cấu kiện; bang: danh sách dòng, dòng đầu là tiêu đề cột (vd STT, Cấu kiện, Đơn vị, Khối lượng, Diễn "

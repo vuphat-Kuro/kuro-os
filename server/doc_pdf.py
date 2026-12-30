@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 import config
@@ -28,6 +29,13 @@ MAX_CHU = 20_000    # chữ đưa thẳng vào câu hỏi; bản đủ nằm tro
 MAX_PDF = 3
 DPI_PHONG = 300     # phóng to một vùng: số 1.8 mm trên A1 vẫn rõ
 MAX_PX = 2000       # cạnh dài ảnh phóng to
+# Máy đọc chữ (OCR, RapidOCR - mô hình nằm sẵn trong gói, không tải gì khi chạy). Đo 30/12/2026 trên bản vẽ A3 trụ P31-P33
+# (số là nét SHX, bảng là ảnh dán từ Excel): đọc đúng 10/10 dòng bảng và đủ 8 số kích thước, kể cả số ghi dọc.
+OCR_DPI = 300
+OCR_MAX_PX = 3400   # cạnh dài ảnh đưa vào OCR: cả trang A3 còn ~205 dpi, hai lượt đọc ~14 s
+OCR_NGO = 0.8       # độ tin dưới mức này thì đánh dấu ? để AI soát lại trên ảnh
+_MAY_OCR = None
+_KHOA_OCR = threading.Lock()   # mỗi lúc một lượt đọc: OCR ăn hết nhân CPU, chạy chồng chỉ chậm thêm
 
 
 # Nhận TCVN3 theo TÊN FONT của từng ký tự (VnAvantH, .VnTime, ABCDEF+VnArialNarrowH...), không đoán theo chữ: đoán
@@ -98,8 +106,94 @@ def _vung(vung) -> tuple[float, float, float, float]:
     return x0, y0, x1, y1
 
 
+def co_ocr() -> bool:
+    import importlib.util
+    return os.getenv("KURO_OCR", "1").strip() != "0" and importlib.util.find_spec("rapidocr") is not None
+
+
+def _may_ocr():
+    """Máy OCR dùng chung, nạp ở lần gọi đầu; None nếu máy chưa cài (rapidocr trong requirements-ky-thuat.txt)."""
+    global _MAY_OCR
+    if not co_ocr():
+        return None
+    if _MAY_OCR is None:
+        try:
+            from rapidocr import RapidOCR
+            _MAY_OCR = RapidOCR(params={"Global.max_side_len": OCR_MAX_PX, "Global.log_level": "error"})
+        except Exception:
+            _MAY_OCR = False
+    return _MAY_OCR or None
+
+
+def _doc_ocr(anh, may) -> list[tuple[float, float, float, str, bool, bool]]:
+    """Chữ trên ảnh PIL: (x tâm, y tâm, cao - đều theo tỉ lệ 0-1 của ảnh, chữ, là chữ ghi dọc, máy không chắc).
+    Đọc hai lượt: ảnh gốc, rồi ảnh xoay 90 độ để bắt số kích thước ghi dọc mà lượt đầu hay bỏ sót."""
+    import numpy as np
+    a = np.array(anh.convert("RGB"))[:, :, ::-1]
+    cao, rong = a.shape[:2]
+
+    def o_chu(kq):
+        if kq is None or getattr(kq, "boxes", None) is None:
+            return
+        for hop, chu, tin in zip(kq.boxes, kq.txts, kq.scores):
+            xs, ys = [float(p[0]) for p in hop], [float(p[1]) for p in hop]
+            yield min(xs), min(ys), max(xs), max(ys), str(chu).strip(), float(tin)
+
+    luot1 = [o for o in o_chu(may(a)) if o[4]]
+    # xoay theo chiều kim đồng hồ: điểm (xr, yr) trên ảnh xoay là (yr, cao - xr) trên ảnh gốc
+    doc = [((y0 + y1) / 2, cao - (x0 + x1) / 2, chu, tin)
+           for x0, y0, x1, y1, chu, tin in o_chu(may(np.ascontiguousarray(np.rot90(a, k=-1))))
+           if len(chu) > 1 and (x1 - x0) > 1.3 * (y1 - y0)]   # bỏ chữ vốn nằm ngang (lượt đầu đã đọc) và nét đơn nhận nhầm
+    ra = []
+    for x0, y0, x1, y1, chu, tin in luot1:
+        dung = len(chu) > 1 and (y1 - y0) > 1.2 * (x1 - x0)
+        # chữ ghi dọc: lượt xoay đọc chuẩn hơn (đo: lượt đầu đọc "800" thành "80"), có thì bỏ bản lượt đầu;
+        # không có thì giữ nhưng đánh dấu ? để AI soát trên ảnh
+        if dung and any(x0 <= cx <= x1 and y0 <= cy <= y1 for cx, cy, _, _ in doc):
+            continue
+        ra.append(((x0 + x1) / 2 / rong, (y0 + y1) / 2 / cao, (y1 - y0) / cao, chu, dung, dung or tin < OCR_NGO))
+    return ra + [(cx / rong, cy / cao, 0.0, chu, True, tin < OCR_NGO) for cx, cy, chu, tin in doc]
+
+
+def _xep_dong(chu: list, x0: float, y0: float, x1: float, y1: float) -> str:
+    """Xếp chữ OCR của một vùng thành dòng từ trên xuống, trái sang phải; vị trí đổi về tỉ lệ 0-1 trên TRANG."""
+    if not chu:
+        return ""
+    chu = sorted(chu, key=lambda c: c[1])
+    cao = sorted(c[2] for c in chu if not c[4]) or [0.01]
+    nguong = cao[len(cao) // 2] * 0.6   # cùng dòng khi lệch dưới 0,6 chiều cao chữ
+    dong, y_dong = [], None
+    for c in chu:
+        if y_dong is None or c[1] - y_dong > nguong:
+            dong.append([])
+        y_dong = c[1]
+        dong[-1].append(c)
+    ra = []
+    for d in dong:
+        d.sort(key=lambda c: c[0])
+        ra.append(f"{y0 + d[0][1] * (y1 - y0):.2f}: " + " | ".join(
+            f"{x0 + cx * (x1 - x0):.2f} {t}{'↕' if doc else ''}{'?' if ngo else ''}" for cx, _, _, t, doc, ngo in d))
+    return "\n".join(ra)
+
+
+def _ocr_vung(pg, x0: float, y0: float, x1: float, y1: float) -> str | None:
+    """Chữ máy đọc được trong một vùng của trang, kèm dòng đầu ghi độ phân giải; None nếu máy chưa cài OCR."""
+    may = _may_ocr()
+    if not may:
+        return None
+    w, h = pg.get_size()
+    scale = min(OCR_DPI / 72, OCR_MAX_PX / max((x1 - x0) * w, (y1 - y0) * h))
+    with _KHOA_OCR:
+        anh = pg.render(scale=scale, crop=(x0 * w, (1 - y1) * h, (1 - x1) * w, y0 * h)).to_pil()
+        dong = _xep_dong(_doc_ocr(anh, may), x0, y0, x1, y1)
+    dpi = round(scale * 72)
+    thap = " Vùng rộng nên số nhỏ có thể sót: cần chắc thì gọi lại với vùng nhỏ hơn." if dpi < 150 else ""
+    return f"(OCR ở {dpi} dpi.{thap})\n" + (dong or "(máy không thấy chữ nào trong vùng này)")
+
+
 def phong_to(pdf_path: str, trang: int, vung, dpi: int, ws_dir) -> str:
-    """Xuất PNG một vùng của trang ở độ phân giải cao để đọc số nhỏ; trả lời cho AI kèm đường dẫn ảnh."""
+    """Xuất PNG một vùng của trang ở độ phân giải cao để đọc số nhỏ; trả lời cho AI kèm đường dẫn ảnh
+    và chữ máy đọc được (OCR) trong vùng đó nếu máy có cài."""
     import pypdfium2 as pdfium
     p = Path(str(pdf_path).strip().strip('"'))
     if p.suffix.lower() != ".pdf" or not p.is_file():
@@ -121,10 +215,27 @@ def phong_to(pdf_path: str, trang: int, vung, dpi: int, ws_dir) -> str:
             tam = out.with_suffix(".tmp")
             anh.save(tam, format="PNG")
             tam.replace(out)
+        tep_ocr = out.with_suffix(".ocr.txt")   # cùng vùng thì dùng lại, khỏi đọc lần nữa
+        if not co_ocr():
+            ocr = None
+        elif tep_ocr.is_file():
+            ocr = tep_ocr.read_text(encoding="utf-8")
+        else:
+            ocr = _ocr_vung(pg, x0, y0, x1, y1)
+            if ocr:
+                tep_ocr.write_text(ocr, encoding="utf-8")
     finally:
         pdf.close()
-    return (f"Ảnh phóng to trang {trang}, vùng {x0:.2f},{y0:.2f} -> {x1:.2f},{y1:.2f} ({round(scale * 72)} dpi): {out}\n"
-            "Mở ảnh này bằng công cụ xem ảnh (Claude: Read; Codex: view_image) rồi đọc số.")
+    dau = f"Ảnh phóng to trang {trang}, vùng {x0:.2f},{y0:.2f} -> {x1:.2f},{y1:.2f} ({round(scale * 72)} dpi): {out}\n"
+    if not ocr:
+        return dau + "Mở ảnh này bằng công cụ xem ảnh (Claude: Read; Codex: view_image; AI khác: công cụ xem tệp của mình) rồi đọc số."
+    return (dau + "Chữ máy đọc được trong vùng. Mỗi dòng: `y: x chữ | x chữ`, x và y là vị trí trên TRANG (tỉ lệ 0-1 từ góc "
+            "trên-trái, dùng lại được làm vung); ↕ = chữ ghi dọc; ? = máy không chắc; chữ tiếng Việt có thể sai dấu. "
+            f"{ocr}\n"
+            "Cách dùng: lấy SỐ từ bản OCR này. Mở ảnh (Claude: Read; Codex: view_image; AI khác: công cụ xem tệp của mình) "
+            "khi cần biết số thuộc chi tiết nào hoặc để đối chiếu; không xem được ảnh thì ghép số theo vị trí x, y và ghi "
+            "rõ là chưa đối chiếu ảnh. Số có dấu ?, số bị thiếu, hoặc ảnh và OCR lệch nhau: phóng to vùng nhỏ hơn quanh vị trí đó "
+            "rồi mới kết luận, không đoán.")
 
 
 # Dấu hiệu ký tự mã TCVN3 thuần (không xuất hiện trong tiếng Việt Unicode, trừ ×, Ø, ®) khi trích chữ thô
@@ -245,10 +356,14 @@ def doc(p: Path, ws_dir) -> str:
             f"{ghi_chu_pm}"
             "- Số kích thước, bảng thống kê trên bản vẽ CAD thường là nét vẽ nên KHÔNG có trong phần chữ dưới đây: "
             "muốn bóc khối lượng phải mở ẢNH trang đó và đọc số trên ảnh, không đoán. Mở ảnh thẳng bằng công cụ xem "
-            "ảnh (Claude: Read; Codex: view_image), không cần liệt kê danh sách công cụ. Chỉ mở trang cần cho việc "
+            "ảnh (Claude: Read; Codex: view_image; AI khác: công cụ xem tệp của mình), không cần liệt kê danh sách công cụ. Chỉ mở trang cần cho việc "
             "đang làm (mỗi ảnh ~4k token). Ghi rõ số trang và tên hình chiếu cho mỗi con số.\n"
-            "- Số nhỏ, mờ, bảng thống kê dày chữ: gọi công cụ phong_to_pdf (pdf, trang, vung = x0,y0,x1,y1 tỉ lệ 0-1 "
-            "từ góc trên-trái) để có ảnh 300 dpi đúng vùng đó, không đoán số.\n"
+            + ("- Đọc số (kích thước, bảng thống kê): gọi công cụ phong_to_pdf (pdf, trang, vung = x0,y0,x1,y1 tỉ lệ 0-1 "
+               "từ góc trên-trái; cả trang là 0,0,1,1). Công cụ trả về ảnh 300 dpi của vùng VÀ chữ máy đọc được (OCR) kèm "
+               "vị trí: lấy số từ bản OCR rồi đối chiếu với ảnh, chỗ lệch hoặc có dấu ? thì phóng to vùng nhỏ hơn, không "
+               "đoán. Bảng nhiều số thì đọc bản OCR trước, đỡ phải mở nhiều ảnh.\n" if co_ocr() else
+               "- Số nhỏ, mờ, bảng thống kê dày chữ: gọi công cụ phong_to_pdf (pdf, trang, vung = x0,y0,x1,y1 tỉ lệ 0-1 "
+               "từ góc trên-trái) để có ảnh 300 dpi đúng vùng đó, không đoán số.\n") +
             "- Bóc xong mỗi bảng khối lượng: gọi luu_khoi_luong để ghi ra Excel trong dự án (không mất số khi nén "
             "ngữ cảnh hay đổi AI), báo đường dẫn tệp cho người dùng.\n"
             f"- Chữ trích được (TCVN3 đã đổi sang Unicode):\n{cat}")

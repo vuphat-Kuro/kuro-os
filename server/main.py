@@ -34,6 +34,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 import cli_engines
+import chon_cong_su
 import config
 import engine
 from tra_cuu_hop_dong import tra_cuu_hop_dong
@@ -378,6 +379,18 @@ class ConnectionManager:
 
 manager = ConnectionManager()
 ACTIVE_STATE_FILE = config.STATE / "active_state.json"
+
+
+def _cong_su_cho_luot(gui: str, phien: dict | None, text: str) -> str:
+    """Cộng sự cho một lượt chat (specs/014). Hội thoại mới: theo tên gửi lên, "auto"/trống là tự chọn theo câu hỏi.
+    Hội thoại đã có: giữ cộng sự của nó; riêng hội thoại Kuro tự chọn (agent_tay = 0) thì tự đổi khi câu hỏi rõ là
+    việc của cộng sự khác. Chọn tay qua /api/sessions/{sid}/agent là ghim, không tự đổi nữa."""
+    if phien:
+        hien = phien.get("agent") or "kuro-core"
+        return chon_cong_su.doi(text, hien) if phien.get("agent_tay", 1) == 0 else hien
+    if gui and gui != "auto":
+        return gui
+    return chon_cong_su.chon(text)
 
 
 def get_active_state() -> dict:
@@ -1655,9 +1668,9 @@ def api_tra_cuu_hop_dong(q: str = "", loai: str = "all", limit: int = 50):
 
 
 @app.get("/api/sessions")
-def list_sessions(agent: str | None = None, workspace: str | None = None):
+def list_sessions(agent: str | None = None, workspace: str | None = None, limit: int = 100):
     ws = workspace if workspace is not None else str(engine.active_workspace_dir())
-    return store.sessions(agent=agent, workspace=ws)
+    return store.sessions(limit=max(1, min(limit, 500)), agent=agent, workspace=ws)
 
 
 @app.post("/api/sessions")
@@ -1727,6 +1740,26 @@ def set_session_model(sid: str, body: dict):
 # Quản lý task chat theo từng session (xử lý độc lập, song song)
 session_chat_tasks: dict[str, asyncio.Task] = {}
 dang_nen: set[str] = set()   # phiên đang nén ngữ cảnh: chưa nhận câu hỏi mới
+
+
+@app.post("/api/sessions/{sid}/agent")
+def set_session_agent(sid: str, body: dict):
+    """Nút "đổi" (specs/014): chọn tay cộng sự cho một hội thoại đã có và ghim lại (Kuro không tự đổi nữa);
+    agent = "auto" thì bỏ ghim, các lượt sau Kuro lại tự đổi theo câu hỏi."""
+    agent = str(body.get("agent") or "").strip()
+    phien = store.get(sid)
+    if not phien:
+        raise HTTPException(404, "Không tìm thấy phiên")
+    if agent != "auto" and not agent.startswith("group:") and agent not in {a["slug"] for a in engine.list_agents_info()}:
+        raise HTTPException(400, f"Không có cộng sự: {agent}")
+    if sid in dang_nen or (sid in session_chat_tasks and not session_chat_tasks[sid].done()):
+        raise HTTPException(409, "Phiên đang trả lời, đợi xong rồi đổi cộng sự.")
+    if agent == "auto":
+        store.set_agent_tay(sid, False)
+        return {"ok": True, "agent": phien.get("agent") or "kuro-core", "tay": False}
+    store.set_agent(sid, agent)
+    store.set_agent_tay(sid, True)
+    return {"ok": True, "agent": agent, "tay": True}
 
 
 @app.post("/api/sessions/{sid}/stop")
@@ -3616,7 +3649,9 @@ async def ws(sock: WebSocket):
                 await sock.send_json({"type": "turn_error", "session": req.get("session"),
                                       "error": "Phiên đang nén ngữ cảnh, đợi nén xong rồi gửi lại."})
                 continue
-            agent = req.get("agent") or "kuro-core"
+            existing_sess = store.get(req.get("session")) if req.get("session") else None
+            gui_agent = (req.get("agent") or "").strip()
+            agent = _cong_su_cho_luot(gui_agent, existing_sess, text)
             workspace = req.get("workspace") or str(engine.active_workspace_dir())
             req_provider = (req.get("provider") or "").strip()
             if req_provider and req_provider not in config.PROVIDERS:
@@ -3626,7 +3661,6 @@ async def ws(sock: WebSocket):
             req_thinking = (req.get("thinking") or "").strip()
 
             # Ưu tiên provider/model gửi lên; nếu đổi provider mà không truyền model thì không mang model hãng cũ sang
-            existing_sess = store.get(req.get("session")) if req.get("session") else None
             existing_provider = store.session_provider(existing_sess)
             agent_meta, _ = engine.agent_persona(agent)
             agent_prov = (agent_meta.get("provider") or "").strip()
@@ -3645,6 +3679,14 @@ async def ws(sock: WebSocket):
                                model=effective_model, provider=effective_provider)
             if effective_provider != (existing_sess.get("provider") if existing_sess else "") or effective_model != (existing_sess.get("model") if existing_sess else ""):
                 store.set_model(sid, effective_model, provider=effective_provider)
+            doi_tu = ""
+            if not existing_sess:
+                if gui_agent in ("", "auto"):
+                    store.set_agent_tay(sid, False)   # Kuro tự chọn thì các lượt sau được tự đổi theo câu hỏi (specs/014)
+            elif agent != (existing_sess.get("agent") or "kuro-core"):
+                doi_tu = existing_sess.get("agent") or "kuro-core"
+                store.set_agent(sid, agent)
+            agent_tay = int(existing_sess.get("agent_tay", 1) != 0) if existing_sess else int(gui_agent not in ("", "auto"))
 
             # Cập nhật trạng thái active (phiên và thư mục làm việc, provider + model lưu riêng theo từng session)
             cur_st = get_active_state()
@@ -3659,6 +3701,7 @@ async def ws(sock: WebSocket):
                 "type": "session",
                 "id": sid,
                 "agent": agent,
+                "agent_tay": agent_tay,
                 "workspace": workspace,
                 "title": text,
                 "provider": effective_provider,
@@ -3674,6 +3717,10 @@ async def ws(sock: WebSocket):
                 "provider": effective_provider,
                 "model": effective_model
             })
+            if doi_tu:   # hiện trong khung trả lời để người dùng biết vì sao tên cộng sự đổi
+                ten = {a["slug"]: a["name"] for a in engine.list_agents_info()}
+                await manager.broadcast({"type": "tool", "session": sid, "agent": agent, "workspace": workspace, "provider": effective_provider,
+                                         "name": f"Kuro đổi cộng sự: {ten.get(doi_tu, doi_tu)} → {ten.get(agent, agent)}"})
 
             # Chạy phản hồi trong Task nền riêng biệt cho từng phiên (không làm nghẽn socket!)
             # Cho phép các phiên khác (kể cả khác nhà cung cấp AI: agy vs claude) chạy song song hoàn toàn độc lập!
