@@ -632,6 +632,23 @@ function veDeXuat(botEl, ds, me) {
            <button type="button" data-lam-tai-day title="Làm việc này ngay trong phiên đang mở">Làm tại đây</button>`}</div></div>`;
   }).join("")}</div>`);
 }
+function capNhatTheDeXuat() {   // phiên con vừa xuất hiện ở cột trái (Kuro tự mở, hoặc mở từ thiết bị khác): thẻ ghi "đã mở"
+  document.querySelectorAll(".kuro-de-xuat .the-de-xuat").forEach((the) => {
+    if (!the.querySelector("[data-mo-phien-con]")) return;
+    const me = the.parentNode.dataset.me, td = String(the.dataset.tieuDe).slice(0, 80);
+    const con = currentSessions.find((s) => s.parent === me && s.title === td);
+    if (con) the.querySelector(".dx-nut").innerHTML = nutDaMoHtml(con.id);
+  });
+}
+// Dòng báo trong phiên mẹ (specs/015 Q9): "Phiên con ... đã xong", bấm sang phiên con. Máy chủ ghi, không gọi AI.
+function baoConHtml(b, text) {
+  return `<div class="kuro-bao-con">${kuroIcon("ic-git-branch", "ic-xs")}<span>${escapeHtml(text)}</span>${b && b.id
+    ? `<button type="button" data-sang-phien="${escapeHtml(b.id)}">Sang phiên con ›</button>` : ""}</div>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".kuro-bao-con [data-sang-phien]");
+  if (b) openSession(b.dataset.sangPhien);
+});
 document.addEventListener("click", async (e) => {
   const the = e.target.closest(".the-de-xuat");
   const nut = the && e.target.closest("button");
@@ -653,8 +670,9 @@ document.addEventListener("click", async (e) => {
     lamMoiDanhSachPhien().catch(() => {});
   } catch (err) {
     nut.disabled = false;
-    nut.textContent = "Lỗi, bấm lại";
     nut.title = err.message;
+    if (!the.querySelector(".dx-loi")) the.querySelector(".dx-nut").insertAdjacentHTML("beforeend", '<span class="dx-loi"></span>');
+    the.querySelector(".dx-loi").textContent = "Chưa mở được: " + err.message;
   }
 });
 document.addEventListener("click", (e) => {   // gợi ý model rẻ (specs/011): bấm mới đổi, dùng chọn model sẵn có
@@ -1652,6 +1670,13 @@ let nhomDuAnDong = {};
 try { nhomDuAnDong = JSON.parse(localStorage.getItem("kuro_nhom_du_an_dong") || "{}") || {}; } catch (_) {}
 let phienConDong = {};   // mã phiên mẹ -> true khi người dùng gập các phiên con của nó (specs/015)
 try { phienConDong = JSON.parse(localStorage.getItem("kuro_phien_con_dong") || "{}") || {}; } catch (_) {}
+let phienChuaDoc = {};   // mã phiên -> true khi phiên chạy xong lúc người dùng đang xem phiên khác (chấm xanh ở cột trái)
+try { phienChuaDoc = JSON.parse(localStorage.getItem("kuro_phien_chua_doc") || "{}") || {}; } catch (_) {}
+function datChuaDoc(sid, co) {
+  if (!sid || !!phienChuaDoc[sid] === co) return;
+  if (co) phienChuaDoc[sid] = true; else delete phienChuaDoc[sid];
+  localStorage.setItem("kuro_phien_chua_doc", JSON.stringify(phienChuaDoc));
+}
 function khoaDuAn(p) { return (p || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase(); }
 function tenDuAn(p) {   // tên thật (đúng chữ hoa) lấy từ dự án đang mở và danh sách dự án gần đây; không có thì lấy tên thư mục
   const k = khoaDuAn(p);
@@ -1668,6 +1693,7 @@ async function lamMoiDanhSachPhien() {
   if (luot !== luotTaiPhien) return false;   // đã có lượt tải mới hơn: bỏ kết quả cũ
   currentSessions = ds;
   renderSessionList();
+  capNhatTheDeXuat();
   return true;
 }
 
@@ -1901,6 +1927,7 @@ function createSessionItem(s, cap = 0, soCon = 0) {   // cap: cấp trong cây p
   const badgeTitle = `${prov ? (window._providers?.[prov]?.ten || prov) + " · " : ""}${s.model || "Model mặc định"}`;
   const modelBadge = badgeLabel ? `<span class="session-model-badge ${provCls}" title="${escapeHtml(badgeTitle)}">${escapeHtml(badgeLabel)}</span>` : "";
   const runningBadge = isSessionBusy(s.id) ? `<span class="session-running-indicator" style="font-size:10px; color:#22d3ee; margin-left:6px; font-weight:600; padding:1px 4px; background:rgba(34,211,238,0.12); border-radius:3px; border:1px solid rgba(34,211,238,0.3);"><span class="spinner-dot" style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#22d3ee; margin-right:3px; animation:blink .8s infinite;"></span>Đang xử lý</span>` : "";
+  const chamChuaDoc = !runningBadge && phienChuaDoc[s.id] && s.id !== session ? `<span class="cham-chua-doc" title="Đã chạy xong, chưa đọc"></span>` : "";
   const safeTitle = escapeHtml(s.title || "");
   const cs = s.agent && s.agent !== "kuro-core" ? agents.find((a) => a.slug === s.agent) : null;
   const tagCongSu = cs ? `<span class="session-agent-tag" title="${escapeHtml(cs.name)}">${escapeHtml(cs.name)}</span>` : "";
@@ -1911,7 +1938,7 @@ function createSessionItem(s, cap = 0, soCon = 0) {   // cap: cấp trong cây p
     ${nutGap}
     <div class="session-title" title="${safeTitle}">${safeTitle}</div>
     <div class="session-item-sub">
-      <span class="session-time">${formatSessionTime(s.updated)}</span>
+      ${chamChuaDoc}<span class="session-time">${formatSessionTime(s.updated)}</span>
       ${modelBadge}
       ${tagCongSu}
       ${runningBadge}
@@ -1963,6 +1990,7 @@ async function openSession(id, tuDongBo = false) {
   const seq = ++_openSeq;
   session = id;
   phienMeCho = "";
+  datChuaDoc(id, false);
   const phienMo = currentSessions.find((x) => x.id === id);
   if (phienMo && phienMo.agent && phienMo.agent !== selectedAgent) {   // danh sách chung mọi cộng sự: giao diện theo cộng sự của hội thoại
     selectedAgent = phienMo.agent;
@@ -2057,6 +2085,8 @@ async function openSession(id, tuDongBo = false) {
         } else {
           uEl.textContent = m.text;
         }
+      } else if (m.meta && m.meta.bao_con) {
+        $("log").insertAdjacentHTML("beforeend", baoConHtml(m.meta.bao_con, m.text));
       } else {
         const bEl = addMessage("bot", md(m.text), a.name.toUpperCase());
         const td = m.meta || {};
@@ -2918,6 +2948,19 @@ function connect() {
         scheduleFsAutoRefresh();
         return;
       }
+      if (m.type === "bao_phien_con") {   // phiên con xong lượt đầu (specs/015): dòng báo trong phiên mẹ
+        if (m.session === session) {
+          const sd = runningSessions.get(session);
+          const html = baoConHtml({ id: m.con }, m.text);
+          if (sd && sd.botEl && sd.botEl.isConnected) sd.botEl.insertAdjacentHTML("beforebegin", html);
+          else { $("log").insertAdjacentHTML("beforeend", html); $("log").scrollTop = $("log").scrollHeight; }
+        } else {
+          datChuaDoc(m.session, true);
+          renderSessionList();
+        }
+        if (window.__petBongBong) window.__petBongBong("🌿 " + m.text, "xong", 8000);
+        return;
+      }
       if (m.type === "session_saved") {
         loadSessions(selectedAgent);   // loadSessions tự gọi loadSessionContext(session)
         return;
@@ -3101,6 +3144,7 @@ function connect() {
           $("log").scrollTop = $("log").scrollHeight;
         }
         if (targetSid) runningSessions.delete(targetSid);
+        if (targetSid && targetSid !== session) datChuaDoc(targetSid, true);   // chấm xanh ở cột trái cho tới khi mở phiên đó
         busy = runningSessions.size > 0;
         updateSendButtonState();
         if (typeof window.__petBaoTinMoi === "function") window.__petBaoTinMoi(ans);

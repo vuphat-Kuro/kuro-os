@@ -107,6 +107,7 @@ let session = "s1", currentSessions = [{ id: "s1" }], currentWorkspace = { path:
 let traVe, chenLuot = false, veLai = 0, mo = [], goi = [];
 const localStorage = { getItem: () => null };
 function renderSessionList() { veLai++; }
+function capNhatTheDeXuat() {}
 async function openSession(id) { mo.push(id); session = id; }
 function newSession() { mo.push("moi"); session = null; }
 async function loadSessionContext() {}
@@ -459,6 +460,40 @@ console.log(JSON.stringify({
         self.assertIn("veDeXuat(targetEl, sessData && sessData.deXuat, targetSid);", APP_JS)
         self.assertIn("md(anKhoiDeXuat(botText))", APP_JS)
         self.assertIn(".the-de-xuat", (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8"))
+
+    def test_dong_bao_va_cham_chua_doc(self):
+        """specs/015 giai đoạn 3: dòng báo "phiên con đã xong" có đường sang phiên con; thẻ tự ghi "đã mở" khi phiên con
+        xuất hiện; chấm "xong, chưa đọc" được nhớ và gỡ khi mở phiên."""
+        ma = "\n".join(_ham(f"function {t}(") for t in ("escapeHtml", "nutDaMoHtml", "capNhatTheDeXuat", "baoConHtml", "datChuaDoc")) + """
+const kuroIcon = () => "";
+const kho = {};
+const localStorage = { setItem: (k, v) => { kho[k] = v; } };
+let phienChuaDoc = {};
+let currentSessions = [{ id: "c1", parent: "me", title: "Việc A" }];
+const nut = (co) => ({ innerHTML: co ? "hai nút" : "" });
+const the = (td, co) => { const n = nut(co); return { n, parentNode: { dataset: { me: "me" } }, dataset: { tieuDe: td },
+  querySelector: (q) => q === ".dx-nut" ? n : (q === "[data-mo-phien-con]" && n.innerHTML === "hai nút" ? {} : null) }; };
+const ds = [the("Việc A", true), the("Việc B", true)];
+const document = { querySelectorAll: () => ds };
+capNhatTheDeXuat();
+datChuaDoc("p1", true); datChuaDoc("p2", true); datChuaDoc("p1", false); datChuaDoc("", true);
+console.log(JSON.stringify({
+  the: ds.map((t) => t.n.innerHTML.includes('data-sang-phien="c1"')),
+  bao: baoConHtml({ id: "c<1" }, 'Phiên con "A" <b>'),
+  baoKhongCon: baoConHtml({ id: "" }, "Chưa mở"),
+  nho: kho.kuro_phien_chua_doc,
+}));
+"""
+        kq = _node(ma)
+        self.assertEqual(kq["the"], [True, False])
+        self.assertIn('data-sang-phien="c&lt;1"', kq["bao"])
+        self.assertIn("Phiên con &quot;A&quot; &lt;b&gt;", kq["bao"])
+        self.assertNotIn("data-sang-phien", kq["baoKhongCon"])
+        self.assertEqual(json.loads(kq["nho"]), {"p2": True})
+        self.assertIn('m.type === "bao_phien_con"', APP_JS)
+        self.assertIn("m.meta && m.meta.bao_con", APP_JS)
+        self.assertIn("datChuaDoc(id, false);", APP_JS)
+        self.assertIn(".cham-chua-doc", (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -4775,6 +4775,14 @@
   .the-de-xuat button:hover { filter: brightness(0.95); }
   .the-de-xuat button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .the-de-xuat button:disabled { opacity: 0.55; cursor: default; }
+  .the-de-xuat .dx-loi { color: var(--accent); }
+  /* Dòng báo "phiên con đã xong" trong phiên mẹ, chấm "xong, chưa đọc" ở cột trái (specs/015 giai đoạn 3) */
+  .kuro-bao-con { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; font-size: 12.5px; color: var(--muted); }
+  .kuro-bao-con button { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 6px;
+    padding: 1px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+  .kuro-bao-con button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cham-chua-doc { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; margin-right: 6px;
+    vertical-align: middle; flex: none; }
   .kuro-nho button { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 6px; padding: 0 8px;
     font: inherit; font-size: 11px; cursor: pointer; margin-left: 6px; }
   .kuro-tien-do {

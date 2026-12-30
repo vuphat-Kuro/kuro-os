@@ -50,12 +50,24 @@ class Tach(unittest.TestCase):
     def test_khoi_rong_bi_bo(self):
         self.assertEqual(phien_con.tach('Xong.<de_xuat_phien tieu_de="A">  </de_xuat_phien>'), ("Xong.", []))
 
+    def test_chi_co_khoi(self):
+        self.assertEqual(phien_con.tach(khoi("A", "làm A")), ("", [{"tieu_de": "A", "noi_dung": "làm A"}]))
+
     def test_cong_tac(self):
         with mock.patch.dict(os.environ, {"KURO_PHIEN_CON": "0"}):
             self.assertEqual(phien_con.loi_dan(), "")
         with mock.patch.dict(os.environ, {"KURO_PHIEN_CON": "1"}):
             self.assertIn("<de_xuat_phien", phien_con.loi_dan())
         self.assertLess(len(phien_con.LOI_DAN), 700)   # lời dặn đi vào MỌI lượt: giữ ngắn
+
+
+class NoiRo(unittest.TestCase):
+    def test_noi_ro_moi_tu_mo(self):
+        for cau in ("tách việc này ra phiên riêng", "Tách ra phiên khác làm giúp anh", "hai việc này chạy song song nhé",
+                    "mở phiên con làm biện pháp", "TÁCH 2 PHIÊN", "ta\u0301ch ra phie\u0302n rie\u0302ng"):   # câu cuối: dấu tổ hợp
+            self.assertTrue(phien_con.noi_ro(cau), cau)
+        for cau in ("bóc khối lượng mố M1", "phiên họp sáng nay bàn gì", "tách thép chủ và thép đai", "tách cọc. Còn phiên họp?", ""):
+            self.assertFalse(phien_con.noi_ro(cau), cau)
 
 
 if __name__ == "__main__":

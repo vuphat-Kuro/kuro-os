@@ -1324,7 +1324,8 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
     else:
         chosen_model = sess.get("model") or (agent_model if chosen_provider == agent_prov else "") or ""
 
-    prev_msgs = store.messages(sid) if sess else []
+    # Dòng báo "phiên con đã xong" (specs/015) chỉ để hiển thị: không đưa vào hội thoại gửi cho AI
+    prev_msgs = [m for m in store.messages(sid) if not (m.get("meta") or {}).get("bao_con")] if sess else []
     conv_ids = store.get_conv_ids(sess)
 
     store.ensure(sid, title=text, agent=agent, workspace=ws_path, model=chosen_model, provider=chosen_provider)
@@ -1388,6 +1389,8 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
     if bo_nao.Y_GHI_NHO.search(text):   # Codex thấy ghi_nho mà vẫn chỉ "nói là đã nhớ" (đo 02/12/2026): nhắc ngay trong câu
         prompt += "\n\n(Kuro: câu này có ý cần ghi nhớ lâu dài - gọi công cụ ghi_nho TRƯỚC khi trả lời, đừng chỉ nói là đã nhớ.)"
 
+    if phien_con.bat() and phien_con.noi_ro(text):   # nói rõ "tách phiên riêng": nhắc AI viết khối gợi ý, máy chủ sẽ tự mở (specs/015)
+        prompt += phien_con.NHAC
     shown, final, buoc, bat_dau, cost, token = [], "", None, time.monotonic(), None, 0
     bat_dau_ts = time.time()
     # Bộ não định tuyến (specs/011): nhóm công cụ của phiên (chỉ thêm); options()/cli_engines đọc qua contextvar
@@ -1453,6 +1456,8 @@ async def chat(sid: str, text: str, agent: str = "kuro-core", emit=None, workspa
     answer, de_xuat = phien_con.tach(answer)
     if not phien_con.bat():
         de_xuat = []
+    if de_xuat and not answer:   # AI chỉ viết khối gợi ý: không để khung trả lời trống
+        answer = f"Em gợi ý tách thành {len(de_xuat)} phiên con bên dưới."
     if tep_tt.is_file() and store.get_conv_ids(sid).get(chosen_provider):
         tep_tt.unlink(missing_ok=True)   # hội thoại mới đã nhận bản tóm tắt
     giay = round(time.monotonic() - bat_dau)

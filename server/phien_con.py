@@ -3,8 +3,10 @@ Dùng khối chữ thay cho công cụ để chạy được với mọi bộ n�
 miễn phí có khi không gọi được công cụ, và gọi công cụ thì AI phải chạy thêm một vòng đọc lại cả hội thoại."""
 import os
 import re
+import unicodedata
 
 TOI_DA = 3   # số gợi ý nhận trong một câu trả lời; khối thừa bị bỏ
+TOI_DA_CHAY = 3   # số phiên con chạy cùng lúc trên một máy; quá thì từ chối mở thêm
 
 # ~540 ký tự; đo trên Codex 30/12/2026: thêm ~175 token vào lời dặn hệ thống (Claude đọc từ bộ nhớ đệm từ lượt 2).
 LOI_DAN = (
@@ -18,6 +20,20 @@ LOI_DAN = (
 )
 
 _KHOI = re.compile(r"<de_xuat_phien\s+tieu_de=([\"'])(.*?)\1\s*>(.*?)</de_xuat_phien>", re.S)
+
+# Người dùng NÓI RÕ muốn tách phiên (Q2): máy chủ so chữ trong câu họ gõ, không để AI quyết định mở phiên
+_NOI_RO = re.compile(r"tách\b[^.\n]{0,40}phiên|phiên\s+(?:riêng|khác|con)|chạy\s+song\s+song", re.I)
+
+
+def noi_ro(text: str) -> bool:
+    """Câu người dùng gõ có nói rõ muốn tách việc ra phiên khác không ("tách ra phiên riêng", "chạy song song"...)."""
+    return bool(_NOI_RO.search(unicodedata.normalize("NFC", text or "")))
+
+# Chèn vào câu hỏi khi người dùng nói rõ muốn tách phiên: AI hay bỏ qua lời dặn chung với việc nhỏ (Codex, thử 30/12/2026),
+# và hội thoại Codex/agy mở trước bản này chưa có lời dặn. ~60 token, chỉ ở các lượt có nói rõ.
+NHAC = ('\n\n(Kuro: người dùng muốn tách việc ra phiên riêng. Ở CUỐI câu trả lời viết cho MỖI việc cần tách một khối '
+        '<de_xuat_phien tieu_de="tên việc ngắn">nội dung giao việc đủ để phiên mới tự làm</de_xuat_phien>, kể cả việc nhỏ; '
+        'Kuro sẽ tự mở các phiên đó. Không làm các việc đã tách ở đây.)')
 
 
 def bat() -> bool:

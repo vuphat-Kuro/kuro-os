@@ -316,10 +316,103 @@ class SoatMainApi(unittest.TestCase):
         self.assertEqual((sc["parent"], sc["title"], sc["provider"], sc["model"], sc["workspace"], sc["agent_tay"]),
                          (me, "Bóc thép trụ T2", "chatgpt", "gpt-x", store.normalize_workspace(TMP), 0))
         self.assertEqual(goi, [(con, "Bóc thép trụ T2\n\nTheo KC-05, xuất Excel", "chatgpt", "gpt-x", store.normalize_workspace(TMP))])
-        self.assertEqual([t["type"] for t in phat], ["session", "turn_complete", "session_saved"])
+        self.assertEqual([t["type"] for t in phat], ["session", "turn_complete", "session_saved", "bao_phien_con"])
         self.assertNotIn(con, srv_main.session_chat_tasks)          # lượt xong thì tự gỡ khỏi bảng đang chạy
         self.assertEqual(self.client.post(f"/api/sessions/{me}/con", json={"tieu_de": " ", "noi_dung": "x"}).status_code, 400)
         self.assertEqual(self.client.post("/api/sessions/khong-co/con", json={"tieu_de": "a", "noi_dung": "x"}).status_code, 404)
+
+    def test_tu_mo_phien_con_khi_noi_ro(self):
+        """specs/015 giai đoạn 3: câu người dùng nói rõ "tách phiên riêng" thì các gợi ý của lượt đó được mở luôn;
+        câu thường, công tắc tắt, hay lượt đầu của chính phiên con (Kuro mở) thì không."""
+        ds = [{"tieu_de": "Việc A", "noi_dung": "làm A"}, {"tieu_de": "Việc B", "noi_dung": "làm B"}]
+        mo = []
+
+        async def chat_gia(sid, text, emit=None, **_k):
+            await emit({"type": "de_xuat_phien", "ds": ds})
+            return "xong"
+
+        async def mo_gia(me, tieu_de, noi_dung):
+            mo.append((me, tieu_de, noi_dung))
+            return "con-gia"
+
+        async def phat_gia(_tin):
+            pass
+
+        me = store.ensure(None, title="mẹ tự mở", provider="chatgpt")
+
+        def chay(cau, bat="1", me_cua_luot=""):
+            mo.clear()
+            with mock.patch.dict(os.environ, {"KURO_PHIEN_CON": bat}):
+                asyncio.run(srv_main._chay_luot(me, cau, "kuro-core", TMP, "chatgpt", "", me=me_cua_luot))
+            return list(mo)
+
+        with mock.patch.object(engine, "chat", chat_gia), mock.patch.object(srv_main, "mo_phien_con", mo_gia), \
+                mock.patch.object(srv_main.manager, "broadcast", phat_gia):
+            self.assertEqual(chay("tách hai việc này ra phiên riêng"), [(me, "Việc A", "làm A"), (me, "Việc B", "làm B")])
+            self.assertEqual(chay("làm hai việc này giúp anh"), [])
+            self.assertEqual(chay("chạy song song nhé", bat="0"), [])
+            self.assertEqual(chay("Việc con\n\ncó thể mở phiên con nếu cần", me_cua_luot="phien-ong"), [])
+
+    def test_gioi_han_phien_con_va_dong_bao(self):
+        """specs/015 giai đoạn 3: quá 3 phiên con đang chạy thì từ chối kèm lời báo; lượt đầu của phiên con xong thì phiên mẹ
+        có đúng một dòng báo (Kuro ghi, không gọi AI), lượt sau của phiên con không báo nữa."""
+        phat = []
+
+        async def chat_gia(sid, text, emit=None, **_k):
+            if "tách" in text:
+                await emit({"type": "de_xuat_phien", "ds": [{"tieu_de": "Việc thừa", "noi_dung": "x"}]})
+            if "hỏng" in text:
+                await emit({"type": "error", "text": "hết hạn mức"})
+            if "sập" in text:
+                raise RuntimeError("sập")
+            return "xong"
+
+        async def phat_gia(tin):
+            phat.append(tin)
+
+        def bao(sid):
+            return [m for m in store.messages(sid) if (m.get("meta") or {}).get("bao_con")]
+
+        me = store.ensure(None, title="mẹ báo", provider="chatgpt")
+
+        async def chay():
+            con = await srv_main.mo_phien_con(me, "Bóc thép T2", "Theo KC-05")
+            await srv_main.session_chat_tasks[con]
+            await asyncio.sleep(0)
+            mot = len(bao(me))
+            await srv_main._chay_luot(con, "câu thứ hai", "kuro-core", TMP, "chatgpt", "")
+            for viec in ("Việc hỏng", "Việc sập"):   # phiên con lỗi giữa chừng hoặc sập hẳn: báo là gặp lỗi, không báo "đã xong"
+                c = await srv_main.mo_phien_con(me, viec, "x")
+                await srv_main.session_chat_tasks[c]
+            hai_loi = [m["text"] for m in bao(me)][1:]
+            # 3 phiên con đang chạy: nút "Mở phiên" bị từ chối, tự mở thì ghi lời báo vào phiên mẹ
+            treo = [asyncio.create_task(asyncio.sleep(60)) for _ in range(3)]
+            for i, t in enumerate(treo):
+                c = store.ensure(None, title=f"con treo {i}")
+                store.dat_parent(c, me)
+                srv_main.session_chat_tasks[c] = t
+            try:
+                with self.assertRaises(HTTPException) as loi:
+                    await srv_main.mo_phien_con(me, "Việc thứ tư", "x")
+                await srv_main._chay_luot(me, "tách ra phiên riêng", "kuro-core", TMP, "chatgpt", "")
+            finally:
+                for c, t in list(srv_main.session_chat_tasks.items()):
+                    if t in treo:
+                        t.cancel()
+                        srv_main.session_chat_tasks.pop(c, None)
+            return con, mot, loi.exception.status_code, hai_loi
+
+        with mock.patch.object(engine, "chat", chat_gia), mock.patch.object(srv_main.manager, "broadcast", phat_gia):
+            con, mot, ma_loi, hai_loi = asyncio.run(chay())
+        self.assertEqual(hai_loi, ['Phiên con "Việc hỏng" gặp lỗi, mở ra xem.', 'Phiên con "Việc sập" gặp lỗi, mở ra xem.'])
+        ds = [m for m in bao(me) if "gặp lỗi" not in m["text"]]
+        self.assertEqual((mot, ma_loi, len(ds)), (1, 409, 2))
+        self.assertEqual((ds[0]["role"], ds[0]["meta"]["bao_con"], ds[0]["text"]),
+                         ("assistant", {"id": con, "tieu_de": "Bóc thép T2"}, 'Phiên con "Bóc thép T2" đã xong.'))
+        self.assertIn("Việc thừa", ds[1]["text"])
+        self.assertIn("3 phiên con", ds[1]["text"])
+        self.assertEqual(bao(con), [])
+        self.assertEqual([t["con"] for t in phat if t["type"] == "bao_phien_con" and "gặp lỗi" not in t["text"]], [con, ""])
 
     def test_nen_phien_khong_chay_chong(self):
         trong = []

@@ -409,6 +409,30 @@ class LuotChat(unittest.TestCase):
                              (([mong], mong, True) if bat == "1" else ([], None, False)))
         self.assertNotIn("<de_xuat_phien", engine.cli_prompt("câu 2", False, ws_dir=TMP))   # lượt sau không gửi lại lời dặn
 
+    def test_dong_bao_phien_con_khong_vao_ngu_canh(self):
+        """specs/015 TC4: dòng báo "phiên con đã xong" nằm trong phiên mẹ nhưng không được gửi cho AI ở lượt sau."""
+        sid = "soat-pc-bao"
+        self._phien(sid, "claude", "c1")
+        store.add(sid, "assistant", 'Phiên con "X" đã xong.', meta={"bao_con": {"id": "c", "tieu_de": "X"}})
+        nhan = []
+
+        cau = []
+
+        async def gia(prompt, resume, **kw):
+            nhan.append(kw.get("handoff_messages"))
+            cau.append(prompt)
+            yield {"type": "text", "text": "ok"}
+
+        with mock.patch.object(engine, "run_turn", gia), mock.patch.object(token_stats, "mot_phien", return_value=None):
+            asyncio.run(engine.chat(sid, "làm tiếp", provider="claude", workspace=TMP))
+            self.assertEqual([m["text"] for m in nhan[0]], ["câu cũ"])
+            self.assertEqual(len(store.messages(sid)), 4)   # câu cũ, dòng báo, câu hỏi mới, câu trả lời: dòng báo vẫn còn để hiển thị
+            # nói rõ "tách phiên riêng": Kuro nhắc AI viết khối gợi ý ngay trong câu hỏi; câu thường và công tắc tắt thì không
+            asyncio.run(engine.chat(sid, "tách hai việc này ra phiên riêng", provider="claude", workspace=TMP))
+            with mock.patch.dict(os.environ, {"KURO_PHIEN_CON": "0"}):
+                asyncio.run(engine.chat(sid, "chạy song song nhé", provider="claude", workspace=TMP))
+        self.assertEqual(["<de_xuat_phien" in c for c in cau], [False, True, False])
+
 
 class DoiVaiGiuaHoiThoai(unittest.TestCase):
     """specs/014: đổi cộng sự giữa hội thoại thì vai mới đi kèm câu hỏi, hướng dẫn đầu hội thoại giữ nguyên."""

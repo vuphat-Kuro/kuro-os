@@ -43,6 +43,7 @@ import scheduler
 import so_tay
 import bo_nao
 import giao_viec
+import phien_con
 import store
 import telegram
 import token_stats
@@ -3590,11 +3591,17 @@ def copy_fs_item(body: dict):
 # Chạy phản hồi trong Task nền riêng biệt cho từng phiên (không làm nghẽn socket!)
 # Cho phép các phiên khác (kể cả khác nhà cung cấp AI: agy vs claude) chạy song song hoàn toàn độc lập!
 async def _chay_luot(session_id: str, prompt_text: str, session_agent: str, session_ws: str,
-                     session_provider: str, session_model: str | None, session_thinking: str = ""):
+                     session_provider: str, session_model: str | None, session_thinking: str = "", me: str = ""):
     """Một lượt AI của một phiên: chạy trong task nền riêng, phát tiến trình cho mọi thiết bị. Nằm ngoài vòng lặp
-    WebSocket để máy chủ tự mở được lượt cho phiên con (specs/015); nội dung giữ nguyên như khi còn lồng trong ws()."""
+    WebSocket để máy chủ tự mở được lượt cho phiên con (specs/015); nội dung giữ nguyên như khi còn lồng trong ws().
+    me: mã phiên mẹ khi đây là lượt ĐẦU của một phiên con do Kuro mở (xong thì báo về phiên mẹ)."""
+    de_xuat, co_loi, ket = [], [], ""   # ket: "" (bị dừng) | "xong" | "loi"
     try:
         async def broadcast_chunk(chunk: dict):
+            if chunk.get("type") == "de_xuat_phien":
+                de_xuat[:] = chunk.get("ds") or []
+            elif chunk.get("type") == "error":   # AI báo lỗi giữa lượt (hết hạn mức, bị từ chối...): engine vẫn trả về bình thường
+                co_loi.append(1)
             payload = dict(chunk)
             payload["session"] = session_id
             payload["agent"] = session_agent
@@ -3626,6 +3633,7 @@ async def _chay_luot(session_id: str, prompt_text: str, session_agent: str, sess
             "model": session_model or "",
             "title": prompt_text
         })
+        ket = "loi" if co_loi else "xong"
     except asyncio.CancelledError:
         # Người dùng bấm dừng phản hồi
         await manager.broadcast({
@@ -3643,17 +3651,43 @@ async def _chay_luot(session_id: str, prompt_text: str, session_agent: str, sess
             "workspace": session_ws,
             "error": str(ex)
         })
+        ket = "loi"
     finally:
         # so với chính task này: this_turn_task là biến của vòng lặp, lượt mới gán lại thì lượt cũ gỡ nhầm
         if session_chat_tasks.get(session_id) is asyncio.current_task():
             session_chat_tasks.pop(session_id, None)
+    if not ket:
+        return
+    try:   # việc sau lượt (specs/015 giai đoạn 3): lỗi ở đây không được biến lượt đã xong thành lượt lỗi
+        if me:   # lượt đầu của phiên con: báo về phiên mẹ; không tự mở tiếp phiên cháu (nội dung giao việc do AI viết)
+            ten = (store.get(session_id) or {}).get("title") or session_id
+            await _bao_me(me, session_id, ten, f'Phiên con "{ten}" ' + ("đã xong." if ket == "xong" else "gặp lỗi, mở ra xem."))
+        elif ket == "xong" and de_xuat and phien_con.bat() and phien_con.noi_ro(prompt_text):
+            # Người dùng nói rõ "tách phiên riêng" trong câu vừa gõ: mở luôn các phiên được gợi ý, không chờ bấm (Q2)
+            for x in de_xuat:
+                try:
+                    await mo_phien_con(session_id, x["tieu_de"], x["noi_dung"])
+                except HTTPException as ex:
+                    await _bao_me(session_id, "", x["tieu_de"], f'Chưa mở phiên con "{x["tieu_de"]}": {ex.detail}')
+    except Exception as ex:
+        print(f"[phien_con] lỗi sau lượt của phiên {session_id}: {ex!r}")
 
 
-def _bat_dau_luot(sid: str, text: str, agent: str, workspace: str, provider: str, model: str | None, thinking: str = "") -> asyncio.Task:
+async def _bao_me(me: str, con: str, tieu_de: str, text: str) -> None:
+    """Ghi một dòng báo vào phiên mẹ và phát cho giao diện (specs/015 Q9). Kuro tự ghi, không gọi AI; engine.chat bỏ các
+    dòng này khỏi phần hội thoại gửi cho AI nên không tốn token của phiên mẹ."""
+    if not store.get(me):
+        return   # phiên mẹ đã bị xoá
+    store.add(me, "assistant", text, meta={"bao_con": {"id": con, "tieu_de": tieu_de}})
+    await manager.broadcast({"type": "bao_phien_con", "session": me, "con": con, "tieu_de": tieu_de, "text": text})
+
+
+def _bat_dau_luot(sid: str, text: str, agent: str, workspace: str, provider: str, model: str | None, thinking: str = "",
+                  me: str = "") -> asyncio.Task:
     # Nếu phiên này đang có task chạy trước đó thì dừng task cũ
     if sid in session_chat_tasks and not session_chat_tasks[sid].done():
         session_chat_tasks[sid].cancel()
-    session_chat_tasks[sid] = asyncio.create_task(_chay_luot(sid, text, agent, workspace, provider, model, thinking))
+    session_chat_tasks[sid] = asyncio.create_task(_chay_luot(sid, text, agent, workspace, provider, model, thinking, me))
     return session_chat_tasks[sid]
 
 
@@ -3663,6 +3697,9 @@ async def mo_phien_con(me: str, tieu_de: str, noi_dung: str) -> str:
     sm = store.get(me)
     if not sm:
         raise HTTPException(404, "Không tìm thấy phiên mẹ")
+    dang_chay = sum(1 for s, t in session_chat_tasks.items() if not t.done() and (store.get(s) or {}).get("parent"))
+    if dang_chay >= phien_con.TOI_DA_CHAY:   # mỗi phiên con là một lượt AI: chặn để máy yếu không treo, token không cháy
+        raise HTTPException(409, f"đang có {phien_con.TOI_DA_CHAY} phiên con chạy, đợi một phiên xong rồi bấm Mở phiên trên thẻ.")
     text = noi_dung if tieu_de.lower() in noi_dung.lower() else f"{tieu_de}\n\n{noi_dung}"
     ws_dir = sm.get("workspace") or str(engine.active_workspace_dir())
     provider = store.session_provider(sm) or config.PROVIDER or "claude"
@@ -3674,7 +3711,7 @@ async def mo_phien_con(me: str, tieu_de: str, noi_dung: str) -> str:
     # Không phát "user_message": tin đó kéo cộng sự và thư mục của máy đang xem phiên mẹ sang phiên con
     await manager.broadcast({"type": "session", "id": sid, "agent": agent, "agent_tay": 0, "workspace": ws_dir,
                              "title": tieu_de, "provider": provider, "model": model})
-    _bat_dau_luot(sid, text, agent, ws_dir, provider, model)
+    _bat_dau_luot(sid, text, agent, ws_dir, provider, model, me=me)
     return sid
 
 

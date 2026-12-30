@@ -49,18 +49,35 @@ Mã Q1 - Q10 là quyết định trong `plan.md` mục 2; TC1 - TC8 là tiêu ch
 
 ## Giai đoạn 3: Tự mở khi anh nói rõ + dòng báo (ước 1 ngày)
 
-- [ ] T301 `git fetch`, gộp bản mới.
-- [ ] T302 Viết test trước: câu hỏi có "tách ra phiên riêng", "chạy song song", "phiên khác" thì các gợi ý của lượt đó
+- [x] T301 `git fetch`, gộp bản mới.
+- [x] T302 Viết test trước: câu hỏi có "tách ra phiên riêng", "chạy song song", "phiên khác" thì các gợi ý của lượt đó
       được mở; câu hỏi thường thì không; `KURO_PHIEN_CON=0` thì không; đang có 3 phiên con chạy thì từ chối kèm lời
       báo; lượt đầu của phiên con xong thì phiên mẹ có thêm đúng một dòng báo, lượt sau không báo nữa.
-- [ ] T303 `server/phien_con.py`: hàm so chữ "anh nói rõ" (Q2). `server/main.py`: tự mở sau khi lượt có gợi ý, giới
+- [x] T303 `server/phien_con.py`: hàm so chữ "anh nói rõ" (Q2). `server/main.py`: tự mở sau khi lượt có gợi ý, giới
       hạn 3 (Q5), dòng báo về phiên mẹ (Q9). Chạy T302 đến khi đạt.
-- [ ] T304 `dashboard/app.js`: vẽ dòng báo trong phiên mẹ, bấm sang phiên con; chấm tròn ở dòng phiên con đang chạy,
+- [x] T304 `dashboard/app.js`: vẽ dòng báo trong phiên mẹ, bấm sang phiên con; chấm tròn ở dòng phiên con đang chạy,
       đổi màu khi xong mà chưa đọc.
-- [ ] T305 Chạy toàn bộ test. Thử thật TC3, TC4 với Claude và Codex; so token của phiên mẹ trước và sau dòng báo (TC4).
+- [x] T305 Chạy toàn bộ test. Thử thật TC3, TC4 với Claude và Codex; so token của phiên mẹ trước và sau dòng báo (TC4).
 - [ ] T306 Dừng, báo anh Phát. Anh đồng ý thì tăng `VERSION`, commit, đẩy.
 
 ## Sau cùng
 
-- [ ] T401 Soát lại TC1 - TC8 trong `spec.md`, ghi kết quả từng tiêu chí vào tệp này.
+- [x] T401 Soát lại TC1 - TC8 trong `spec.md`, ghi kết quả từng tiêu chí vào tệp này.
 - [ ] T402 Nhờ một máy đang dùng Antigravity thử TC1 - TC2 (máy anh Phát không thử được vì tài khoản agy bị khoá).
+
+## Kết quả soát tiêu chí (T401, 30/12/2026, bản Kuro thử trên trình duyệt)
+
+- TC1 đạt: Codex và Claude đều ra thẻ gợi ý; chưa bấm thì không có phiên mới.
+- TC2 đạt: bấm **Mở phiên**, phiên con thụt dưới phiên mẹ và tự chạy; cùng lúc gửi tiếp ở phiên mẹ, hai phiên chạy song song.
+- TC3 đạt: câu có "tách ra phiên riêng" (Codex) và "chạy song song" (Claude) thì 2 phiên con tự mở, không cần bấm.
+  Thêm ngoài kế hoạch: khi người dùng nói rõ, Kuro nhắc AI viết khối gợi ý ngay trong câu hỏi (lần thử đầu Codex bỏ qua
+  lời dặn chung vì việc nhỏ).
+- TC4 đạt phần hiển thị: phiên mẹ có dòng báo, bấm sang đúng phiên con. Phần token: kiểm bằng test (dòng báo bị lọc khỏi
+  hội thoại gửi cho AI), chưa đo bằng số token thật. Thêm: phiên con lỗi thì dòng báo ghi "gặp lỗi", không ghi "đã xong".
+- TC5 đạt trên một máy: tải lại trang cây phiên, thẻ, dòng báo, chấm chưa đọc còn nguyên. Chưa thử đổi máy (chấm chưa đọc
+  lưu riêng từng thiết bị).
+- TC6 đạt: xoá phiên mẹ, phiên con thành phiên thường, phiên cháu vẫn dưới phiên con.
+- TC7 đạt: TC1 - TC2 làm với Codex; Claude làm TC1 và TC3 (chưa bấm tay **Mở phiên** với Claude).
+- TC8 đạt: phiên cũ mở và hiện như cũ; toàn bộ test qua.
+- Chưa thử: Antigravity (T402), bộ não API, cửa sổ app desktop, hai thiết bị cùng lúc, giới hạn 3 phiên con với AI thật
+  (mới kiểm bằng test).
