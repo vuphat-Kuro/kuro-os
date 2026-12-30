@@ -8544,7 +8544,7 @@ function syncThemeUI() {
   const appleMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
   if (iconEl) iconEl.innerHTML = kuroIcon(isDark ? "ic-sun" : "ic-moon", "ic-sm");
   if (textEl) textEl.textContent = isDark ? "Bản sáng" : "Bản tối";
-  if (metaEl) metaEl.setAttribute("content", isDark ? "#09101c" : "#dfe6f0");
+  if (metaEl) metaEl.setAttribute("content", isDark ? "#141414" : "#dfe6f0");
   if (appleMeta) appleMeta.setAttribute("content", isDark ? "black-translucent" : "default");
   syncDesktopTitlebarTheme(isDark);
 }
@@ -9182,3 +9182,38 @@ window.__kuroHoi = function(text) {
   }
   return true;
 };
+
+// Kéo mép phải cột trái để đổi bề rộng (như Claude Code). Nhớ theo từng máy; bấm đúp để về mặc định.
+function gioiHanCotTrai(px, rongCuaSo) {
+  return Math.round(Math.max(220, Math.min(px, 520, rongCuaSo * 0.5)));
+}
+(() => {
+  const thanh = document.getElementById("keo-cot-trai");
+  if (!thanh) return;
+  let rong = parseInt(localStorage.getItem("kuro_rong_cot_trai"), 10) || 0;
+  const dat = (px) => {
+    rong = gioiHanCotTrai(px, window.innerWidth);
+    document.body.style.setProperty("--rong-cot-trai", rong + "px");
+  };
+  if (rong) dat(rong);
+  thanh.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    thanh.setPointerCapture(e.pointerId);
+    document.body.classList.add("dang-keo-cot");
+    const keo = (ev) => dat(ev.clientX);   // cột trái bắt đầu từ mép cửa sổ nên vị trí chuột = bề rộng cột
+    const tha = () => {
+      thanh.removeEventListener("pointermove", keo);
+      document.body.classList.remove("dang-keo-cot");
+      if (rong) localStorage.setItem("kuro_rong_cot_trai", rong);
+    };
+    thanh.addEventListener("pointermove", keo);
+    thanh.addEventListener("pointerup", tha, { once: true });
+    thanh.addEventListener("pointercancel", tha, { once: true });
+  });
+  thanh.addEventListener("dblclick", () => {
+    rong = 0;
+    document.body.style.removeProperty("--rong-cot-trai");
+    localStorage.removeItem("kuro_rong_cot_trai");
+  });
+})();

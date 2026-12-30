@@ -140,11 +140,11 @@ _TITLEBAR_PALETTE = {
     },
     "dark": {
         "dark": True,
-        "bg": "#09101c",
-        "caption": 0x001C1009,  # #09101c (COLORREF 0x00BBGGRR)
-        "text": 0x00FAF0E8,     # #e8f0fa
-        "border": 0x004B2F1E,   # #1e2f4b
-        "rgb": (9, 16, 28),
+        "bg": "#1c1c1c",
+        "caption": 0x001C1C1C,  # #1c1c1c (COLORREF 0x00BBGGRR), khớp nền xám đen của giao diện
+        "text": 0x00ECECEC,     # #ececec
+        "border": 0x002E2E2E,   # #2e2e2e
+        "rgb": (28, 28, 28),
     },
 }
 

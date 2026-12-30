@@ -495,6 +495,14 @@ console.log(JSON.stringify({
         self.assertIn("datChuaDoc(id, false);", APP_JS)
         self.assertIn(".cham-chua-doc", (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8"))
 
+    def test_keo_rong_cot_trai(self):
+        """Cột trái kéo rộng hẹp được nhưng không quá hẹp, không quá nửa cửa sổ; giao diện có thanh kéo."""
+        kq = _node(_ham("function gioiHanCotTrai(") + """
+console.log(JSON.stringify([gioiHanCotTrai(50, 1600), gioiHanCotTrai(333.4, 1600), gioiHanCotTrai(900, 1600), gioiHanCotTrai(500, 800)]));
+""")
+        self.assertEqual(kq, [220, 333, 520, 400])
+        self.assertIn('id="keo-cot-trai"', (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

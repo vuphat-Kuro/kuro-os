@@ -3193,25 +3193,25 @@
   }
 
   /* === CHẾ ĐỘ TỐI ĐỒNG BỘ 100% SOFT UI NỔI KHỐI (CHỈ ĐỔI BẢNG MÀU) === */
-  body.theme-dark {
-    --bg: #09101c;
-    --surface: #111b2c;
-    --panel: #111b2c;
-    --panel-solid: #152136;
-    --card: #152136;
-    --card-bg: #1a2840;
-    --card-hover: #20314e;
-    --content-bg: #19263c;
+  body.theme-dark {   /* nền xám đen trung tính (như Claude Code), giữ màu nhấn đỏ */
+    --bg: #141414;
+    --surface: #1c1c1c;
+    --panel: #1c1c1c;
+    --panel-solid: #232323;
+    --card: #232323;
+    --card-bg: #2a2a2a;
+    --card-hover: #333333;
+    --content-bg: #262626;
 
-    --line: rgba(148, 179, 219, 0.22);
-    --line-hi: rgba(148, 179, 219, 0.38);
-    --line-strong: rgba(148, 179, 219, 0.38);
+    --line: rgba(255, 255, 255, 0.12);
+    --line-hi: rgba(255, 255, 255, 0.22);
+    --line-strong: rgba(255, 255, 255, 0.22);
     --sh-light: rgba(255, 255, 255, 0.055);
-    --sh-dark: rgba(3, 7, 15, 0.62);
-    --sh-dark-soft: rgba(3, 7, 15, 0.44);
+    --sh-dark: rgba(0, 0, 0, 0.55);
+    --sh-dark-soft: rgba(0, 0, 0, 0.38);
 
-    --navy: #e8f0fa;
-    --navy-mid: #b8cae0;
+    --navy: #ececec;
+    --navy-mid: #c4c4c4;
     --accent: #e54842;
     --accent-deep: #b92620;
     --accent-bright: #f2635d;
@@ -3219,12 +3219,12 @@
     --accent-border: rgba(229, 72, 66, 0.46);
     --accent-glow: rgba(229, 72, 66, 0.30);
 
-    --text: #e8f0fa;
-    --text-2: #cbd6e6;
-    --muted: #8ea1ba;
+    --text: #ececec;
+    --text-2: #d0d0d0;
+    --muted: #9a9a9a;
 
     --cyan: #e54842;
-    --cyan-soft: #e8f0fa;
+    --cyan-soft: #ececec;
     --amber: #f59e0b;
     --amber-soft: #fbbf24;
     --amber-bg: rgba(245, 158, 11, 0.14);
@@ -3235,43 +3235,43 @@
     --purple: #c084fc;
     --hazard-hi: #f87171;
 
-    --user-bubble-bg: linear-gradient(135deg, #1e3354, #172844);
-    --user-bubble-text: #eef4fc;
-    --user-bubble-border: rgba(125, 211, 252, 0.30);
-    --bot-bubble-bg: #19263c;
+    --user-bubble-bg: linear-gradient(135deg, #343434, #2b2b2b);
+    --user-bubble-text: #f2f2f2;
+    --user-bubble-border: rgba(255, 255, 255, 0.18);
+    --bot-bubble-bg: #262626;
 
     --selection-bg: rgba(229, 72, 66, 0.30);
-    --scroll-thumb: rgba(148, 179, 219, 0.26);
-    --scroll-thumb-hover: rgba(148, 179, 219, 0.44);
+    --scroll-thumb: rgba(255, 255, 255, 0.20);
+    --scroll-thumb-hover: rgba(255, 255, 255, 0.36);
     --logo-shadow: rgba(0, 0, 0, 0.55);
-    --popover-shadow: rgba(2, 6, 14, 0.72);
-    --modal-shadow: rgba(2, 6, 14, 0.78);
-    --backdrop-bg: rgba(3, 8, 18, 0.72);
-    --avatar-bg: linear-gradient(135deg, #243b61, #192a47);
-    --tree-line: rgba(148, 179, 219, 0.16);
-    --toolbar-sep: rgba(148, 179, 219, 0.12);
-    --th-bg: #20314d;
+    --popover-shadow: rgba(0, 0, 0, 0.70);
+    --modal-shadow: rgba(0, 0, 0, 0.76);
+    --backdrop-bg: rgba(0, 0, 0, 0.66);
+    --avatar-bg: linear-gradient(135deg, #3a3a3a, #2a2a2a);
+    --tree-line: rgba(255, 255, 255, 0.12);
+    --toolbar-sep: rgba(255, 255, 255, 0.09);
+    --th-bg: #303030;
     --tr-even: rgba(255, 255, 255, 0.025);
-    --code-bg: #101929;
-    --code-border: rgba(148, 179, 219, 0.22);
-    --pre-bg: #0f1828;
+    --code-bg: #181818;
+    --code-border: rgba(255, 255, 255, 0.14);
+    --pre-bg: #161616;
     --warn-box-bg: rgba(245, 158, 11, 0.11);
-    --switch-off: #334155;
-    --quota-track-svg: rgba(148, 179, 219, 0.22);
+    --switch-off: #444444;
+    --quota-track-svg: rgba(255, 255, 255, 0.16);
     --quota-ok: #38bdf8;
     --quota-warn: #facc15;
     --quota-danger: #ef4444;
     --quota-fill: linear-gradient(90deg, #38bdf8, #60a5fa);
-    --ctx-track-bg: #0c1422;
-    --tick-idle: rgba(148, 179, 219, 0.35);
+    --ctx-track-bg: #151515;
+    --tick-idle: rgba(255, 255, 255, 0.30);
     --blue-border: rgba(125, 211, 252, 0.28);
     --amber-border: rgba(245, 158, 11, 0.36);
     --green-border: rgba(52, 211, 153, 0.34);
     --api-bg: rgba(192, 132, 252, 0.15);
     --api-text: #d8b4fe;
     --api-border: rgba(192, 132, 252, 0.34);
-    --terminal-bg: #080f1b;
-    --terminal-text: #dbeafe;
+    --terminal-bg: #101010;
+    --terminal-text: #e5e5e5;
 
     --ic-folder: #f59e0b;
     --ic-pdf: #f87171;
@@ -6166,6 +6166,21 @@
     body #btn-menu-agents { display: inline-flex !important; }
     body #agents-sidebar.collapsed { display: none !important; }
   }
+
+  /* === KHUNG PHẲNG SÁT MÉP (như Claude Code): không khe hở, góc vuông, cột trái kéo rộng hẹp được === */
+  #keo-cot-trai { display: none; }
+  @media (min-width: 769px) {
+    body:not(.kuro-floating-mini) { padding: 0; gap: 0; }
+    body:not(.kuro-floating-mini) #agents-sidebar,
+    body:not(.kuro-floating-mini) main,
+    body:not(.kuro-floating-mini) #history-sidebar { border-radius: 0; box-shadow: none; border-width: 0; }
+    body:not(.kuro-floating-mini) #agents-sidebar { position: relative; width: var(--rong-cot-trai, 300px); border-right: 1px solid var(--line); }
+    body:not(.kuro-floating-mini) #history-sidebar { border-left: 1px solid var(--line); }
+    body:not(.kuro-floating-mini) #history-sidebar.collapsed { margin-left: 0 !important; }   /* hết khe 12px thì không cần bù */
+    body:not(.kuro-floating-mini) #keo-cot-trai { display: block; position: absolute; top: 0; right: 0; bottom: 0; width: 5px; cursor: col-resize; z-index: 30; touch-action: none; }
+    #keo-cot-trai:hover, body.dang-keo-cot #keo-cot-trai { background: var(--accent-border); }
+    body.dang-keo-cot { cursor: col-resize; user-select: none; }
+  }
 </style>
 </head>
 <body spellcheck="false">
@@ -6183,7 +6198,7 @@
     if (localStorage.getItem("kuro_ui_theme") === "dark") {
       document.body.classList.add("theme-dark");
       var m = document.getElementById("meta-theme-color");
-      if (m) m.setAttribute("content", "#09101c");
+      if (m) m.setAttribute("content", "#141414");
     }
   } catch (e) {}
 </script>
@@ -6319,6 +6334,7 @@
 
 <!-- CỘT 1: DANH SÁCH CỘNG SỰ & CÂY THƯ MỤC -->
 <aside id="agents-sidebar">
+  <div id="keo-cot-trai" title="Kéo để đổi bề rộng cột. Bấm đúp để về mặc định."></div>
   <div class="brand">
     <div class="brand-mascot-wrap">
       <img src="/kuro_logo_256.png" alt="Kuro OS" class="brand-mascot-img">

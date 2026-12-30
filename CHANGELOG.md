@@ -1,5 +1,13 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.23] - 2026-12-30
+- **Giao diện phẳng sát mép như Claude Code, nền tối xám đen:**
+  - Bỏ khe hở quanh cột trái, khung chat và cột phải: ba khung dính sát mép cửa sổ và sát nhau, góc vuông, không bóng đổ, chỉ còn một đường kẻ mảnh ngăn cách. Điện thoại và chế độ Kuro thu nhỏ giữ nguyên.
+  - Cột trái kéo rộng hẹp được: kéo mép phải của cột (220 đến 520 điểm ảnh, không quá nửa cửa sổ). Bề rộng được nhớ theo từng máy; bấm đúp vào mép để về mặc định 300.
+  - Nền tối đổi từ xanh navy sang xám đen trung tính, giữ màu nhấn đỏ và các màu trạng thái. Thanh tiêu đề của ứng dụng máy bàn ở nền tối đổi theo. Nền sáng không đổi.
+  - **Người dùng cần làm:** cập nhật Kuro rồi mở lại.
+  - **Kiểm thử:** thử trên trình duyệt ở 1600x900: kéo cột trái, tải lại vẫn giữ bề rộng, bấm đúp về mặc định, mở cột phải, cỡ điện thoại. Chưa xem trong cửa sổ ứng dụng máy bàn và chưa soát từng hộp thoại ở nền tối.
+
 ## [1.10.22] - 2026-12-30
 - **Sửa lỗi công cụ lưu tệp nhầm dự án:**
   - Trước đây công cụ của Kuro (`tinh_python`, `chay_ma_kho`, `dien_hoa`, `phong_to_pdf`, `luu_khoi_luong`) lấy thư mục theo dự án đang mở trên giao diện. Chạy 2 phiên ở 2 dự án, hoặc đổi dự án khi lượt còn chạy, thì script tính và sổ khối lượng rơi sang dự án kia.
