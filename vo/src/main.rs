@@ -12,6 +12,7 @@ mod pet;
 mod pet_may;
 mod pet_viec;
 mod tinh;
+mod ve_pdf;
 mod xep_phien;
 
 use cau_noi::Lenh;
@@ -142,6 +143,13 @@ fn main() {
     }
     if std::env::args().nth(1).as_deref() == Some("xep-phien") {
         return xep_phien::chay().expect("không xếp được phiên");
+    }
+    if std::env::args().nth(1).as_deref() == Some("ve-pdf") {
+        if let Err(e) = ve_pdf::chay(&std::env::args().skip(2).collect::<Vec<_>>()) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
     }
     let goc = std::env::current_exe().ok().and_then(|p| tim_goc(&p)).expect("không tìm thấy thư mục Kuro");
     if std::env::args().nth(1).as_deref() == Some("mcp") {

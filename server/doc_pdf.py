@@ -13,6 +13,7 @@ import subprocess
 import threading
 from pathlib import Path
 
+import chon_vo
 import config
 import goi
 import workspace_rules
@@ -120,9 +121,26 @@ def _may_ocr():
         try:
             from rapidocr import RapidOCR
             _MAY_OCR = RapidOCR(params={"Global.max_side_len": OCR_MAX_PX, "Global.log_level": "error"})
+            _cat_o_chu_nhanh()
         except Exception:
             _MAY_OCR = False
     return _MAY_OCR or None
+
+
+def _cat_o_chu_nhanh() -> None:
+    """RapidOCR nắn từng ô chữ từ CẢ trang (đo: 746 ô mất 9 trên 22 giây). Cắt sẵn vùng quanh ô rồi mới nắn: chữ đọc ra y hệt."""
+    import numpy as np
+    import rapidocr.main as rm
+    goc = getattr(rm, "get_rotate_crop_image", None)
+    if goc is None or getattr(goc, "kuro", False):   # bản RapidOCR khác không có hàm này: chạy như thường
+        return
+
+    def cat(img, diem):
+        x0, y0 = np.maximum(np.floor(diem.min(0)).astype(int) - 8, 0)   # chừa 8 điểm cho phép nội suy ở mép
+        x1, y1 = np.ceil(diem.max(0)).astype(int) + 9
+        return goc(img[y0:y1, x0:x1], (diem - (x0, y0)).astype(diem.dtype))
+    cat.kuro = True
+    rm.get_rotate_crop_image = cat
 
 
 def _doc_ocr(anh, may) -> list[tuple[float, float, float, str, bool, bool]]:
@@ -310,21 +328,36 @@ def _doc_bang_pdfcraft(cli: Path, p: Path, out: Path) -> tuple[int, int, list[li
     return n, m, trang_chu
 
 
+def _ve_trang_rust(p: Path, out: Path, m: int) -> subprocess.Popen | None:
+    """Bật vo/kuro-vo.exe xuất ảnh nhiều trang cùng lúc (specs/020). Hỏng thì thôi: bên gọi vẽ nốt trang còn thiếu bằng Python."""
+    try:
+        import pypdfium2_raw
+        dll = Path(pypdfium2_raw.__file__).with_name("pdfium.dll")
+        return subprocess.Popen(
+            [str(chon_vo.ban_sao(Path(__file__).resolve().parent.parent)), "ve-pdf", str(dll), str(p), str(out), str(m), str(SCALE)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (ImportError, OSError):
+        return None
+
+
 def _doc_bang_pdfium(p: Path, out: Path) -> tuple[int, int, list[list[str]]]:
     import pypdfium2 as pdfium   # đi kèm pdfplumber; nạp muộn để Kuro vẫn chạy khi máy chưa cài
     pdf = pdfium.PdfDocument(str(p))
     try:
         n = len(pdf)
         m = min(n, MAX_TRANG)
-        trang_chu = []
-        for i in range(m):
-            trang = pdf[i]
-            anh = out / f"trang_{i + 1:03d}.png"
-            if not anh.is_file():    # cùng tệp, cùng ngày sửa thì dùng lại ảnh đã xuất
+        ds_anh = [out / f"trang_{i + 1:03d}.png" for i in range(m)]
+        # cùng tệp, cùng ngày sửa thì dùng lại ảnh đã xuất
+        con = None if all(a.is_file() for a in ds_anh) else _ve_trang_rust(p, out, m)
+        trang_chu = [_chu_trang(pdf[i]) for i in range(m)]   # trích chữ trong lúc Rust xuất ảnh
+        if con:
+            con.wait()
+        for i, anh in enumerate(ds_anh):
+            if not anh.is_file():
                 tam = anh.with_suffix(".tmp")
-                trang.render(scale=SCALE).to_pil().save(tam, format="PNG")
+                pdf[i].render(scale=SCALE).to_pil().save(tam, format="PNG")
                 tam.replace(anh)
-            trang_chu.append(_chu_trang(trang))
     finally:
         pdf.close()
     return n, m, trang_chu

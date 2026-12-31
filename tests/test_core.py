@@ -1102,6 +1102,32 @@ class DocPdf(unittest.TestCase):
             with self.assertRaises(ValueError):
                 doc_pdf.phong_to(str(p), 1, "0,0,1", 300, ws)                    # thiếu số
 
+    def test_xuat_anh_bang_rust(self):
+        """Rust vẽ đủ trang, giống hệt Python, kể cả đường dẫn quá 260 ký tự; không chạy được Rust thì Python vẽ (specs/020)."""
+        import chon_vo
+        import doc_pdf
+        import pypdfium2 as pdfium
+        from PIL import Image, ImageChops
+        with tempfile.TemporaryDirectory() as d:
+            sau = Path(d, *["hồ sơ bản vẽ thi công " + "x" * 60] * 4)
+            sau.mkdir(parents=True)
+            p = sau / "bản vẽ.pdf"
+            self.assertGreater(len(str(p)), 260)
+            anh = Image.new("RGB", (300, 200), "white")
+            anh.paste((200, 30, 10), (20, 20, 90, 150))
+            anh.save(p, "PDF", save_all=True, append_images=[anh.rotate(90, expand=True), anh.rotate(180)])
+            a, b = Path(d) / "a", Path(d) / "b"
+            a.mkdir()
+            b.mkdir()
+            self.assertEqual(doc_pdf._ve_trang_rust(p, a, 3).wait(), 0)
+            self.assertEqual(sorted(x.name for x in a.iterdir()), ["trang_001.png", "trang_002.png", "trang_003.png"])
+            with mock.patch.object(chon_vo, "ban_sao", side_effect=OSError("bị chặn")):
+                self.assertEqual(doc_pdf._doc_bang_pdfium(p, b)[:2], (3, 3))
+            for x in a.iterdir():
+                with Image.open(x) as i, Image.open(b / x.name) as j:
+                    self.assertEqual(i.size, j.size)
+                    self.assertIsNone(ImageChops.difference(i, j).getbbox())
+
     def test_ocr_ghep_hai_luot(self):
         """OCR đọc hai lượt (ảnh gốc, ảnh xoay 90 độ): chữ ghi dọc lấy theo lượt xoay; chữ dọc lượt xoay không xác nhận thì đánh dấu ?."""
         import doc_pdf
@@ -1160,6 +1186,15 @@ class DocPdf(unittest.TestCase):
         self.assertIn("800", chu)
         self.assertTrue(chu["800"][4])
         self.assertFalse(chu["1250"][4])
+        # cắt sẵn vùng quanh ô chữ rồi mới nắn: ra đúng ảnh như nắn từ cả trang, kể cả ô nghiêng và ô sát mép
+        import numpy as np
+        import rapidocr.main as rm
+        from rapidocr.utils.process_img import get_rotate_crop_image as goc
+        self.assertTrue(rm.get_rotate_crop_image.kuro)
+        a = np.array(anh)
+        for o in ([[300, 370], [450, 380], [448, 440], [298, 430]], [[0, 0], [120, 0], [120, 40], [0, 40]], [[780, 450], [900, 450], [900, 500], [780, 500]]):
+            o = np.array(o, dtype=np.float32)
+            self.assertLessEqual(np.abs(rm.get_rotate_crop_image(a, o).astype(int) - goc(a, o)).max(), 1)
 
     def test_so_boc_khoi_luong(self):
         """Bảng khối lượng ghi ra Excel + .md trong dự án; lưu lại cùng tên thì thay; '12,5' không bị đọc thành 125."""

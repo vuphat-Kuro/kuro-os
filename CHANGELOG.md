@@ -1,5 +1,13 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.11.1] - 2026-12-31
+- **Đọc bản vẽ PDF nhanh hơn (specs/020):**
+  - Mở PDF bằng Rust, nhiều trang cùng lúc: bộ 33 trang A2 còn 1,1 giây thay vì 7,6 giây. Ảnh giống hệt bản cũ.
+  - Đọc số trên ảnh (OCR) nhanh hơn, nhiều nhất ở trang dày chữ: 12 giây thay vì 23 giây. Chữ đọc ra giống hệt.
+  - Không máy nào phải cài thêm. Máy chặn phần Rust thì Kuro tự dùng cách cũ. Máy bật PdfCraft thì vẫn mở PDF bằng PdfCraft.
+  - **Người dùng cần làm:** cập nhật Kuro rồi mở lại.
+  - **Kiểm thử:** so 1.541 trang của 283 tệp PDF thật với bản cũ, giống hệt từng điểm ảnh.
+
 ## [1.11.0] - 2026-12-31
 - **Gom phiên vào nhóm (specs/019, ý của anh Nghĩa):**
   - Kéo một phiên thả lên phiên khác để gom vào đó. Kéo ra tên dự án để bỏ khỏi nhóm.

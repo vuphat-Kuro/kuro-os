@@ -11,6 +11,7 @@ wry = "0.58"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 memchr = "2"
+png = "0.18"
 calamine = { version = "0.41", features = ["dates"] }
 windows = { version = "0.62", features = [
     "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Graphics_Imaging", "Win32_Security", "Win32_System_Com", "Win32_System_Com_StructuredStorage",
@@ -25,3 +26,10 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Nén PNG là phần tốn CPU nhất của ve-pdf
+[profile.release.package]
+png = { opt-level = 3 }
+fdeflate = { opt-level = 3 }
+simd-adler32 = { opt-level = 3 }
+crc32fast = { opt-level = 3 }
