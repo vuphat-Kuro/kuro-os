@@ -6,3 +6,8 @@
 *.exe binary
 goi/pkttc-cad/texthub-cad/payload/** -text
 goi/pkttc-cad/pkttc-cad/payload/** -text
+# Biểu đồ ngôn ngữ trên GitHub: chỉ đếm mã của Kuro, bỏ thư viện bên ngoài và trang do Archify sinh ra
+kho/** linguist-vendored
+goi/** linguist-vendored
+.specify/** linguist-vendored
+agents/quy-trinh/*.html linguist-generated
