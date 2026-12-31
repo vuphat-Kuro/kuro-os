@@ -38,15 +38,7 @@ def _cai_dat_pet(saved) -> dict:
 
 
 LENH_NHANH_TEP = ROOT / "state" / "pet-lenh-nhanh.txt"
-LENH_NHANH_MAC_DINH = """# Lệnh nhanh của Kuro pet: mỗi dòng "Tên | câu hỏi mẫu". {copy} = chữ vừa copy, {thang} {nam} = tháng, năm hiện tại.
-# Bấm vào pet > Lệnh nhanh > chọn một dòng: chat nhỏ mở với câu hỏi điền sẵn, sửa rồi tự gửi. Dòng bắt đầu bằng # bị bỏ qua.
-Bóc khối lượng bản vẽ PDF | Bóc khối lượng từ bản vẽ PDF sau, lập bảng theo hạng mục (đơn vị, khối lượng, diễn giải, nguồn trang/hình chiếu), lưu ra Excel:
-Tóm tắt văn bản vừa copy | Tóm tắt ngắn văn bản sau, nêu việc phải làm, thời hạn, ai chịu trách nhiệm: {copy}
-Tra BCSL tháng này | Tra báo cáo sản lượng tháng {thang}/{nam} của gói thầu:
-Soát hồ sơ nghiệm thu | Soát bộ hồ sơ nghiệm thu sau theo skill qc-nghiem-thu-ho-so, liệt kê chỗ thiếu, sai, mâu thuẫn:
-Lập biện pháp thi công | Lập biện pháp thi công cho hạng mục:
-Tra hợp đồng | Tra hợp đồng qua tệp danh mục (không quét cả thư mục), số hợp đồng hoặc tên dự án:
-"""
+LENH_NHANH_MAU = ROOT / "vo" / "lenh-nhanh-mau.txt"   # dùng chung với vỏ Rust
 
 
 def _doc_lenh_nhanh(tep=None) -> list[tuple[str, str]]:
@@ -56,8 +48,8 @@ def _doc_lenh_nhanh(tep=None) -> list[tuple[str, str]]:
         noi_dung = tep.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         tep.parent.mkdir(parents=True, exist_ok=True)
-        tep.write_text(LENH_NHANH_MAC_DINH, encoding="utf-8")
-        noi_dung = LENH_NHANH_MAC_DINH
+        noi_dung = LENH_NHANH_MAU.read_text(encoding="utf-8")
+        tep.write_text(noi_dung, encoding="utf-8")
     ra = []
     for dong in noi_dung.splitlines():
         if dong.strip() and not dong.lstrip().startswith("#") and "|" in dong:
@@ -96,6 +88,11 @@ for _stream in (sys.stdout, sys.stderr):
             _stream.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
+
+if __name__ == "__main__":
+    import chon_vo    # trước khi nạp webview: vỏ Rust không cần nó
+    if chon_vo.mo_rust(ROOT):
+        sys.exit(0)
 
 # Đặt AppUserModelID cho Windows để Taskbar hiển thị đúng Icon Kuro thay vì icon mặc định của Python
 if sys.platform == "win32":
@@ -1677,6 +1674,26 @@ def _read_kuro_port() -> int:
         return 7788
 
 
+def _luu_trang() -> dict:
+    """Tham số để trang nhớ cài đặt (bề rộng cột trái, chấm chưa đọc...) qua các lần tắt mở; mặc định pywebview xoá hết.
+    Không tạo được thư mục thì chạy riêng tư như cũ, không để Kuro vì thế mà không mở được."""
+    d = ROOT / (os.getenv("KURO_STATE_DIR") or "state") / "webview-py"
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return {}
+    return {"private_mode": False, "storage_path": str(d)}
+
+
+def _cho_trang_ghi_xong(han: float = 3.0) -> None:
+    """Chờ WebView2 tự tắt trước khi thoát: thoát ngang thì thay đổi trong vài giây cuối của trang bị mất."""
+    try:
+        import psutil
+        psutil.wait_procs([p for p in psutil.Process().children(recursive=True) if "webview2" in p.name().lower()], timeout=han)
+    except Exception:
+        pass
+
+
 def _is_port_free(port: int) -> bool:
     import socket
     for host in ("127.0.0.1", "0.0.0.0"):
@@ -1898,7 +1915,7 @@ def main():
 
         window = webview.create_window(
             title="Kuro OS - Trợ lý Kỹ sư Hạ tầng",
-            # pywebview chạy chế độ riêng tư (xoá localStorage mỗi lần tắt): báo theme đã lưu qua địa chỉ
+            # Màu Sáng/Tối lưu ở tệp chung với thanh tiêu đề: báo cho trang qua địa chỉ
             url=f"{app_url}/?theme={initial_theme}",
             width=1340,
             height=880,
@@ -1921,8 +1938,9 @@ def main():
             floating.start_background()
 
         def on_closed():
-            # Hủy đăng ký phím tắt toàn cục và thoát dứt khoát khi tắt cửa sổ
+            # Hủy đăng ký phím tắt toàn cục. Đường thoát chính là sau webview.start(); nếu nó kẹt thì thoát dứt khoát tại đây
             floating.stop_background()
+            time.sleep(3)
             os._exit(0)
 
         window.events.shown += on_shown
@@ -1932,9 +1950,11 @@ def main():
         # 3. Khởi chạy cửa sổ ứng dụng Windows Native (Edge WebView2)
         webview.start(
             debug=False,
-            icon=icon_str
+            icon=icon_str,
+            **_luu_trang()
         )
         floating.stop_background()
+        _cho_trang_ghi_xong()
         os._exit(0)
     except Exception as e:
         import traceback

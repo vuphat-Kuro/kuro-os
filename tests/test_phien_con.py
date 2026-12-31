@@ -2,10 +2,13 @@
 Chạy: .venv\\Scripts\\python -m unittest discover -s tests -p test_phien_con.py"""
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+for _k in ("KURO_STATE_DIR", "KURO_BRAINS_DIR"):   # không đụng dữ liệu thật
+    os.environ[_k] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server"))
 
 import phien_con  # noqa: E402

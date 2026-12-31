@@ -25,6 +25,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import chon_vo
 import config
 import tiet_kiem
 import tien_do
@@ -42,16 +43,21 @@ def _kuro_python() -> Path:
     return py
 
 
+def lenh_kuro_mcp(cong: int | None = None) -> list[str]:
+    """Lệnh bật bộ công cụ Kuro cho AI ngoài: cầu nối Rust (chuyển về Kuro đang chạy), không dùng được thì Python như trước."""
+    cau = chon_vo.cau_mcp(config.ROOT)
+    return [str(cau), "mcp"] + ([str(cong)] if cong else []) if cau else [str(_kuro_python()), str(Path(__file__).with_name("kuro_mcp.py"))]
+
+
 def dam_bao_mcp_agy(force: bool = False) -> bool:
-    """Đảm bảo agy đã đăng ký MCP server `kuro` (server/kuro_mcp.py) trong mcp_config.json của người dùng."""
+    """Đảm bảo agy đã đăng ký MCP server `kuro` (lenh_kuro_mcp) trong mcp_config.json của người dùng."""
     global _AGY_MCP_OK
     agy_bin = find("agy")
     if not agy_bin:
         return False
     if not force and _AGY_MCP_OK:
         return True
-    py = str(_kuro_python())
-    srv = str(Path(__file__).with_name("kuro_mcp.py"))
+    lenh = lenh_kuro_mcp()
     norm = lambda p: os.path.normcase(os.path.normpath(str(p)))
     try:
         if MCP_AGY.is_file():
@@ -60,8 +66,7 @@ def dam_bao_mcp_agy(force: bool = False) -> bool:
             if isinstance(cfg, dict) and not cfg.get("disabled"):
                 args = cfg.get("args") or []
                 env = cfg.get("env") or {}
-                if (norm(cfg.get("command") or "") == norm(py)
-                        and len(args) == 1 and norm(args[0]) == norm(srv)
+                if ([norm(x) for x in (cfg.get("command") or "", *args)] == [norm(x) for x in lenh]
                         and env.get("KURO_MCP_RELOAD_ENV") == "1"):
                     _AGY_MCP_OK = True
                     return True
@@ -70,7 +75,7 @@ def dam_bao_mcp_agy(force: bool = False) -> bool:
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
         r = subprocess.run(
-            [agy_bin, "mcp", "add", "--env", "KURO_MCP_RELOAD_ENV=1", "kuro", py, srv],
+            [agy_bin, "mcp", "add", "--env", "KURO_MCP_RELOAD_ENV=1", "kuro", *lenh],
             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20, creationflags=flags,
         )
         if r.returncode != 0:
@@ -203,13 +208,12 @@ KURO_MCP_TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "c
 
 
 def kuro_mcp_args() -> list[str]:
-    """Cờ -c cho codex: chạy server/kuro_mcp.py (stdio) bằng python của venv Kuro."""
-    py = _kuro_python()
-    q = lambda p: str(p).replace("\\", "/")
+    """Cờ -c cho codex: bộ công cụ Kuro (stdio), xem lenh_kuro_mcp."""
+    lenh, *doi_so = [x.replace("\\", "/") for x in lenh_kuro_mcp(config.PORT)]
     giu = dinh_tuyen.cong_cu(dinh_tuyen.NHOM_LUOT.get())[1]   # định tuyến (specs/011): chỉ công cụ nhóm cần
     ds = ", ".join(f'"{t}"' for t in KURO_MCP_TOOLS if giu is None or t in giu)
-    return ["-c", f'mcp_servers.kuro.command="{q(py)}"',
-            "-c", f'mcp_servers.kuro.args=["{q(Path(__file__).with_name("kuro_mcp.py"))}"]',
+    return ["-c", f'mcp_servers.kuro.command="{lenh}"',
+            "-c", f"mcp_servers.kuro.args={json.dumps(doi_so, ensure_ascii=False)}",
             "-c", f"mcp_servers.kuro.enabled_tools=[{ds}]",
             # approval_policy=never từ chối MCP tool cần duyệt (Codex gọi được nhưng bị chặn, thử 26/11/2026):
             # công cụ của chính Kuro thì cho chạy luôn

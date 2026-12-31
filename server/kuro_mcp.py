@@ -3,9 +3,12 @@
 Đường Claude dùng calc.SERVER (MCP chạy trong tiến trình Kuro). Codex/agy chạy chương trình riêng nên không thấy công cụ
 đó, cũng không mở được SKILL.md khi Kuro tắt Bash: chúng chỉ nhận danh sách tên skill rồi tự làm theo trí nhớ (phản hồi
 26/11/2026: Codex nhận "chưa dùng skill tinh-toan-ky-thuat"). Tệp này chạy qua stdio, Kuro khai cho Codex bằng -c
-mcp_servers.kuro.* (tiet_kiem.codex_args). Chạy thử: .venv\\Scripts\\python server\\kuro_mcp.py
+mcp_servers.kuro.* (cli_engines.kuro_mcp_args). Kuro đang chạy thì vo/kuro-vo.exe mcp chuyển yêu cầu về tra_loi_rpc bên dưới,
+khỏi bật tiến trình Python này (specs/017 phần B). Chạy thử: .venv\\Scripts\\python server\\kuro_mcp.py
 """
+import asyncio
 import contextlib
+import contextvars
 import json
 import sys
 from pathlib import Path
@@ -27,6 +30,13 @@ with contextlib.redirect_stdout(sys.stderr):   # stdout là kênh MCP: chữ in 
 
 SKILL_DIR = config.BRAIN / ".claude" / "skills"
 DOC_MAX = 60_000
+THU_MUC: contextvars.ContextVar[Path | None] = contextvars.ContextVar("kuro_mcp_thu_muc", default=None)
+
+
+def _noi() -> Path:
+    """Thư mục làm việc của AI = dự án của phiên. Chạy trong máy chủ Kuro thì cwd là thư mục Kuro, phải lấy từ yêu cầu."""
+    return THU_MUC.get() or Path.cwd()
+
 
 srv = MCPServer("kuro", instructions="Skill ngành xây dựng và công cụ tính của Kuro (trợ lý kỹ sư hạ tầng).")
 
@@ -53,7 +63,7 @@ def doc_skill_nganh(ten: str, tep: str = "SKILL.md") -> str:
 
 @srv.tool(description=calc.DESC)
 def tinh_python(code: str, muc_dich: str = "") -> str:
-    return calc.run_python(code, muc_dich, Path.cwd())   # thư mục làm việc của AI = dự án của phiên
+    return calc.run_python(code, muc_dich, _noi())
 
 
 @srv.tool(description="Tìm skill trong KHO 230 skill (BIM, IFC, bóc khối lượng, dự toán, tiến độ, an toàn, hợp đồng...) "
@@ -75,7 +85,7 @@ def doc_skill(skill: str, tep: str = "SKILL.md") -> str:
                       "là dự án đang mở. doi_so: danh sách tham số dòng lệnh.")
 def chay_ma_kho(skill: str, tep: str, doi_so: list[str] | None = None) -> str:
     try:
-        return kho.chay(skill, tep, doi_so or [], Path.cwd())   # AI gọi MCP với thư mục làm việc = dự án đang mở
+        return kho.chay(skill, tep, doi_so or [], _noi())
     except ValueError as e:
         return f"[LỖI] {e}"
 
@@ -84,7 +94,7 @@ def chay_ma_kho(skill: str, tep: str, doi_so: list[str] | None = None) -> str:
 def phong_to_pdf(pdf: str, trang: int, vung: str, dpi: int = doc_pdf.DPI_PHONG) -> str:
     try:
         with contextlib.redirect_stdout(sys.stderr):   # thư viện OCR in gì ra stdout là hỏng kênh MCP của Codex/agy
-            return doc_pdf.phong_to(pdf, trang, vung, dpi, Path.cwd())
+            return doc_pdf.phong_to(pdf, trang, vung, dpi, _noi())
     except Exception as e:
         return f"[LỖI] {e}"
 
@@ -92,7 +102,7 @@ def phong_to_pdf(pdf: str, trang: int, vung: str, dpi: int = doc_pdf.DPI_PHONG) 
 @srv.tool(description=calc.DESC_LUU_KL)
 def luu_khoi_luong(ten: str, bang: list[list], nguon: str, ghi_chu: str = "") -> str:
     try:
-        return khoi_luong.luu(ten, bang, nguon, Path.cwd(), ghi_chu)
+        return khoi_luong.luu(ten, bang, nguon, _noi(), ghi_chu)
     except ValueError as e:
         return f"[LỖI] {e}"
 
@@ -134,12 +144,51 @@ def ghi_nho(chu_de: str, noi_dung: str, loai: str = "user") -> str:   # Codex: g
 def giao_viec(hanh_dong: str, tieu_de: str = "", nguoi_nhan: str = "", tep: list[str] | str | None = None, tom_tat: str = "",
               can_kiem: str = "", id: str = "", trang_thai: str = "", ghi_chu: str = "") -> str:
     ds_tep = [tep] if isinstance(tep, str) else (tep or [])
+    ds_tep = [str(_noi() / t.strip().strip('"')) for t in ds_tep if t.strip()]   # đường dẫn tương đối: theo dự án
     return giao_viec_mod.tra_loi(hanh_dong, tieu_de=tieu_de, nguoi_nhan=nguoi_nhan, tep=ds_tep, tom_tat=tom_tat,
                                  can_kiem=can_kiem, id=id, trang_thai=trang_thai, ghi_chu=ghi_chu)
 
 
 TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "chay_ma_kho", "phong_to_pdf", "luu_khoi_luong",
          "hen_nhac", "tien_do", "tra_nao", "ghi_nho", "giao_viec"]
+GIAO_THUC = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
+
+
+def tra_loi_rpc(tin: dict, thu_muc: str) -> dict | None:
+    """Trả lời một yêu cầu MCP do vo/kuro-vo.exe chuyển tới. None = thông báo, không cần trả lời."""
+    if "id" not in tin or "method" not in tin:
+        return None
+    viec, p = tin["method"], tin.get("params") or {}
+    if viec == "initialize":
+        ban = p.get("protocolVersion")
+        kq = {"protocolVersion": ban if ban in GIAO_THUC else GIAO_THUC[-1], "capabilities": {"tools": {"listChanged": False}},
+              "serverInfo": {"name": "kuro", "version": ""}, "instructions": srv.instructions}
+    elif viec == "ping":
+        kq = {}
+    elif viec == "tools/list":
+        kq = {"tools": [_json(t) for t in asyncio.run(srv.list_tools())]}
+    elif viec == "tools/call":
+        dat = THU_MUC.set(Path(thu_muc))
+        try:
+            kq = asyncio.run(srv.call_tool(p.get("name") or "", p.get("arguments") or {}))
+            if not hasattr(kq, "model_dump"):   # mcp 1.x trả thẳng khối nội dung, có khi kèm dữ liệu có cấu trúc
+                khoi, cau_truc = kq if isinstance(kq, tuple) else (kq, None)
+                kq = {"content": [_json(k) for k in khoi], "isError": False} | ({"structuredContent": cau_truc} if cau_truc else {})
+            else:
+                kq = _json(kq)
+                kq.pop("resultType", None)   # chỉ có trong giao thức mới hơn GIAO_THUC
+        except Exception as e:   # như thư viện mcp: lỗi của công cụ là kết quả, AI đọc được để sửa
+            kq = {"content": [{"type": "text", "text": str(e)}], "isError": True}
+        finally:
+            THU_MUC.reset(dat)
+    else:
+        return {"jsonrpc": "2.0", "id": tin["id"], "error": {"code": -32601, "message": "Method not found", "data": viec}}
+    return {"jsonrpc": "2.0", "id": tin["id"], "result": kq}
+
+
+def _json(x) -> dict:
+    return x.model_dump(mode="json", by_alias=True, exclude_none=True)
+
 
 if __name__ == "__main__":
     srv.run("stdio")

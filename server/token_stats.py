@@ -20,6 +20,7 @@ import tempfile
 import threading
 from pathlib import Path
 
+import chon_vo
 import config
 
 
@@ -32,6 +33,9 @@ THU_NGHIEM = "Thử nghiệm"   # nguồn riêng cho phiên chạy test/lượt 
 CTX_CANH_BAO = 200_000   # phiên dài hơn mức này: mỗi câu đọc lại cả khối, nên mở phiên mới
 _cache: dict[str, tuple[tuple, dict]] = {}   # đường dẫn tệp -> ((mtime, size), kết quả đọc)
 _lock = threading.Lock()
+_NHO = config.STATE / "token-cache.json"   # _cache giữ qua các lần mở Kuro: nhật ký cũ không đổi thì không đọc lại
+_BAN_NHO = 1                               # đổi cách đọc nhật ký thì tăng số này để bỏ kết quả cũ
+_da_nap = False
 
 
 def quy_doi(moi: int, ghi: int, doc: int, ra: int, ghi_1h: int = 0) -> float:
@@ -159,6 +163,55 @@ def _doc(f: str, ham) -> dict:
     return kq
 
 
+def _nap_nho() -> None:
+    global _da_nap
+    with _lock:
+        if _da_nap:
+            return
+        _da_nap = True
+        try:
+            d = json.loads(_NHO.read_text(encoding="utf-8"))
+            if d["ban"] == _BAN_NHO:
+                for f, (khoa, kq) in d["tep"].items():
+                    _cache.setdefault(f, (tuple(khoa), kq))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass     # chưa có hoặc hỏng: đọc lại từ đầu
+
+
+def _luu_nho() -> None:
+    with _lock:
+        tep = {f: v for f, v in _cache.items() if os.path.exists(f)}
+        try:
+            tam = _NHO.with_suffix(f".{os.getpid()}")
+            tam.write_text(json.dumps({"ban": _BAN_NHO, "tep": tep}, ensure_ascii=False), encoding="utf-8")
+            os.replace(tam, _NHO)
+        except (OSError, ValueError):
+            pass
+
+
+def _doc_rust(tep: list[tuple[str, str]]) -> dict[str, dict]:
+    """Đọc nhiều nhật ký một lượt bằng vo/kuro-vo.exe (vo/src/doc_token.rs). Tệp nào vắng trong kết quả thì _doc đọc bằng Python."""
+    if not tep or os.name != "nt":
+        return {}
+    khoa = {}
+    try:
+        for f, _ in tep:     # lấy trước khi đọc: nhật ký đang ghi dở thì lần sau thấy khoá khác và đọc lại
+            st = os.stat(f)
+            khoa[f] = (st.st_mtime_ns, st.st_size)
+        r = subprocess.run([str(chon_vo.ban_sao(config.ROOT)), "doc-token"], timeout=120, capture_output=True,
+                           input="\n".join(f"{loai}\t{f}" for f, loai in tep).encode("utf-8"),
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        dong = [json.loads(x) for x in r.stdout.splitlines()]
+        if r.returncode or len(dong) != len(tep):
+            return {}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+    ra = {f: kq for (f, _), kq in zip(tep, dong) if kq}
+    with _lock:
+        _cache.update({f: (khoa[f], kq) for f, kq in ra.items()})
+    return ra
+
+
 def thong_ke(so_ngay: int = 7, home: Path | None = None) -> dict:
     home = home or Path.home()
     tu = dt.date.today() - dt.timedelta(days=so_ngay - 1)
@@ -167,13 +220,23 @@ def thong_ke(so_ngay: int = 7, home: Path | None = None) -> dict:
     tep = [(f, _doc_claude, "claude") for f in glob.glob(str(home / ".claude" / "projects" / "*" / "*.jsonl"))
            + glob.glob(str(home / ".claude" / "projects" / "*" / "*" / "subagents" / "*.jsonl"))]
     tep += [(f, _doc_codex, "codex") for f in glob.glob(str(home / ".codex" / "sessions" / "**" / "*.jsonl"), recursive=True)]
+    _nap_nho()
+    can_doc = []
+    for f, _, loai in tep:
+        try:
+            st = os.stat(f)
+        except OSError:
+            continue
+        if st.st_mtime >= moc and _cache.get(f, (None,))[0] != (st.st_mtime_ns, st.st_size):
+            can_doc.append((f, loai))
+    vua_doc = _doc_rust(can_doc)
     nguon: dict[str, dict] = {}
     phien = []
     for f, ham, loai in tep:
         try:
             if os.path.getmtime(f) < moc:
                 continue
-            r = _doc(f, ham)
+            r = vua_doc.get(f) or _doc(f, ham)
         except OSError:
             continue
         ten = r["nguon"] if loai == "codex" else NGUON.get(r["nguon"], r["nguon"] or "Claude (khác)")
@@ -200,6 +263,8 @@ def thong_ke(so_ngay: int = 7, home: Path | None = None) -> dict:
                           "ctx_cuoi": r.get("ctx_cuoi", 0),
                           # theo lần gọi gần nhất: phiên vẫn nặng thì gõ tiếp vẫn tốn; mở phiên mới là hết đỏ
                           "nguong": nguong(r), "vuot": ten.startswith("Kuro") and r.get("ctx_cuoi", 0) > nguong(r)})
+    if can_doc and home == Path.home():
+        _luu_nho()
     for n in nguon.values():
         n["quy_doi"] = round(sum(n["theo_ngay"].values()))
         n["tiet_kiem"] = round(tiet_kiem(n["ghi"], n["doc"], n["ghi_1h"]))

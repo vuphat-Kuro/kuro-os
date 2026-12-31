@@ -28,6 +28,9 @@ DESC = (
     "Chạy Python để TÍNH TOÁN chính xác, dùng cho MỌI con số kỹ thuật (không tự nhẩm). Có sẵn: pint (đơn vị), "
     "numpy, scipy, pandas, sectionproperties (đặc trưng tiết diện), concreteproperties (tiết diện BTCT), "
     "PyNiteFEA (phân tích khung), shapely, ezdxf, openpyxl, python-docx, pdfplumber, ifcopenshell. "
+    "ĐỌC Excel (xlsx, xlsm, xls, xlsb) thì dùng doc_excel, nhanh gấp ~10 openpyxl: import os, sys; "
+    "sys.path.insert(0, os.environ['KURO_ROOT'] + '/server'); from doc_excel import ds_sheet, doc; ds_sheet(tep) liệt kê sheet và vùng; "
+    "doc(tep, 'KL', 'B5:H40') trả [(5, {'B': 'Bê tông', 'H': 12.5}), ...] đúng số dòng, chữ cột của Excel. openpyxl chỉ khi cần ghi hoặc xem công thức. "
     "In kết quả bằng print(), kèm đơn vị. Thư mục làm việc là tinh-toan/ trong dự án đang mở (dự án có 02_KURO_XU_LY thì là 02_KURO_XU_LY/tinh-toan/). Giới hạn 120 giây."
 )
 

@@ -2,10 +2,13 @@
 
 import os
 import sys
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
 
+for _k in ("KURO_STATE_DIR", "KURO_BRAINS_DIR"):   # không đụng dữ liệu thật
+    os.environ[_k] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 import giao_viec
 

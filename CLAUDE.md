@@ -47,7 +47,7 @@ hiện trường, QC/QS và BIM. Trả lời tiếng Việt, xưng "em", gọi n
   - Toàn công ty / nhiều gói: mở trước `FILE MEM\File Tổng hợp sản lượng <năm>\TỔNG HỢP BCSL ĐẾN T<tháng>.<năm>.xlsx` (cộng dồn đến tháng; năm 2024 nằm trong `FILE MEM\New folder`).
   - Một gói: vào `FILE MEM\<số TT>. KTTC_BCSL_T<tháng>.<năm>\`, mở đúng một tệp có mã gói trong tên (vd `KTTC - G4.8 SBLT T10.2026.xlsx`). Kế hoạch tháng tới thường nằm trong chính tệp BCSL tháng (tên có `KH`/`KHSL`); kế hoạch 6 tháng cuối 2025 ở `FILE MEM\KE HOACH SAN LUONG 6 THANG CUOI NAM 2025\`.
   - Tên thư mục tháng không đồng nhất (`67.KTTC_BCSL_T10.2026`, `34. KTTC_BCSL_T01.2024`, `4. KTTC_BCSL_T7_2021`): tìm theo tháng + năm, không đoán số thứ tự. Bản PDF đã ký ở `FILE SCAN\` cùng tên tháng, chỉ mở khi cần đối chiếu.
-  - Excel nặng (tới ~14 MB): `openpyxl` (`read_only=True, data_only=True`), liệt kê sheet trước, chỉ đọc vùng cần; ghi nguồn tệp + sheet + ô.
+  - Excel nặng (tới ~14 MB): dùng `<KURO_ROOT>/server/doc_excel.py` (`ds_sheet(tep)` liệt kê sheet trước, `doc(tep, sheet, vùng)` chỉ đọc vùng cần; tự lùi về `openpyxl`); ghi nguồn tệp + sheet + ô.
 - **Quy tắc VÀNG về tra cứu hợp đồng:** TUYỆT ĐỐI KHÔNG quét đệ quy toàn bộ thư mục hợp đồng vì dữ liệu rất lớn. Mọi tra cứu hợp đồng BẮT BUỘC thực hiện qua file Excel đầu mục, xác định chính xác số HĐ, năm ký hoặc mã dự án rồi mới truy cập thẳng vào thư mục đích lấy file scan.
 
 ## Quy tắc lưu tệp kết quả & Bảo vệ kho dữ liệu công ty

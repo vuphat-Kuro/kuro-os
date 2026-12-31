@@ -19,6 +19,17 @@ import scheduler  # noqa: E402
 import store  # noqa: E402
 
 
+class TachDuLieuThat(unittest.TestCase):
+    def test_moi_tep_test_dat_thu_muc_tam_truoc_khi_nap_kuro(self):
+        """31/12/2026: một tệp test quên bước này, chạy chung nhóm làm test_goi ghi đè state/mcp.json thật."""
+        for f in sorted(Path(__file__).parent.glob("test_*.py")):
+            ma = f.read_text(encoding="utf-8")
+            nap = re.search(r'^sys\.path\.insert\(0, .*"server"', ma, re.M)
+            if nap:
+                self.assertIn("KURO_STATE_DIR", ma[:nap.start()], f.name)
+                self.assertIn("KURO_BRAINS_DIR", ma[:nap.start()], f.name)
+
+
 class McpNgoai(unittest.TestCase):
     def test_revit_cho_codex_va_claude(self):
         """MCP ngoài (gói revit) nạp khi câu hỏi nhắc Revit; Codex nhận cờ -c, tool được duyệt sẵn."""
@@ -1406,8 +1417,8 @@ class CliEngines(unittest.TestCase):
                     cfg_path.write_text(json.dumps({
                         "mcpServers": {
                             "kuro": {
-                                "command": str(cli_engines._kuro_python()),
-                                "args": [str(Path(cli_engines.__file__).with_name("kuro_mcp.py"))],
+                                "command": cmd[6],
+                                "args": cmd[7:],
                                 "env": {"KURO_MCP_RELOAD_ENV": "1"},
                             }
                         }
@@ -1415,7 +1426,8 @@ class CliEngines(unittest.TestCase):
                 return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
             try:
-                with patch("cli_engines.subprocess.run", side_effect=fake_run):
+                with patch("cli_engines.subprocess.run", side_effect=fake_run), \
+                        patch("cli_engines.lenh_kuro_mcp", return_value=["D:/kuro/kuro-mcp.exe", "mcp"]):
                     self.assertTrue(cli_engines.dam_bao_mcp_agy())
                     self.assertEqual([c[1:3] for c in calls], [["mcp", "add"], ["mcp", "enable"]])
                     self.assertIn("KURO_MCP_RELOAD_ENV=1", calls[0])
@@ -1465,6 +1477,16 @@ class KuroPet(unittest.TestCase):
         self.assertEqual(cd({"x": 10, "y": -5, "co": 5, "hien": False}), {"x": 10, "y": -5, "co": 5, "hien": False})
         lech = cd({"x": "10", "y": True, "co": 9, "hien": "co"})          # tệp state hỏng: về mặc định
         self.assertEqual(lech, {"x": None, "y": None, "co": 3, "hien": True})
+
+    def test_trang_nho_cai_dat(self):
+        """specs/016 Y5: tắt Kuro không xoá cài đặt của trang; không tạo được thư mục thì vẫn mở được như cũ."""
+        d = Path(tempfile.mkdtemp())
+        with mock.patch.dict(os.environ, {"KURO_STATE_DIR": str(d)}):
+            self.assertEqual(self.ad._luu_trang(), {"private_mode": False, "storage_path": str(d / "webview-py")})
+            self.assertTrue((d / "webview-py").is_dir())
+        (d / "tep").write_text("x")
+        with mock.patch.dict(os.environ, {"KURO_STATE_DIR": str(d / "tep")}):
+            self.assertEqual(self.ad._luu_trang(), {})
 
     def test_kep_vao_man_hinh(self):
         kep = self.ad._kep_vao_man_hinh

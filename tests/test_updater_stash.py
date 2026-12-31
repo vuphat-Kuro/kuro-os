@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+for _k in ("KURO_STATE_DIR", "KURO_BRAINS_DIR"):   # không đụng dữ liệu thật
+    os.environ[_k] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server"))
 import updater  # noqa: E402
 

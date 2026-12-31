@@ -493,7 +493,7 @@ DOC_TEP_LON = (
     "- PDF trên 20 MB hoặc trên 20 trang: nếu đã bật phần mềm xử lý PDF mặc định trong Kuro (như PdfCraft qua MCP `pdfcraft` "
     "hoặc `pdfcraft-cli`) thì ưu tiên dùng phần mềm đó để đọc, trích chữ, tìm chữ, tách/gộp/xoay/xóa trang trước; nếu chưa bật "
     "thì dùng Read với `pages` (tối đa 20 trang mỗi lần) hoặc viết script `pdfplumber` chạy bằng Bash, lưu kết quả vào thư mục dự án.\n"
-    "- Tệp text/CSV lớn: Read với `offset`/`limit` hoặc Grep. Excel lớn: `openpyxl` (read_only) qua script. "
+    "- Tệp text/CSV lớn: Read với `offset`/`limit` hoặc Grep. Excel: `doc_excel` trong script tinh_python (cách gọi ở mô tả công cụ đó), liệt kê sheet trước. "
     "Bản vẽ DXF/DWG/3D: ưu tiên phần mềm CAD đã bật trong Kuro (LibreCAD, CADCraft, SolidCraft, PKTTC TextHub, AutoCAD PKTTC) "
     "trước khi dùng `ezdxf`. IFC/BIM: BIMCraft nếu đã bật trong Kuro, không thì `ifcopenshell`. DWG chưa có phần mềm hỗ trợ thì cần chuyển sang DXF trước, nói rõ cho người dùng.\n"
     "- Không đọc được tệp thì nói rõ lý do và hướng xử lý, không trả lời như thể đã đọc."

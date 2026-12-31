@@ -1,5 +1,15 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.24] - 2026-12-31
+- **Những phần chậm của Kuro chuyển sang Rust (specs/016, 017), hỏng thì tự về bản Python:**
+  - Thống kê token: bảng 30 ngày từ 11 giây còn 0,65 giây, các lần sau 0,2 giây (đo trên 5,5 GB nhật ký, số liệu khớp hoàn toàn).
+  - Bộ công cụ Kuro cho Codex và Antigravity: bật dưới 0,05 giây và tốn 8 MB khi Kuro đang mở, trước là 0,7 giây và 81 MB.
+  - Đọc Excel lớn: tệp 9,4 MB đọc một trang còn 0,45 giây thay vì 10 giây; đọc được thêm một số tệp `.xls` mà bản cũ không đọc được. Dùng cho mọi bộ não.
+  - Vỏ cửa sổ bằng Rust, **đang dùng thử**: thấy cửa sổ sau 0,25 giây (vỏ Python 3,4 giây), nhẹ hơn khoảng 45 MB, đủ chat nhỏ, Alt+K và Kuro pet. Bật bằng dòng `KURO_VO=rust` trong tệp `.env`; mặc định vẫn là vỏ Python.
+  - Vỏ Python nhớ được cài đặt giao diện (bề rộng cột trái...) sau khi tắt hẳn Kuro.
+  - **Người dùng cần làm:** cập nhật Kuro rồi mở lại. Không phải cài Rust.
+  - **Kiểm thử:** đủ bộ 335 test; so 606 tệp Excel và 1.116 nhật ký thật với bản cũ; thử vỏ và pet bằng chuột thật trên 2 màn hình; lượt Codex thật. Chưa thử: máy khác, lượt Antigravity thật, tệp BCSL trên mạng công ty, giọng nói Win+H (chỉ kiểm tới lúc gửi phím).
+
 ## [1.10.23] - 2026-12-30
 - **Giao diện phẳng sát mép như Claude Code, nền tối xám đen:**
   - Bỏ khe hở quanh cột trái, khung chat và cột phải: ba khung dính sát mép cửa sổ và sát nhau, góc vuông, không bóng đổ, chỉ còn một đường kẻ mảnh ngăn cách. Điện thoại và chế độ Kuro thu nhỏ giữ nguyên.

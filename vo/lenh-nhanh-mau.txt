@@ -1,0 +1,8 @@
+# Lệnh nhanh của Kuro pet: mỗi dòng "Tên | câu hỏi mẫu". {copy} = chữ vừa copy, {thang} {nam} = tháng, năm hiện tại.
+# Bấm vào pet > Lệnh nhanh > chọn một dòng: chat nhỏ mở với câu hỏi điền sẵn, sửa rồi tự gửi. Dòng bắt đầu bằng # bị bỏ qua.
+Bóc khối lượng bản vẽ PDF | Bóc khối lượng từ bản vẽ PDF sau, lập bảng theo hạng mục (đơn vị, khối lượng, diễn giải, nguồn trang/hình chiếu), lưu ra Excel:
+Tóm tắt văn bản vừa copy | Tóm tắt ngắn văn bản sau, nêu việc phải làm, thời hạn, ai chịu trách nhiệm: {copy}
+Tra BCSL tháng này | Tra báo cáo sản lượng tháng {thang}/{nam} của gói thầu:
+Soát hồ sơ nghiệm thu | Soát bộ hồ sơ nghiệm thu sau theo skill qc-nghiem-thu-ho-so, liệt kê chỗ thiếu, sai, mâu thuẫn:
+Lập biện pháp thi công | Lập biện pháp thi công cho hạng mục:
+Tra hợp đồng | Tra hợp đồng qua tệp danh mục (không quét cả thư mục), số hợp đồng hoặc tên dự án:

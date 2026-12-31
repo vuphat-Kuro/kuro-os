@@ -9,6 +9,8 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+for _k in ("KURO_STATE_DIR", "KURO_BRAINS_DIR"):   # không đụng dữ liệu thật
+    os.environ[_k] = tempfile.mkdtemp()
 sys.path.insert(0, str(ROOT / "server"))
 
 import office_an  # noqa: E402

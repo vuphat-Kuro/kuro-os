@@ -423,6 +423,13 @@ def local_only(req: Request) -> None:
         raise HTTPException(403, "Chỉ mở được trên máy tính chạy Kuro")
 
 
+@app.post("/api/mcp", dependencies=[Depends(local_only)])
+def mcp_cho_ai_khac(body: dict):
+    """Yêu cầu MCP của Codex/Antigravity do vo/kuro-vo.exe chuyển tới (specs/017 phần B)."""
+    import kuro_mcp   # nhập muộn: chỉ cần khi có AI ngoài Claude
+    return kuro_mcp.tra_loi_rpc(body["tin"], body["thu_muc"])
+
+
 @app.get("/api/token-stats", dependencies=[Depends(local_only)])
 def get_token_stats(days: int = 7):
     """Token đã đốt theo nguồn (Kuro, Claude Desktop/Code, Codex): đọc nhật ký trên máy, không gọi API.
