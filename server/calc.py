@@ -1,4 +1,4 @@
-"""Tool tinh_python: tính toán bằng code thật thay vì để model tự nhẩm.
+"""Tool tinh_nhanh (bộ tính Rust, specs/018) và tinh_python: tính toán bằng code thật thay vì để model tự nhẩm.
 
 Chạy đoạn Python trong tiến trình riêng của venv Kuro (có sẵn thư viện kỹ thuật trong
 requirements-ky-thuat.txt). Mỗi lần chạy lưu script vào <dự án đang mở>/tinh-toan/ để soát lại về sau
@@ -8,12 +8,14 @@ import asyncio
 import contextvars
 import json
 import os
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
+import chon_vo
 import config
 import kho
 import tien_do as tien_do_mod
@@ -35,18 +37,57 @@ DESC = (
 )
 
 
+DESC_NHANH = (
+    "TÍNH NHANH các phép tính thường (công thức tay, kiểm chéo, khối lượng, thành tiền, quy đổi): ưu tiên hơn tinh_python vì nhanh "
+    "và viết ngắn. Mỗi dòng `tên = biểu thức  # đơn vị, nguồn`, dòng dưới dùng tên ở dòng trên, KHÔNG cần print: tự in kết quả mọi dòng. "
+    "Vd bai:\nq = 12  # kN/m\nL = 8  # m\nM = q*L**2/8  # kNm\ndat = M <= 120\nCú pháp như Python: + - * / // % **, so sánh, and or not, "
+    "a if đk else b, danh sách [..] tính theo từng phần tử (sum(kl*gia)), pi, sqrt abs round floor ceil exp log log10 sin cos tan asin acos "
+    "atan atan2 hypot (góc radian) radians degrees min max sum len. Không tự kiểm đơn vị. Cần thư viện, đọc tệp, vòng lặp, khung, tiết diện "
+    "thì dùng tinh_python."
+)
+
+
 # Thư mục dự án của phiên đang chạy lượt (engine.chat đặt). Rỗng = ngoài lượt chat, dùng dự án đang mở trên giao diện.
 WS_LUOT: contextvars.ContextVar[str] = contextvars.ContextVar("ws_luot", default="")
+
+
+def _tep_moi(ws: Path | None, duoi: str) -> Path:
+    ws = ws or _ws()
+    d = (config.STATE if config.la_kho_mang(ws) else workspace_rules.thu_muc_xu_ly(ws)) / "tinh-toan"   # dự án trên kho mạng (chỉ đọc): lưu ở máy
+    d.mkdir(parents=True, exist_ok=True)
+    return d / f"{datetime.now():%Y%m%d-%H%M%S-%f}.{duoi}"
+
+
+def run_nhanh(bai: str, muc_dich: str = "", ws: Path | None = None) -> str:
+    """Tính bằng vo/src/tinh.rs. Đường lui là chính tinh_python: không viết lại phép tính lần thứ hai ở đây."""
+    try:
+        r = subprocess.run([str(chon_vo.ban_sao(config.ROOT)), "tinh"], input=bai.encode("utf-8"), capture_output=True, timeout=30,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        ds = [json.loads(x) for x in r.stdout.splitlines()] if r.returncode == 0 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        ds = None
+    if ds is None:
+        return "[LỖI] Bộ tính nhanh không chạy được trên máy này. Dùng tinh_python cho phép tính này và các phép tính sau."
+    if not ds:
+        return "[LỖI] Chưa có phép tính nào. Mỗi dòng: tên = biểu thức  # đơn vị"
+    dong, ra = bai.replace("\r\n", "\n").split("\n"), []
+    for n, ten, kq, *so_lieu in ds:
+        if not so_lieu:
+            return "\n".join([f"[LỖI] dòng {n}: {kq}", *ra])
+        if not so_lieu[0]:   # dòng số liệu thì AI đã biết, không in lại
+            ra.append(f"{ten or dong[n - 1].split('#')[0].strip()} = {kq}")
+            dong[n - 1] += f"    => {kq}"
+    f = _tep_moi(ws, "txt")
+    f.write_text((f"# {muc_dich}\n" if muc_dich else "") + "\n".join(dong) + "\n", encoding="utf-8")
+    return "\n".join([f"[OK] phiếu tính lưu tại {f}", *ra])
 
 
 def run_python(code: str, muc_dich: str = "", ws: Path | None = None) -> str:
     # Codex/agy gọi tinh_python qua kuro_mcp, không đi qua hook PreToolUse của Claude: chặn xóa kho mạng ngay tại đây
     if config.xoa_tren_kho_mang(code):
         return config.TU_CHOI_XOA_KHO
-    ws = ws or _ws()
-    d = (config.STATE if config.la_kho_mang(ws) else workspace_rules.thu_muc_xu_ly(ws)) / "tinh-toan"   # dự án trên kho mạng (chỉ đọc): script lưu ở máy
-    d.mkdir(parents=True, exist_ok=True)
-    f = d / f"{datetime.now():%Y%m%d-%H%M%S-%f}.py"
+    f = _tep_moi(ws, "py")
+    d = f.parent
     f.write_text((f"# {muc_dich}\n" if muc_dich else "") + code, encoding="utf-8")
     # -I: không nạp module lạ từ thư mục làm việc; -X utf8: in tiếng Việt không lỗi mã
     ma, out, err = kho.chay_co_han(
@@ -66,6 +107,11 @@ def run_python(code: str, muc_dich: str = "", ws: Path | None = None) -> str:
 async def tinh_python(args):
     text = await asyncio.to_thread(run_python, args["code"], args.get("muc_dich", ""))
     return {"content": [{"type": "text", "text": text}]}
+
+
+@tool("tinh_nhanh", DESC_NHANH, {"bai": str, "muc_dich": str})
+async def tinh_nhanh(args):
+    return _text(await asyncio.to_thread(run_nhanh, args["bai"], args.get("muc_dich", "")))
 
 
 def _text(t: str) -> dict:
@@ -214,8 +260,8 @@ async def giao_viec_tool(args):   # chuyển việc qua ổ X (specs/010); ổ m
 KHO_TOOLS = ["mcp__kuro__tim_skill", "mcp__kuro__doc_skill", "mcp__kuro__chay_ma_kho", "mcp__kuro__dien_hoa",
              "mcp__kuro__goi_tien_ich", "mcp__kuro__phong_to_pdf", "mcp__kuro__luu_khoi_luong", "mcp__kuro__hen_nhac",
              "mcp__kuro__tien_do", "mcp__kuro__tra_nao", "mcp__kuro__ghi_nho",
-             "mcp__kuro__giao_viec"]
-TAT_CA = [tinh_python, tim_skill, doc_skill, chay_ma_kho, dien_hoa_tool, goi_tien_ich, phong_to_pdf, luu_khoi_luong,
+             "mcp__kuro__giao_viec", "mcp__kuro__tinh_nhanh"]
+TAT_CA = [tinh_nhanh, tinh_python, tim_skill, doc_skill, chay_ma_kho, dien_hoa_tool, goi_tien_ich, phong_to_pdf, luu_khoi_luong,
           hen_nhac, tien_do, tra_nao, ghi_nho, giao_viec_tool]
 SERVER = create_sdk_mcp_server("kuro", tools=TAT_CA)
 _SERVER_NHOM: dict = {}

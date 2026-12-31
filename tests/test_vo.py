@@ -32,16 +32,18 @@ class ChonVo(unittest.TestCase):
     def ban_sao(self):
         return sorted(p.read_bytes() for p in (self.goc / "state" / "vo").glob("*.exe"))
 
-    def test_mac_dinh_la_python(self):
-        for gia_tri in ("", "python", "khac"):
+    def test_mac_dinh_la_rust_dat_python_thi_theo(self):
+        for gia_tri in ("python", "khac"):
             with mock.patch.dict(os.environ, {"KURO_VO": gia_tri}):
                 self.assertFalse(chon_vo.mo_rust(self.goc), gia_tri)
         self.chay.assert_not_called()
-
-    def test_doc_tu_tep_env(self):
-        (self.goc / ".env").write_text('# KURO_VO=python\nKURO_VO = "Rust"\n', encoding="utf-8")
         with mock.patch.dict(os.environ, {"KURO_VO": ""}):
             self.assertTrue(chon_vo.mo_rust(self.goc))
+
+    def test_doc_tu_tep_env(self):
+        (self.goc / ".env").write_text('# KURO_VO=rust\nKURO_VO = "Python"\n', encoding="utf-8")
+        with mock.patch.dict(os.environ, {"KURO_VO": ""}):
+            self.assertFalse(chon_vo.mo_rust(self.goc))
 
     def test_thieu_tep_rust(self):
         self.tep.unlink()

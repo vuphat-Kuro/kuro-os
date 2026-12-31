@@ -61,6 +61,11 @@ def doc_skill_nganh(ten: str, tep: str = "SKILL.md") -> str:
     return doc_skill_nganh_text(ten, tep)
 
 
+@srv.tool(description=calc.DESC_NHANH)
+def tinh_nhanh(bai: str, muc_dich: str = "") -> str:
+    return calc.run_nhanh(bai, muc_dich, _noi())
+
+
 @srv.tool(description=calc.DESC)
 def tinh_python(code: str, muc_dich: str = "") -> str:
     return calc.run_python(code, muc_dich, _noi())
@@ -149,7 +154,7 @@ def giao_viec(hanh_dong: str, tieu_de: str = "", nguoi_nhan: str = "", tep: list
                                  can_kiem=can_kiem, id=id, trang_thai=trang_thai, ghi_chu=ghi_chu)
 
 
-TOOLS = ["doc_skill_nganh", "tinh_python", "tim_skill", "doc_skill", "chay_ma_kho", "phong_to_pdf", "luu_khoi_luong",
+TOOLS = ["doc_skill_nganh", "tinh_nhanh", "tinh_python", "tim_skill", "doc_skill", "chay_ma_kho", "phong_to_pdf", "luu_khoi_luong",
          "hen_nhac", "tien_do", "tra_nao", "ghi_nho", "giao_viec"]
 GIAO_THUC = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 

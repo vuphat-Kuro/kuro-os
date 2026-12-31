@@ -234,4 +234,7 @@ def mcp_chay(cfg, exe_name, args, work_dir_name=None, work_flags=None):
         wd = Path(os.environ.get(work_dir_name) or (ROOT / "state" / "cong-viec" / cfg["id"]))
         wd.mkdir(parents=True, exist_ok=True)
         cmd += [x.format(dir=str(wd)) for x in (work_flags or [])]
+    if os.environ.get("KURO_CHI_IN_LENH"):   # server/goi.py lenh_mcp_that: Kuro chay thang exe, khong giu tien trinh Python nay
+        print(json.dumps(cmd))
+        sys.exit(0)
     sys.exit(subprocess.run(cmd).returncode)

@@ -1,5 +1,14 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.26] - 2026-12-31
+- **Rust nằm thẳng trong Kuro (specs/018), không máy nào phải cài Rust:**
+  - Bộ tính mới `tinh_nhanh` cho phép tính thường (công thức tay, khối lượng, thành tiền): 0,012 giây một lần tính thay vì 0,044 giây, AI viết ngắn hơn. Phiếu tính `.txt` lưu ở `tinh-toan/`, mở bằng Notepad đọc được từng dòng và kết quả. Dùng cho mọi bộ não. Tiết diện, khung, đọc tệp vẫn dùng `tinh_python`.
+  - Cửa sổ Rust thành mặc định. Hỏng thì Kuro tự mở cửa sổ Python. Muốn dùng hẳn cửa sổ Python: ghi `KURO_VO=python` trong tệp `.env`. Tệp `.env` đang có sẵn dòng đó thì vẫn là cửa sổ Python, xoá dòng đó để đổi.
+  - CADCraft, BIMCraft, SolidCraft, PdfCraft, HaTangBIM: Kuro chạy thẳng phần mềm, bỏ lớp Python đứng giữa (bật 0,015 giây thay vì 0,115 giây, bớt khoảng 25 MB mỗi phần mềm).
+  - Thẻ Plugins mở còn khoảng 1,4 giây, trước là 3,7 giây.
+  - **Người dùng cần làm:** cập nhật Kuro rồi mở lại. Lần mở đầu sau cập nhật có thể mất khoảng 4 giây.
+  - **Kiểm thử:** đủ bộ 342 test; so khoảng 3.000 biểu thức ngẫu nhiên với Python, khớp.
+
 ## [1.10.25] - 2026-12-31
 - **Ở ngoài mạng công ty, câu hỏi tới AI nhanh hơn khoảng 2 giây:**
   - Kuro dò kho mạng công ty ngầm ngay khi mở, câu hỏi đầu không phải đợi (đo: 2,53 giây còn 0,55 giây).

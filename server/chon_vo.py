@@ -1,4 +1,4 @@
-"""Chọn vỏ cửa sổ: KURO_VO=rust thì mở vo/kuro-vo.exe, hỏng kiểu gì cũng quay về vỏ Python (specs/016-vo-rust)."""
+"""Chọn vỏ cửa sổ: mặc định mở vo/kuro-vo.exe, hỏng kiểu gì cũng quay về vỏ Python; KURO_VO=python thì luôn dùng vỏ Python (specs/016, 018)."""
 import hashlib
 import os
 import shutil
@@ -102,7 +102,7 @@ def cau_mcp(goc: Path) -> Path | None:
 def mo_rust(goc: Path, han: float = 8.0) -> bool:
     """True: vỏ Rust đã lên, tiến trình này thoát được. False: mở vỏ Python như thường."""
     tep = goc / "vo" / "kuro-vo.exe"
-    if os.name != "nt" or _cai_dat(goc, "KURO_VO", "python").lower() != "rust" or not tep.is_file():
+    if os.name != "nt" or _cai_dat(goc, "KURO_VO", "rust").lower() != "rust" or not tep.is_file():
         return False
     nhat_ky = goc / "state" / "vo-rust.log"
     try:

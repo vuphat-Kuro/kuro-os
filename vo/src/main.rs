@@ -11,6 +11,7 @@ mod may_chu;
 mod pet;
 mod pet_may;
 mod pet_viec;
+mod tinh;
 
 use cau_noi::Lenh;
 use chat_nho::{CaiDat, LON, NHO};
@@ -134,6 +135,9 @@ fn main() {
             std::process::exit(1);
         }
         return;
+    }
+    if std::env::args().nth(1).as_deref() == Some("tinh") {
+        return tinh::chay().expect("không tính được");
     }
     let goc = std::env::current_exe().ok().and_then(|p| tim_goc(&p)).expect("không tìm thấy thư mục Kuro");
     if std::env::args().nth(1).as_deref() == Some("mcp") {

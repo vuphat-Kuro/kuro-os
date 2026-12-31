@@ -19,6 +19,7 @@ import sys
 import tempfile
 import unicodedata
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
@@ -324,6 +325,32 @@ def _run_setup_cmd(script: Path, args: list[str], timeout: int = 25) -> tuple[in
     return r.returncode or 1, {"ok": False, "trang_thai": "loi", "thong_bao": err_msg}
 
 
+_LENH_THAT: dict[str, list] = {}   # khai báo MCP -> lệnh chạy thẳng phần mềm
+
+
+def lenh_mcp_that(c: dict) -> dict:
+    """MCP plugin khai qua scripts/mcp_chay.py: chạy thẳng phần mềm, bỏ tiến trình Python đứng giữa suốt lượt (0,1 giây, 25 MB mỗi MCP)."""
+    tep = next((Path(a) for a in c.get("args") or [] if str(a).endswith("mcp_chay.py")), None)
+    if not tep:
+        return c
+    k = json.dumps([c.get("command"), c["args"], c.get("env")])
+    if k not in _LENH_THAT:
+        lenh = None
+        try:
+            if "cp.mcp_chay(" in tep.read_text(encoding="utf-8"):   # script có việc riêng (bando) thì giữ nguyên
+                r = subprocess.run([c["command"], *c["args"]], stdin=subprocess.DEVNULL, capture_output=True, timeout=15,
+                                   env={**os.environ, **(c.get("env") or {}), "KURO_CHI_IN_LENH": "1"},
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                lenh = json.loads(r.stdout) if r.returncode == 0 else None
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+            pass
+        if not lenh:
+            return c   # chưa cài phần mềm: để script tự báo; cài xong lượt sau hỏi lại
+        _LENH_THAT[k] = lenh
+    lenh = _LENH_THAT[k]
+    return {**c, "command": lenh[0], "args": lenh[1:]} if Path(lenh[0]).is_file() else c
+
+
 def kiem_tra_may(gid: str) -> dict | None:
     """Chạy lệnh kiểm tra trạng thái trên máy tính (chỉ đọc) cho gói tích hợp sẵn có khóa `kiem_tra`."""
     try:
@@ -394,9 +421,6 @@ def danh_sach(kiem_tra: bool = False) -> dict:
             is_installed = gid in st
             thieu = _kiem_tra_thieu_pip(m["import"])
             setup_info = _setup_script(p.parent, m, nguon)
-            may_status = None
-            if kiem_tra and setup_info:
-                _, may_status = _run_setup_cmd(setup_info[0], setup_info[1] or ["status"], timeout=20)
             items.append({
                 "id": gid,
                 "ten": m["ten"],
@@ -415,12 +439,17 @@ def danh_sach(kiem_tra: bool = False) -> dict:
                 "thieu_pip": thieu,
                 "khoa_cai": m["khoa_cai"],
                 "co_cai_dat_may": bool(setup_info),
-                "trang_thai_may": may_status,
+                "trang_thai_may": cho.submit(_run_setup_cmd, setup_info[0], setup_info[1] or ["status"], timeout=20)
+                                  if kiem_tra and setup_info else None,
                 "provider": m["provider"],
             })
 
-    _collect(GOI, "builtin")
-    _collect(ngoai_dir(), "external")
+    with ThreadPoolExecutor(8) as cho:   # mỗi lần kiểm là một tiến trình riêng: chạy cùng lúc, không cộng dồn thời gian
+        _collect(GOI, "builtin")
+        _collect(ngoai_dir(), "external")
+    for x in items:
+        if x["trang_thai_may"]:
+            x["trang_thai_may"] = x["trang_thai_may"].result()[1]
 
     builtin = [x for x in items if x["nguon"] == "builtin"]
     external = [x for x in items if x["nguon"] == "external"]

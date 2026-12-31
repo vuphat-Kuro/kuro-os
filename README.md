@@ -243,17 +243,20 @@ Gửi ảnh bản vẽ kèm chữ **"diễn hoạ"**, ví dụ *"diễn hoạ th
 
 </details>
 
-### Mở nhanh hơn với vỏ Rust (đang dùng thử)
+### Cửa sổ Rust và bộ tính Rust
 
-Mở tệp `.env`, đổi `KURO_VO=python` thành `KURO_VO=rust`, rồi tắt và mở lại Kuro. Đo trên một máy:
+Kuro mở bằng cửa sổ viết bằng Rust. Đo trên một máy:
 
-| | Vỏ Python (mặc định) | Vỏ Rust |
+| | Vỏ Python (cũ) | Vỏ Rust (mặc định) |
 |---|---:|---:|
 | Thấy cửa sổ | 3,39 giây | 0,25 giây |
 | Gõ được câu hỏi | 5,95 giây | 2,89 giây |
 | Bộ nhớ | 159 MB | 112 MB |
 
-Vỏ Rust hỏng thì Kuro tự quay về vỏ Python.
+Vỏ Rust hỏng thì Kuro tự quay về vỏ Python. Muốn dùng hẳn vỏ Python: ghi `KURO_VO=python` trong tệp `.env`, tắt và mở lại Kuro.
+
+Phép tính thường (công thức tay, khối lượng, thành tiền) chạy bằng bộ tính Rust `tinh_nhanh`, phiếu tính lưu ở `tinh-toan/`.
+Tiết diện, khung, đọc tệp vẫn dùng Python.
 
 ## Cập nhật và tắt Kuro
 

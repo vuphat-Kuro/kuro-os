@@ -194,7 +194,7 @@ def build_workspace_rules_prompt(ws_dir: Path, ws_cfg: dict | None = None) -> st
         parts.append(
             "- AGENT CÓ NƠI LƯU RIÊNG (nhóm `Việc thường xuyên PKTTC`): nếu vai trò chuyên môn của phiên này quy định nơi lưu "
             "trong các thư mục ngoại lệ trên (vùng nháp, vùng chờ duyệt, kho dự án) thì lưu nháp và kết quả ĐÚNG theo vai trò đó, "
-            "ưu tiên hơn mọi quy tắc nơi lưu của thư mục dự án và của Kuro nêu ở trên. Riêng script `tinh_python` tự lưu ở thư mục dự án "
+            "ưu tiên hơn mọi quy tắc nơi lưu của thư mục dự án và của Kuro nêu ở trên. Riêng phiếu `tinh_nhanh` và script `tinh_python` tự lưu ở thư mục dự án "
             "thì để nguyên. Không truy cập được thư mục ngoại lệ thì hỏi người dùng nơi lưu tạm, không tự chọn chỗ khác. "
             "Vai trò không quy định nơi lưu riêng thì theo quy tắc của thư mục dự án."
         )

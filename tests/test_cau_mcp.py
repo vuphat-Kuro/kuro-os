@@ -104,7 +104,8 @@ class CauMCP(unittest.TestCase):
                goi(6, "khong_co"), goi(7, "tinh_python"), goi(8, "doc_skill_nganh", ten="khong-co"), goi(9, "doc_skill", skill="khong-co"),
                goi(10, "tinh_python", code=r"import os; os.remove(r'\\phuongthanhtranconsin.data.com\12.KỸ THUẬT THI CÔNG\a.xlsx')"),
                goi(11, "tien_do", buoc=[{"ten": "Đọc", "trang_thai": "xong"}]), goi(12, "phong_to_pdf", pdf="khong-co.pdf", trang=1, vung="0,0,1,1"),
-               goi(13, "chay_ma_kho", skill="khong-co", tep="a.py"), goi(14, "luu_khoi_luong", ten="kl", bang=[], nguon="")]
+               goi(13, "chay_ma_kho", skill="khong-co", tep="a.py"), goi(14, "luu_khoi_luong", ten="kl", bang=[], nguon=""),
+               goi(15, "tinh_nhanh", bai="q = 12  # kN/m\nM = q*8**2/8")]
         rust, py = self.ai([self.exe, "mcp", self.kuro().cong]), self.ai(self.python)
         a, b = rust.hoi(*cau), py.hoi(*cau)
         for x in (a, b):
@@ -112,7 +113,7 @@ class CauMCP(unittest.TestCase):
         gon = lambda x: json.loads(re.sub(r"\d{8}-\d{6}-\d{6}", "GIO", json.dumps(x, ensure_ascii=False)))
         for x, y in zip(gon(a), gon(b)):
             self.assertEqual(x, y)
-        self.assertEqual(len(a[1]["result"]["tools"]), 12)
+        self.assertEqual(len(a[1]["result"]["tools"]), 13)
         chu = lambda i: a[i]["result"]["content"][0]["text"]
         self.assertIn("6768 mố", chu(4))
         self.assertIn(str(self.duan / "tinh-toan"), chu(4))       # lưu vào dự án của phiên, không phải thư mục Kuro
@@ -128,7 +129,7 @@ class CauMCP(unittest.TestCase):
         ds = [self.ai([self.exe, "mcp", c]) for c in (trong.getsockname()[1], self.kuro(fastapi.FastAPI()).cong)]
         for a in ds:
             chao, lk, tinh = a.hoi(*CHAO, LIET_KE, goi(3, "tinh_python", code="print(2+3)"))
-            self.assertEqual((chao["id"], len(lk["result"]["tools"])), (1, 12))
+            self.assertEqual((chao["id"], len(lk["result"]["tools"])), (1, 13))
             self.assertIn(str(self.duan / "tinh-toan"), tinh["result"]["content"][0]["text"])
             self.assertEqual(a.dong(), (0, b""))
 

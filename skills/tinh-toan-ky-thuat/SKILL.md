@@ -1,6 +1,6 @@
 ---
 name: tinh-toan-ky-thuat
-description: "Quy trình tính toán kỹ thuật chính xác bằng tool tinh_python: đơn vị, tiết diện, BTCT, nội lực khung; kiểm tra chéo, trích nguồn, lưu script để soát."
+description: "Quy trình tính toán kỹ thuật chính xác bằng tool tinh_nhanh và tinh_python: đơn vị, tiết diện, BTCT, nội lực khung; kiểm tra chéo, trích nguồn, lưu script để soát."
 ---
 
 # Tính toán kỹ thuật chính xác
@@ -14,8 +14,10 @@ nghiệp vụ nói TÍNH GÌ và theo điều khoản nào, skill này nói TÍN
 
 ## Luật bắt buộc
 
-1. **Không tự nhẩm.** Mọi con số đi qua tool `tinh_python`. Câu trả lời ghi đường dẫn script
-   (`tinh-toan/<tên>.py`) để người dùng mở ra soát.
+1. **Không tự nhẩm.** Câu trả lời ghi đường dẫn phiếu tính hoặc script (trong `tinh-toan/`) để người dùng mở ra soát.
+   - Công thức tay, kiểm chéo, khối lượng, thành tiền, quy đổi: tool `tinh_nhanh`, mỗi dòng `tên = biểu thức  # đơn vị, nguồn`.
+   - Cần thư viện (pint, tiết diện, khung), đọc Excel/PDF, vòng lặp: tool `tinh_python`.
+   - Kuro không có `tinh_nhanh`, hoặc nó báo không chạy được: dùng `tinh_python` cho tất cả.
 2. **Dữ liệu đầu vào phải có nguồn**: kích thước lấy từ bản vẽ nào, tải từ đâu, cường độ vật liệu theo điều
    khoản nào. Hệ số hay cường độ lấy từ trí nhớ thì ghi "(cần xác minh)" ngay cạnh con số. Ưu tiên tra
    `references/` của skill nghiệp vụ và tài liệu trong `sources/` trước.
@@ -36,6 +38,18 @@ nghiệp vụ nói TÍNH GÌ và theo điều khoản nào, skill này nói TÍN
 3. Bảng kết quả: đại lượng, giá trị tính, giá trị cho phép, điều khoản, ĐẠT/KHÔNG ĐẠT.
 4. Kiểm tra chéo: cách 2 cho bao nhiêu, lệch bao nhiêu phần trăm.
 5. Giả định và điểm cần xác minh. Đường dẫn script.
+
+## Mẫu cho `tinh_nhanh`
+
+```
+q = 12            # kN/m, bản vẽ KC-05
+L = 8             # m
+M = q*L**2/8      # kNm, giữa nhịp dầm đơn giản
+M_can_bang = q*L/2*L/2 - q*L/2*L/4   # kNm, cách 2: cân bằng nửa dầm
+lech = abs(M - M_can_bang)/M*100     # %
+```
+
+Công cụ tự in kết quả từng dòng, không kiểm đơn vị hộ: ghi đơn vị sau `#` và tự soát.
 
 ## Mẫu đã kiểm (khớp tính tay, 2026-10-31)
 

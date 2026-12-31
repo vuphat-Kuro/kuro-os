@@ -92,7 +92,7 @@ def mcp_cho_luot(prompt: str, resume: str | None, ws_path: str | None = None) ->
             env = dict(cfg.get("env") or {})
             env.setdefault("PDFCRAFT_ROOT", str(ws_path))
             cfg = {**cfg, "env": env}
-        nap[ten] = cfg
+        nap[ten] = goi.lenh_mcp_that(cfg)
     return nap, cho, dung
 
 
@@ -828,10 +828,10 @@ def _claude_turn_prompt(prompt: str, resume: str | None, ws_path: str) -> tuple[
 
 
 QUY_TAC_KURO_MCP = ("QUY TẮC BẮT BUỘC: câu hỏi chuyên môn thì gọi mcp__kuro__doc_skill_nganh đọc skill phù hợp trước; "
-                    "MỌI con số phải tính bằng mcp__kuro__tinh_python (kể cả phép nhân đơn giản), không tự nhẩm.\n")
+                    "MỌI con số phải tính bằng mcp__kuro__tinh_nhanh, cần thư viện hay đọc tệp thì mcp__kuro__tinh_python (kể cả phép nhân đơn giản), không tự nhẩm.\n")
 
 QUY_TAC_AGY_MCP = (
-    "Kuro đã nạp sẵn máy chủ MCP `kuro` trong Antigravity (các công cụ: `giao_viec`, `tinh_python`, "
+    "Kuro đã nạp sẵn máy chủ MCP `kuro` trong Antigravity (các công cụ: `giao_viec`, `tinh_nhanh`, `tinh_python`, "
     "`doc_skill_nganh`, `tim_skill`, `doc_skill`, `chay_ma_kho`, `phong_to_pdf`, `luu_khoi_luong`, "
     "`hen_nhac`, `tien_do`, `tra_nao`, `ghi_nho`). Khi cần chuyển việc hoặc xem hộp việc, hãy gọi "
     "công cụ `giao_viec` của MCP server `kuro` (qua `call_mcp_tool` với ServerName=\"kuro\", ToolName=\"giao_viec\" "
@@ -881,7 +881,7 @@ def cli_prompt(text: str, first: bool, agent: str = "kuro-core", ws_dir: str | N
                      "làm trực tiếp trong câu trả lời, ghi rõ \"(chưa kiểm bằng script)\" cạnh mỗi kết quả.")
     agent_info = agent_prompt_block(agent)
     if kuro_mcp:   # Codex có máy chủ MCP của Kuro (kuro_mcp.py): skill và phép tính đi qua công cụ, như đường Claude
-        calc_rule = ("MỌI phép tính ra con số: gọi công cụ tinh_python của Kuro (theo skill tinh-toan-ky-thuat: ghi đơn vị, "
+        calc_rule = ("MỌI phép tính ra con số: gọi công cụ tinh_nhanh của Kuro (phép tính thường) hoặc tinh_python (cần thư viện, đọc tệp) (theo skill tinh-toan-ky-thuat: ghi đơn vị, "
                      "kiểm chéo bằng cách thứ hai), ghi đường dẫn script (công cụ trả về) vào câu trả lời. Không tự nhẩm."
                      " Khi báo tệp kết quả cho người dùng, ghi đường dẫn Windows trong backtick (vd `D:\\thu-muc\\tep.docx`) hoặc `<file:///D:/...>`, không ghi link bắt đầu bằng `/D:/...`.")
         doc_skill_hd = ("Câu hỏi chuyên môn: gọi công cụ doc_skill_nganh(ten=<tên skill>) của Kuro để đọc skill phù hợp "

@@ -25,7 +25,7 @@ NHOM = {
     "giao_viec": {"tich": (), "kuro": ("giao_viec",), "ctx": False},
 }
 NEN_TICH = ("Read", "Glob", "Grep", "Bash", "Skill", "Agent")              # Bash vẫn theo KURO_ALLOWED_TOOLS
-NEN_KURO = ("doc_skill_nganh", "tinh_python", "tien_do", "tra_nao", "ghi_nho")
+NEN_KURO = ("doc_skill_nganh", "tinh_nhanh", "tinh_python", "tien_do", "tra_nao", "ghi_nho")
 TU_KHOA = {   # so trên chữ đã bỏ dấu, chữ thường
     "ghi_tep": r"\b(tep|file|xuat|luu|excel|xlsx?|word|docx?|pdf|bang tinh|boc|khoi luong|ban ve|dwg|dxf|thu muc|"
                r"duong dan|bao cao|bieu mau|mau |viet vao|sua tep|csv|json|hinh anh|anh chup|chup|dinh kem|tai lieu|"
