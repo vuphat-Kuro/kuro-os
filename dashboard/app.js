@@ -1765,6 +1765,11 @@ function renderSessionList() {
       con.set(s.parent, [...(con.get(s.parent) || []), s]);
       return false;
     });
+    // Nhóm đứng theo phiên mới dùng nhất bên trong nó, không theo phiên tổng (phiên tổng thường không ai chat)
+    const viTri = new Map(g.ds.map((s, i) => [s.id, i]));
+    const moiNhat = (s) => Math.min(viTri.get(s.id), ...(con.get(s.id) || []).map(moiNhat));
+    const hang = new Map(goc.map((s) => [s.id, moiNhat(s)]));
+    goc.sort((a, b) => hang.get(a.id) - hang.get(b.id));
     const ve = (s, cap) => {
       const ds = con.get(s.id) || [];
       container.appendChild(createSessionItem(s, cap, ds.length));
@@ -1863,6 +1868,7 @@ function startRenameSession(el, s) {
   input.ondblclick = (ev) => ev.stopPropagation();
 
   el.classList.add("editing");
+  el.draggable = false;   // bôi đen chữ trong ô tên không được thành kéo phiên
   titleEl.replaceWith(input);
   input.focus();
   input.select();
@@ -1914,6 +1920,7 @@ function createSessionItem(s, cap = 0, soCon = 0) {   // cap: cấp trong cây p
   const el = document.createElement("div");
   el.className = "session-item" + (s.id === session ? " on" : "") + (cap ? ` cap-${Math.min(cap, 2)}` : "") + (soCon ? " co-con" : "");
   el.setAttribute("data-sid", s.id);
+  el.draggable = true;
   el.onclick = () => {
     if (el.classList.contains("editing")) return;
     moPhien(s);
@@ -1939,12 +1946,14 @@ function createSessionItem(s, cap = 0, soCon = 0) {   // cap: cấp trong cây p
     <div class="session-title" title="${safeTitle}">${safeTitle}</div>
     <div class="session-item-sub">
       ${chamChuaDoc}<span class="session-time">${formatSessionTime(s.updated)}</span>
+      ${soCon ? `<span class="so-con">${soCon} phiên</span>` : ""}
       ${modelBadge}
       ${tagCongSu}
       ${runningBadge}
     </div>
     <div class="session-actions">
       <button class="btn-tach-phien" type="button" title="Tách phiên con: mở phiên mới nằm dưới phiên này">${kuroIcon("ic-git-branch", "ic-xs")}</button>
+      <button class="btn-chuyen-nhom" type="button" title="Chuyển vào nhóm (hoặc kéo phiên này thả lên phiên khác)">${kuroIcon("ic-folder", "ic-xs")}</button>
       <button class="btn-rename-session" type="button" title="Đổi tên phiên này">${kuroIcon("ic-pencil", "ic-xs")}</button>
       <button class="btn-del-session" type="button" title="Xóa phiên này">${kuroIcon("ic-trash-2", "ic-xs")}</button>
     </div>
@@ -1964,6 +1973,10 @@ function createSessionItem(s, cap = 0, soCon = 0) {   // cap: cấp trong cây p
     e.stopPropagation();
     tachPhienCon(s);
   };
+  el.querySelector(".btn-chuyen-nhom").onclick = (e) => {
+    e.stopPropagation();
+    moHopNhom(s);
+  };
   if (soCon) el.querySelector(".btn-gap-phien").onclick = (e) => {
     e.stopPropagation();
     phienConDong[s.id] = !dongCon;
@@ -1973,7 +1986,7 @@ function createSessionItem(s, cap = 0, soCon = 0) {   // cap: cấp trong cây p
 
   el.querySelector(".btn-del-session").onclick = async (e) => {
     e.stopPropagation();
-    if (!confirm(`Xóa phiên "${s.title}"?`)) return;
+    if (!confirm(`Xóa phiên "${s.title}"?` + (soCon ? ` ${soCon} phiên con bên trong được giữ lại, trở thành phiên rời.` : ""))) return;
     await fetch(`/api/sessions/${s.id}`, { method: "DELETE" });
     if (session === s.id) newSession();
     await loadSessions(selectedAgent);
@@ -1983,6 +1996,100 @@ function createSessionItem(s, cap = 0, soCon = 0) {   // cap: cấp trong cây p
 }
 
 $("session-search").oninput = renderSessionList;
+
+// Gom phiên vào nhóm (specs/019): nhóm là một phiên có phiên con. Luật được phép hay không do máy chủ quyết (vo/src/xep_phien.rs)
+async function xepNhom(yeuCau) {
+  const r = await fetch("/api/sessions/xep-nhom", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(yeuCau) });
+  const kq = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(kq.detail || "Chưa chuyển được phiên, thử lại.");
+  if (kq.vao && phienConDong[kq.vao]) {   // nhóm đang gập thì mở ra cho thấy phiên vừa vào
+    delete phienConDong[kq.vao];
+    localStorage.setItem("kuro_phien_con_dong", JSON.stringify(phienConDong));
+  }
+  await lamMoiDanhSachPhien();
+}
+
+let phienKeo = "";   // mã phiên đang kéo; danh sách có thể vẽ lại giữa chừng nên không giữ phần tử
+function noiThaPhien(e) {   // thả lên một phiên: vào nhóm đó; thả lên tên dự án hoặc chỗ trống: ra ngoài
+  const o = e.target.closest(".session-item");
+  if (o) return o.dataset.sid === phienKeo ? null : { o, vao: o.dataset.sid };
+  const s = currentSessions.find((x) => x.id === phienKeo);
+  return s && s.parent ? { o: e.target.closest(".session-project") || $("sessions"), vao: "" } : null;
+}
+function boDauTha() { document.querySelectorAll(".tha-vao").forEach((x) => x.classList.remove("tha-vao")); }
+$("sessions").addEventListener("dragstart", (e) => {
+  const o = e.target.closest && e.target.closest(".session-item");
+  if (!o) return;
+  phienKeo = o.dataset.sid;
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("application/x-kuro-phien", phienKeo);
+  o.classList.add("dang-keo");
+});
+// Cả dragenter: thả ngay lúc vừa chạm phiên đích thì trình duyệt chưa kịp gửi dragover, thiếu nó là lần thả bị bỏ qua
+["dragenter", "dragover"].forEach((t) => $("sessions").addEventListener(t, (e) => {
+  if (!phienKeo) return;
+  boDauTha();
+  const n = noiThaPhien(e);
+  if (!n) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  n.o.classList.add("tha-vao");
+}));
+$("sessions").addEventListener("dragleave", (e) => { if (!$("sessions").contains(e.relatedTarget)) boDauTha(); });
+$("sessions").addEventListener("drop", (e) => {
+  const n = phienKeo && noiThaPhien(e), sid = phienKeo;
+  boDauTha();
+  phienKeo = "";
+  if (!n) return;
+  e.preventDefault();
+  xepNhom({ phien: [sid], vao: n.vao }).catch((loi) => alert(loi.message));
+});
+document.addEventListener("dragend", () => {
+  phienKeo = "";
+  boDauTha();
+  document.querySelectorAll(".session-item.dang-keo").forEach((x) => x.classList.remove("dang-keo"));
+});
+
+// Hộp chọn: không có `s` = tạo nhóm mới rồi tích các phiên cần gom; có `s` = chọn nhóm để chuyển phiên đó vào (dùng được trên điện thoại)
+function moHopNhom(s) {
+  const duAn = khoaDuAn(s ? s.workspace : currentWorkspace && currentWorkspace.path);
+  const ten = new Map(currentSessions.map((x) => [x.id, x.title || ""]));
+  const soCon = {};
+  currentSessions.forEach((x) => { if (x.parent) soCon[x.parent] = (soCon[x.parent] || 0) + 1; });
+  let ds = currentSessions.filter((x) => khoaDuAn(x.workspace) === duAn && x !== s);
+  if (s) ds = ds.filter((x) => x.id !== s.parent).sort((a, b) => !!soCon[b.id] - !!soCon[a.id]);   // nhóm có sẵn lên đầu
+  const phu = (x) => [soCon[x.id] ? `${soCon[x.id]} phiên con` : "", ten.get(x.parent) ? `trong "${ten.get(x.parent)}"` : ""].filter(Boolean).join(", ");
+  const dong = (ma, chu, them) => `<label class="np-dong"><input type="${s ? "radio" : "checkbox"}" name="np" value="${escapeHtml(ma)}"><span>${escapeHtml(chu)}</span><small>${escapeHtml(them)}</small></label>`;
+  $("np-title").textContent = s ? "Chuyển phiên vào nhóm" : "Nhóm mới";
+  $("np-sub").textContent = s ? `Chọn nơi đặt phiên "${s.title || ""}". Nội dung phiên giữ nguyên.` : "Đặt tên nhóm, tích các phiên cần gom. Nội dung các phiên giữ nguyên.";
+  $("np-o-ten").hidden = !!s;
+  $("np-ten").required = !s;
+  $("np-ten").value = $("np-loc").value = $("np-msg").textContent = "";
+  $("np-ds").innerHTML = (s && s.parent ? dong("", "Ra ngoài, thành phiên rời", "") : "") + ds.map((x) => dong(x.id, x.title || "", phu(x))).join("")
+    || '<p class="sub">Dự án này chưa có phiên nào khác.</p>';
+  const chon = () => [...$("np-ds").querySelectorAll("input:checked")].map((x) => x.value);
+  const nut = () => { const n = chon().length; $("np-luu").textContent = s ? "Chuyển" : `Tạo nhóm${n ? ` (${n} phiên)` : ""}`; $("np-luu").disabled = !!s && !n; };
+  nut();
+  $("np-ds").onchange = nut;
+  $("np-loc").oninput = () => {
+    const k = $("np-loc").value.trim().toLowerCase();
+    $("np-ds").querySelectorAll(".np-dong").forEach((d) => { d.hidden = !!k && !d.textContent.toLowerCase().includes(k); });
+  };
+  $("npf").onsubmit = async (e) => {
+    e.preventDefault();
+    $("np-luu").disabled = true;
+    try {
+      await xepNhom(s ? { phien: [s.id], vao: chon()[0] } : { phien: chon(), ten_moi: $("np-ten").value.trim(), workspace: (currentWorkspace && currentWorkspace.path) || "" });
+      $("nhom-phien-dialog").close();
+    } catch (loi) {
+      $("np-msg").textContent = loi.message;
+      $("np-luu").disabled = false;
+    }
+  };
+  $("nhom-phien-dialog").showModal();
+}
+$("btn-nhom-moi").onclick = () => moHopNhom(null);
+$("np-close").onclick = () => $("nhom-phien-dialog").close();
 
   // Mở phiên hội thoại
 let _openSeq = 0;
@@ -2845,6 +2952,7 @@ function connect() {
         return;
       }
 
+      if (m.type === "xep_nhom") { lamMoiDanhSachPhien().catch(() => {}); return; }   // gom nhóm từ cửa sổ hoặc điện thoại khác
       if (m.type === "session_renamed" && m.id && m.title) {
         const existing = currentSessions.find(s => s.id === m.id);
         if (existing) {

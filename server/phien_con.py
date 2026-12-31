@@ -1,9 +1,16 @@
 """Phiên con (specs/015): AI gợi ý tách việc bằng một khối đánh dấu ở cuối câu trả lời, Kuro tách khối ra và vẽ thành thẻ.
 Dùng khối chữ thay cho công cụ để chạy được với mọi bộ não: Antigravity không cho Kuro thấy tham số công cụ, model
 miễn phí có khi không gọi được công cụ, và gọi công cụ thì AI phải chạy thêm một vòng đọc lại cả hội thoại."""
+import json
 import os
 import re
+import subprocess
+import threading
 import unicodedata
+
+import chon_vo
+import config
+import store
 
 TOI_DA = 3   # số gợi ý nhận trong một câu trả lời; khối thừa bị bỏ
 TOI_DA_CHAY = 3   # số phiên con chạy cùng lúc trên một máy; quá thì từ chối mở thêm
@@ -34,6 +41,25 @@ def noi_ro(text: str) -> bool:
 NHAC = ('\n\n(Kuro: người dùng muốn tách việc ra phiên riêng. Ở CUỐI câu trả lời viết cho MỖI việc cần tách một khối '
         '<de_xuat_phien tieu_de="tên việc ngắn">nội dung giao việc đủ để phiên mới tự làm</de_xuat_phien>, kể cả việc nhỏ; '
         'Kuro sẽ tự mở các phiên đó. Không làm các việc đã tách ở đây.)')
+
+
+_KHOA_XEP = threading.Lock()   # hai lần chuyển cùng lúc: lần sau phải thấy cây của lần trước, kẻo thành vòng
+
+
+def chuyen_nhom(chuyen: list[str], vao: str) -> list[str]:
+    """Đưa các phiên vào dưới phiên `vao` ("" = ra ngoài). Luật xếp nằm ở vo/src/xep_phien.rs (specs/019). Trả các phiên đã đổi."""
+    with _KHOA_XEP:
+        yeu_cau = json.dumps({"phien": store.cay_phien(), "chuyen": chuyen, "vao": vao}, ensure_ascii=False)
+        try:
+            r = subprocess.run([str(chon_vo.ban_sao(config.ROOT)), "xep-phien"], input=yeu_cau.encode("utf-8"), capture_output=True,
+                               timeout=20, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            kq = json.loads(r.stdout)
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            raise RuntimeError("Máy này không chạy được vo/kuro-vo.exe nên chưa gom nhóm được (thường do phần mềm diệt virus chặn).") from e
+        if "loi" in kq:
+            raise ValueError(kq["loi"])
+        store.doi_parent(kq["doi"], vao)
+        return kq["doi"]
 
 
 def bat() -> bool:

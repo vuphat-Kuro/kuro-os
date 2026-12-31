@@ -1695,6 +1695,25 @@ def create_session(body: dict):
     return {"id": sid, "agent": agent, "title": title, "workspace": workspace, "provider": provider, "model": model}
 
 
+@app.post("/api/sessions/xep-nhom")
+async def xep_nhom(body: dict):
+    """Gom phiên (specs/019): đưa các phiên `phien` vào dưới phiên `vao` (rỗng = ra ngoài), hoặc vào nhóm mới tên `ten_moi`."""
+    ds, vao = body.get("phien"), str(body.get("vao") or "")
+    if not isinstance(ds, list) or not all(isinstance(x, str) for x in ds):
+        raise HTTPException(400, "Thiếu danh sách phiên")
+    ten = " ".join(str(body.get("ten_moi") or "").split())[:120]
+    if ten:
+        vao = store.ensure(None, title=ten, workspace=str(body.get("workspace") or engine.active_workspace_dir()))
+    try:
+        doi = await asyncio.to_thread(phien_con.chuyen_nhom, ds, vao)
+    except (ValueError, RuntimeError) as e:
+        if ten:
+            store.delete_session(vao)   # không để lại nhóm rỗng khi gom hỏng
+        raise HTTPException(409 if isinstance(e, ValueError) else 503, str(e))
+    await manager.broadcast({"type": "xep_nhom"})
+    return {"vao": vao, "doi": doi}
+
+
 @app.delete("/api/sessions/{sid}")
 async def delete_session(sid: str):
     task = session_chat_tasks.pop(sid, None)   # dừng lượt AI đang chạy, không để đốt token ngầm sau khi xoá phiên
@@ -3695,7 +3714,8 @@ def _bat_dau_luot(sid: str, text: str, agent: str, workspace: str, provider: str
     # Nếu phiên này đang có task chạy trước đó thì dừng task cũ
     if sid in session_chat_tasks and not session_chat_tasks[sid].done():
         session_chat_tasks[sid].cancel()
-    session_chat_tasks[sid] = asyncio.create_task(_chay_luot(sid, text, agent, workspace, provider, model, thinking, me))
+    session_chat_tasks[sid] = asyncio.create_task(_chay_luot(sid, text, agent, workspace, provider, model, thinking, me),
+                                                  name="phien-con" if me else None)
     return session_chat_tasks[sid]
 
 
@@ -3705,7 +3725,7 @@ async def mo_phien_con(me: str, tieu_de: str, noi_dung: str) -> str:
     sm = store.get(me)
     if not sm:
         raise HTTPException(404, "Không tìm thấy phiên mẹ")
-    dang_chay = sum(1 for s, t in session_chat_tasks.items() if not t.done() and (store.get(s) or {}).get("parent"))
+    dang_chay = sum(1 for t in session_chat_tasks.values() if not t.done() and t.get_name() == "phien-con")   # phiên người dùng tự gom vào nhóm thì không tính
     if dang_chay >= phien_con.TOI_DA_CHAY:   # mỗi phiên con là một lượt AI: chặn để máy yếu không treo, token không cháy
         raise HTTPException(409, f"đang có {phien_con.TOI_DA_CHAY} phiên con chạy, đợi một phiên xong rồi bấm Mở phiên trên thẻ.")
     text = noi_dung if tieu_de.lower() in noi_dung.lower() else f"{tieu_de}\n\n{noi_dung}"

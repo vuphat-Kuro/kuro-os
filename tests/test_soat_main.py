@@ -321,6 +321,44 @@ class SoatMainApi(unittest.TestCase):
         self.assertEqual(self.client.post(f"/api/sessions/{me}/con", json={"tieu_de": " ", "noi_dung": "x"}).status_code, 400)
         self.assertEqual(self.client.post("/api/sessions/khong-co/con", json={"tieu_de": "a", "noi_dung": "x"}).status_code, 404)
 
+    def test_gom_phien_vao_nhom(self):
+        """specs/019: gom phiên có sẵn vào nhóm mới, chuyển ra, không thành vòng, không đổi giờ dùng của phiên."""
+        def xep(**k):
+            return self.client.post("/api/sessions/xep-nhom", json=k)
+
+        self.enterContext(mock.patch.object(config, "ROOT", ROOT))      # cần vo/kuro-vo.exe thật
+        a, b, c = [store.ensure(None, title=t, workspace=TMP) for t in "abc"]
+        khac = store.ensure(None, title="khác", workspace=os.path.join(TMP, "du-an-khac"))
+        gio = store.get(a)["updated"]
+        r = xep(phien=[a, b], ten_moi="  Dựng   hệ thống ", workspace=TMP)
+        self.assertEqual(r.status_code, 200, r.text)
+        nhom = r.json()["vao"]
+        self.assertEqual((store.get(nhom)["title"], store.get(a)["parent"], store.get(b)["parent"], store.get(c)["parent"]), ("Dựng hệ thống", nhom, nhom, ""))
+        self.assertEqual(store.get(a)["updated"], gio)
+        self.assertEqual(xep(phien=[c], vao=a).json()["doi"], [c])
+        for sai in ({"phien": [nhom], "vao": c}, {"phien": [a], "vao": a}, {"phien": [khac], "vao": nhom}, {"phien": ["mat"], "vao": nhom}):
+            self.assertEqual(xep(**sai).status_code, 409, sai)
+        so = len(store.sessions(limit=500))
+        self.assertEqual(xep(phien=["mat"], ten_moi="nhóm hỏng", workspace=TMP).status_code, 409)
+        self.assertEqual(len(store.sessions(limit=500)), so)           # gom hỏng không để lại nhóm rỗng
+        self.assertEqual(xep(phien="a", vao=nhom).status_code, 400)
+        self.assertEqual(xep(phien=[a], vao="").status_code, 200)
+        self.assertEqual((store.get(a)["parent"], store.get(c)["parent"]), ("", a))   # phiên con đi theo phiên mẹ
+        with mock.patch.object(srv_main.phien_con.chon_vo, "ban_sao", side_effect=PermissionError("bị chặn")):
+            self.assertEqual(xep(phien=[a], vao=nhom).status_code, 503)
+        self.assertEqual(store.get(a)["parent"], "")
+
+    def test_nhom_cu_nam_ngoai_gioi_han_van_du(self):
+        """specs/019: phiên tổng lâu không dùng nằm ngoài `limit` vẫn có trong danh sách, kẻo cả nhóm vỡ thành phiên rời."""
+        nhom = store.ensure(None, title="nhóm cũ", workspace=TMP)
+        con = store.ensure(None, title="con", workspace=TMP)
+        store.dat_parent(con, nhom)
+        store._q("UPDATE sessions SET updated=1 WHERE id=?", (nhom,))
+        store._q("UPDATE sessions SET updated=? WHERE id=?", (time.time() + 9e6, con))
+        self.addCleanup(store.delete_session, con)
+        self.assertEqual([s["id"] for s in store.sessions(limit=1)], [con, nhom])
+        self.assertEqual(len(store.sessions(limit=1, workspace=TMP)), 1)
+
     def test_tu_mo_phien_con_khi_noi_ro(self):
         """specs/015 giai đoạn 3: câu người dùng nói rõ "tách phiên riêng" thì các gợi ý của lượt đó được mở luôn;
         câu thường, công tắc tắt, hay lượt đầu của chính phiên con (Kuro mở) thì không."""
@@ -386,7 +424,7 @@ class SoatMainApi(unittest.TestCase):
                 await srv_main.session_chat_tasks[c]
             hai_loi = [m["text"] for m in bao(me)][1:]
             # 3 phiên con đang chạy: nút "Mở phiên" bị từ chối, tự mở thì ghi lời báo vào phiên mẹ
-            treo = [asyncio.create_task(asyncio.sleep(60)) for _ in range(3)]
+            treo = [asyncio.create_task(asyncio.sleep(60), name="phien-con") for _ in range(3)]
             for i, t in enumerate(treo):
                 c = store.ensure(None, title=f"con treo {i}")
                 store.dat_parent(c, me)

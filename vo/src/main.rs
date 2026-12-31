@@ -12,6 +12,7 @@ mod pet;
 mod pet_may;
 mod pet_viec;
 mod tinh;
+mod xep_phien;
 
 use cau_noi::Lenh;
 use chat_nho::{CaiDat, LON, NHO};
@@ -138,6 +139,9 @@ fn main() {
     }
     if std::env::args().nth(1).as_deref() == Some("tinh") {
         return tinh::chay().expect("không tính được");
+    }
+    if std::env::args().nth(1).as_deref() == Some("xep-phien") {
+        return xep_phien::chay().expect("không xếp được phiên");
     }
     let goc = std::env::current_exe().ok().and_then(|p| tim_goc(&p)).expect("không tìm thấy thư mục Kuro");
     if std::env::args().nth(1).as_deref() == Some("mcp") {

@@ -213,6 +213,16 @@ def dat_parent(sid: str, parent: str) -> None:
         _q("UPDATE sessions SET parent=? WHERE id=?", (parent, sid))
 
 
+def cay_phien() -> list[list[str]]:
+    return [[r["id"], r["parent"] or "", r["workspace"] or ""] for r in _q("SELECT id,parent,workspace FROM sessions")]
+
+
+def doi_parent(ds: list[str], parent: str) -> None:
+    """Chỉ gọi từ phien_con.chuyen_nhom (đã qua luật xếp). Không đổi `updated`: gom nhóm không phải là dùng phiên."""
+    if ds:
+        _q(f"UPDATE sessions SET parent=? WHERE id IN ({','.join('?' * len(ds))})", (parent, *ds))
+
+
 def set_provider(sid: str, provider: str) -> None:
     _q("UPDATE sessions SET provider=?, updated=? WHERE id=?", ((provider or "").strip(), time.time(), sid))
 
@@ -268,6 +278,11 @@ def sessions(limit: int = 100, agent: str | None = None, workspace: str | None =
     sql = f"SELECT id,title,updated,agent,agent_tay,parent,workspace,model,provider,claude_id FROM sessions {where} ORDER BY updated DESC LIMIT ?"
     args.append(limit)
     rows = _q(sql, tuple(args))
+    # Phiên mẹ lâu không dùng nằm ngoài `limit` thì cả nhóm vỡ ra thành phiên rời: lấy thêm các phiên mẹ còn thiếu
+    co = {r["id"] for r in rows}
+    while not clauses and (thieu := list({r["parent"] for r in rows if r["parent"]} - co)[:500]):
+        co.update(thieu)
+        rows += _q(f"SELECT id,title,updated,agent,agent_tay,parent,workspace,model,provider,claude_id FROM sessions WHERE id IN ({','.join('?' * len(thieu))})", tuple(thieu))
     for r in rows:
         if not r.get("provider"):
             r["provider"] = session_provider(r)

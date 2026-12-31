@@ -404,12 +404,15 @@ const out = {};
 renderSessionList(); out.cay = ve();
 phienConDong = { con1: true }; renderSessionList(); out.gap = ve();
 phienConDong = {}; tim.value = "ch"; renderSessionList(); out.tim = ve();
+tim.value = ""; currentSessions = [["c", "nhom"], ["roi", ""], ["nhom", ""], ["roi2", ""]].map(([id, parent]) => ({ id, parent, title: id, workspace: "d:/duan/a" }));
+renderSessionList(); out.nhom = ve();
 console.log(JSON.stringify(out));
 """)
         # mẹ rồi các con theo thứ tự mới dùng trước; cấp 3 vẫn vẽ (giao diện tự giới hạn thụt 2 cấp); dự án B đang thu gọn
         self.assertEqual(kq["cay"], ["me:0:2", "con2:1:0", "con1:1:1", "chau:2:1", "chat:3:0", "moCoi:0:0", "cu:0:0"])
         self.assertEqual(kq["gap"], ["me:0:2", "con2:1:0", "con1:1:1", "moCoi:0:0", "cu:0:0"])
         self.assertEqual(kq["tim"], ["chat:0:0", "chau:0:0"])
+        self.assertEqual(kq["nhom"], ["nhom:0:1", "c:1:0", "roi:0:0", "roi2:0:0"])   # specs/019: nhóm đứng theo phiên con mới dùng nhất
         # nút tách phiên con: không tạo phiên rỗng, câu hỏi đầu gửi kèm mã phiên mẹ rồi quên ngay
         self.assertIn("parent: session ? undefined : (phienMeCho || undefined)", _ham("function sendChatMessage(displayText, promptToSend) {"))
         self.assertIn('phienMeCho = "";', _ham("function newSession() {"))

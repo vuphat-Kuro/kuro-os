@@ -1,5 +1,13 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.11.0] - 2026-12-31
+- **Gom phiên vào nhóm (specs/019, ý của anh Nghĩa):**
+  - Kéo một phiên thả lên phiên khác để gom vào đó. Kéo ra tên dự án để bỏ khỏi nhóm.
+  - Nút **Nhóm mới** ở đầu cột trái: đặt tên, tích các phiên cần gom. Nút **Chuyển vào nhóm** trên từng phiên, dùng được cả trên điện thoại.
+  - Chỉ gom trong cùng một dự án. Nội dung các phiên giữ nguyên, không tốn token. Xoá nhóm thì phiên con vẫn còn.
+  - Nhãn "Đang xử lý" ở phiên con không còn bị bẻ thành nhiều dòng.
+  - **Người dùng cần làm:** cập nhật Kuro rồi mở lại.
+
 ## [1.10.26] - 2026-12-31
 - **Rust nằm thẳng trong Kuro (specs/018), không máy nào phải cài Rust:**
   - Bộ tính mới `tinh_nhanh` cho phép tính thường (công thức tay, khối lượng, thành tiền): 0,012 giây một lần tính thay vì 0,044 giây, AI viết ngắn hơn. Phiếu tính `.txt` lưu ở `tinh-toan/`, mở bằng Notepad đọc được từng dòng và kết quả. Dùng cho mọi bộ não. Tiết diện, khung, đọc tệp vẫn dùng `tinh_python`.

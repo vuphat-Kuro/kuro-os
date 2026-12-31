@@ -147,6 +147,9 @@ Có thể bật nhiều hãng AI cùng lúc và chọn riêng cho từng phiên 
 Việc phát sinh giữa chừng có thể tách ra phiên riêng để phiên chính không bị dài. Di chuột vào phiên ở cột trái rồi bấm
 **Tách phiên con**, hoặc bấm **Mở phiên** trên thẻ gợi ý dưới câu trả lời. Phiên con nằm ngay dưới phiên mẹ.
 
+Dự án nhiều phiên thì gom lại: bấm **Nhóm mới**, hoặc kéo một phiên thả lên phiên khác. Kéo ra tên dự án để bỏ khỏi nhóm.
+Trên điện thoại dùng nút **Chuyển vào nhóm**.
+
 ### Kuro nhớ việc
 
 Nói *"nhớ là..."* hoặc *"từ nay..."* thì Kuro ghi lại để dùng cho lần sau. Mỗi ngày lúc 17 giờ Kuro đọc lại chat trong ngày và
