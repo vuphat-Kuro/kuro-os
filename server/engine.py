@@ -610,11 +610,13 @@ async def thinking_support(provider: str, model: str | None) -> dict:
 # Dò ổ mạng (realpath từng ổ + isdir trên UNC) mất vài giây khi máy rời mạng công ty, mà mỗi lượt gọi 2-3 lần ngay trên
 # event loop: nhớ tạm 60 s, _engine_turn làm mới ở luồng phụ trước khi dựng prompt.
 # shortcut: ổ mạng vừa map/ngắt được nhận trễ tối đa 60 s; cần nhận ngay thì gán _KHO_MANG_TAM["khoa"] = None.
-_KHO_MANG_TAM: dict = {"han": 0.0, "khoa": None, "bmap": {}, "ds": [], "luong": None}
+# treo: lần dò trước quá 2 giây (máy đang rời mạng công ty) thì lần sau chỉ chờ 0,3 giây.
+_KHO_MANG_TAM: dict = {"han": 0.0, "khoa": None, "bmap": {}, "ds": [], "luong": None, "treo": False}
 
 
 def _do_kho_mang(raws: list[str], khoa) -> None:
     """Dò từng thư mục ở luồng riêng và ghi dần kết quả: thư mục treo không giữ chân thư mục còn truy cập được."""
+    bat_dau = time.monotonic()
     bang_map = config._o_mang_da_map()
     cands: list[str] = []
     seen: set[str] = set()
@@ -642,7 +644,7 @@ def _do_kho_mang(raws: list[str], khoa) -> None:
     for t in ts:
         t.join()
     if _KHO_MANG_TAM["khoa"] == khoa:
-        _KHO_MANG_TAM["han"] = time.monotonic() + 60
+        _KHO_MANG_TAM.update(han=time.monotonic() + 60, treo=time.monotonic() - bat_dau > 2)
 
 
 def _add_dirs_kho_mang() -> list[str]:
@@ -651,6 +653,7 @@ def _add_dirs_kho_mang() -> list[str]:
     khoa = (config._o_mang_da_map, raws)   # kèm chính hàm dò: test thay hàm bằng mock thì không đọc nhầm kết quả cũ
     if _KHO_MANG_TAM["khoa"] == khoa and time.monotonic() < _KHO_MANG_TAM["han"]:
         return list(_KHO_MANG_TAM["ds"])
+    cho = 0.3 if _KHO_MANG_TAM["treo"] and _KHO_MANG_TAM["khoa"] == khoa else 2   # xét trước khi luồng dò ghi khoa mới
     t = _KHO_MANG_TAM["luong"]
     if not (t and t.is_alive() and t.khoa == khoa):   # luồng đang treo của cấu hình cũ không được chặn lần dò mới
         _KHO_MANG_TAM["han"] = 0.0   # đang dò: lượt khác vào cùng lúc phải chờ luồng này, không đọc kết quả dở
@@ -658,11 +661,12 @@ def _add_dirs_kho_mang() -> list[str]:
         t.khoa = khoa
         t.start()
     # Rời mạng công ty, isdir lên UNC treo tới 60 giây (đo 30/12/2026: lượt chat chờ 40 giây trước khi tới AI):
-    # chờ tối đa 2 giây rồi dùng các thư mục đã trả lời; luồng nền dò xong sẽ tự ghi phần còn lại.
-    t.join(2)
+    # chờ tối đa 2 giây rồi dùng các thư mục đã trả lời; luồng nền dò xong sẽ tự ghi phần còn lại. Đã biết là đang treo thì
+    # chờ 0,3 giây: đủ để nhận lại kho khi vừa nối mạng, mà câu hỏi không phải đợi 2 giây sau mỗi lần nghỉ quá 60 giây.
+    t.join(cho)
     if t.is_alive():
         giu = {} if _KHO_MANG_TAM["khoa"] == khoa else {"bmap": {}, "ds": []}   # cấu hình đã đổi thì kết quả cũ không còn đúng
-        _KHO_MANG_TAM.update(han=time.monotonic() + 60, khoa=khoa, **giu)
+        _KHO_MANG_TAM.update(han=time.monotonic() + 60, khoa=khoa, treo=True, **giu)
     return list(_KHO_MANG_TAM["ds"])
 
 

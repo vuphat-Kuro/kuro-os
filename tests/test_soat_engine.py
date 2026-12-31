@@ -287,7 +287,23 @@ class KhoMangNhoTam(unittest.TestCase):
             t = time.monotonic(); engine._add_dirs_kho_mang(); lan2 = time.monotonic() - t
         self.assertLess(lan1, 3)
         self.assertLess(lan2, 0.5)
-        engine._KHO_MANG_TAM.update(khoa=None, luong=None)   # luồng giả còn ngủ: test sau phải dò bằng luồng mới
+        engine._KHO_MANG_TAM.update(khoa=None, luong=None, treo=False)   # luồng giả còn ngủ: test sau phải dò bằng luồng mới
+
+    def test_dang_treo_thi_lan_sau_cho_ngan_va_nhan_lai_kho(self):
+        """Đang rời mạng: hết 60 s chỉ chờ thêm 0,3 s. Nối lại mạng thì ngay câu hỏi đó có kho, các lần sau chờ đủ 2 s như cũ."""
+        kho = tempfile.mkdtemp()
+        engine._KHO_MANG_TAM.update(khoa=None, luong=None, treo=False)
+        with mock.patch.object(config, "DATA_PUBLIC_KTTC", kho), mock.patch.object(config, "KHO_MANG_DUOC_PHEP", []), \
+             mock.patch.object(config, "_o_mang_da_map", lambda: {}), mock.patch.dict(os.environ, {"KURO_ADD_DIRS": ""}):
+            with mock.patch.object(engine, "_do_kho_mang", lambda *a: time.sleep(4)):
+                self.assertEqual(engine._add_dirs_kho_mang(), [])
+                engine._KHO_MANG_TAM["han"] = 0.0
+                t = time.monotonic(); engine._add_dirs_kho_mang(); cho = time.monotonic() - t
+            self.assertLess(cho, 1)
+            engine._KHO_MANG_TAM.update(han=0.0, luong=None)
+            self.assertEqual(engine._add_dirs_kho_mang(), [kho])
+            self.assertFalse(engine._KHO_MANG_TAM["treo"])
+        engine._KHO_MANG_TAM.update(khoa=None, luong=None, treo=False)
 
 
 class LuotChat(unittest.TestCase):

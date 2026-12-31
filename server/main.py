@@ -246,6 +246,7 @@ async def lifespan(app):
     tasks.append(asyncio.create_task(update.loop(telegram.notify if config.TG_TOKEN else None)))
     tasks.append(asyncio.create_task(cli_engines.cleanup_stale_agy_default()))
     tasks.append(asyncio.create_task(asyncio.to_thread(cli_engines.dam_bao_mcp_agy)))
+    tasks.append(asyncio.create_task(asyncio.to_thread(engine._add_dirs_kho_mang)))   # dò kho mạng sẵn để câu hỏi đầu không phải chờ
     yield
     for t in tasks:
         t.cancel()

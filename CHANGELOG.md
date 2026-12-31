@@ -1,5 +1,12 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.10.25] - 2026-12-31
+- **Ở ngoài mạng công ty, câu hỏi tới AI nhanh hơn khoảng 2 giây:**
+  - Kuro dò kho mạng công ty ngầm ngay khi mở, câu hỏi đầu không phải đợi (đo: 2,53 giây còn 0,55 giây).
+  - Đã biết máy đang ở ngoài mạng thì mỗi lần dò lại chỉ chờ 0,3 giây thay vì 2 giây (đo: 2,32 giây còn 0,66 giây). Nối mạng lại thì Kuro tự nhận kho.
+  - Máy đang ở trong mạng công ty: cách chờ như cũ. Quy tắc cấm xoá trên kho mạng không đổi.
+- **Trang README trên GitHub viết lại, có hình và hướng dẫn chi tiết.**
+
 ## [1.10.24] - 2026-12-31
 - **Những phần chậm của Kuro chuyển sang Rust (specs/016, 017), hỏng thì tự về bản Python:**
   - Thống kê token: bảng 30 ngày từ 11 giây còn 0,65 giây, các lần sau 0,2 giây (đo trên 5,5 GB nhật ký, số liệu khớp hoàn toàn).
