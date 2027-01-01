@@ -14,13 +14,12 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/kuro_os_32.png">
 <link rel="icon" type="image/png" sizes="64x64" href="/kuro_os_64.png">
 <link rel="icon" type="image/webp" href="/kuro_os_512.webp">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<!-- Thư viện và phông chữ nằm sẵn trong Kuro (dashboard/vendor, nguồn ghi ở NGUON.txt): mở không cần Internet (specs/021) -->
+<link href="vendor/phong.css" rel="stylesheet">
+<script src="vendor/marked.min.js"></script>
+<script src="vendor/purify.min.js"></script>
+<link rel="stylesheet" href="vendor/katex.min.css">
+<script src="vendor/katex.min.js"></script>
 <style>
   /* HUD kiểu Jarvis trên nền bản vẽ kỹ thuật hạ tầng */
   :root {
@@ -6318,7 +6317,7 @@
   </button>
   <button id="btn-version-header" class="btn-hdr btn-version-tag" type="button" title="Phiên bản Kuro OS (Bấm để kiểm tra cập nhật)">
     <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-rocket"/></svg></span>
-    <span class="btn-text" id="header-version-text">v1.7.8</span>
+    <span class="btn-text" id="header-version-text">v...</span>
   </button>
   <button id="btn-remote-header" class="btn-hdr btn-remote-tag" type="button" title="Đồng bộ ĐT & Kết nối từ xa (Tailscale 4G)">
     <span class="btn-icon"><svg class="ic ic-sm" aria-hidden="true"><use href="#ic-smartphone"/></svg></span>
@@ -6367,7 +6366,7 @@
     <div>
       <div style="display:flex; align-items:center; gap:8px;">
         <b>KURO</b>
-        <span class="version-tag" id="sidebar-version-badge" title="Quản lý phiên bản & cập nhật">v1.7.8</span>
+        <span class="version-tag" id="sidebar-version-badge" title="Quản lý phiên bản & cập nhật">v...</span>
       </div>
       <small>Trợ lý kỹ sư hạ tầng</small>
     </div>
@@ -7648,12 +7647,12 @@
     <div class="version-grid">
       <div class="version-card current">
         <div class="vc-label">PHIÊN BẢN HIỆN TẠI</div>
-        <div class="vc-val" id="vd-current-ver">v1.7.8</div>
+        <div class="vc-val" id="vd-current-ver">v...</div>
         <div class="vc-sub" id="vd-current-sub">Đang hoạt động trên máy</div>
       </div>
       <div class="version-card latest" id="vd-latest-card">
         <div class="vc-label">BẢN MỚI NHẤT TRÊN GITHUB</div>
-        <div class="vc-val" id="vd-latest-ver">v1.7.8</div>
+        <div class="vc-val" id="vd-latest-ver">v...</div>
         <div class="vc-sub" id="vd-latest-status"><span class="badge-ok">✓ Đang dùng bản mới nhất</span></div>
         <div id="vd-force-update-wrap" style="margin-top:8px;">
           <button type="button" class="btn-force-update" id="btn-force-update"><svg class="ic ic-xs" aria-hidden="true"><use href="#ic-zap"/></svg><span>Cập nhật lại từ GitHub</span></button>
@@ -8076,7 +8075,7 @@
 </dialog>
 
 <script src="pet.js?v=4"></script>
-<script src="app.js?v=107"></script>
+<script src="app.js?v=108"></script>
 <script src="so-tay.js?v=9"></script>
 <script src="bo-nao.js?v=8"></script>
 </body>

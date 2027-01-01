@@ -1,17 +1,23 @@
 //! Vỏ cửa sổ của Kuro OS (specs/016-vo-rust): hiện cửa sổ ngay, bật máy chủ Python phía sau, sẵn sàng thì mở trang.
-//! Dựng lại bằng `python vo/dung.py`. Người dùng mở qua app_desktop.py (server/chon_vo.py chọn vỏ), không mở thẳng.
+//! Dựng lại bằng `python vo/dung.py`. Người dùng mở bằng `kuro-vo.exe mo` (mo.rs) hoặc qua app_desktop.py (server/chon_vo.py).
 #![windows_subsystem = "windows"]
+mod api;
 mod cau_mcp;
 mod cau_noi;
 mod chat_nho;
 mod cua_so;
 mod doc_excel;
 mod doc_token;
+mod loi_tat;
 mod may_chu;
+mod mo;
+mod moc;
 mod pet;
 mod pet_may;
 mod pet_viec;
+mod sua;
 mod tinh;
+mod tra_trang;
 mod ve_pdf;
 mod xep_phien;
 
@@ -19,7 +25,7 @@ use cau_noi::Lenh;
 use chat_nho::{CaiDat, LON, NHO};
 use pet::{Pet, Ra, Vao};
 use serde_json::json;
-use std::{fs, io::Write, path::{Path, PathBuf}, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
+use std::{fs, io::Write, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering}, Arc}, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use tao::{
     dpi::{LogicalSize, PhysicalPosition},
     event::{Event, WindowEvent},
@@ -37,6 +43,7 @@ const RONG: f64 = LON.1.0;
 const CAO: f64 = LON.1.1;
 /// Nút trên màn hình lỗi. Tên miền .invalid không bao giờ có thật; vỏ chặn lại trước khi tải.
 const KHOI_DONG_LAI: &str = "https://kuro.invalid/khoi-dong-lai";
+const SUA: &str = "https://kuro.invalid/sua";
 
 enum Tin {
     Len(u32),            // máy chủ lần bật thứ n đã trả lời
@@ -44,9 +51,13 @@ enum Tin {
     Trang(u32, Lenh),    // trang gọi lệnh
     Js(String),          // chạy trong trang
     BatLai,              // nút Khởi động lại
+    Sua,                 // nút Cập nhật và sửa Kuro trên màn hình lỗi
+    SuaBuoc(String),     // việc sửa đang làm tới đâu
+    SuaXong(Result<String, String>),
     GoCua,               // người dùng mở Kuro lần nữa
     AltK,
     TrangXong,           // trang Kuro tải xong
+    SachSw(bool),        // đã xoá xong service worker cũ (true: được)
     Pet(Ra),
 }
 
@@ -72,7 +83,7 @@ fn man_hinh_cho(mau: &str, noi_dung: &str) -> String {
 fn man_hinh_loi(mau: &str, tieu_de: &str, goi_y: &str, chi_tiet: &str) -> String {
     let sach = |c: &str| c.replace('&', "&amp;").replace('<', "&lt;");
     let chi_tiet = if chi_tiet.is_empty() { String::new() } else { format!("<pre>{}</pre>", sach(chi_tiet)) };
-    man_hinh_cho(mau, &format!("<h1>{tieu_de}</h1><p>{goi_y}</p>{chi_tiet}<a href=\"{KHOI_DONG_LAI}\">Khởi động lại</a>"))
+    man_hinh_cho(mau, &format!("<h1>{tieu_de}</h1><p>{goi_y}</p>{chi_tiet}<div><a href=\"{KHOI_DONG_LAI}\">Khởi động lại</a> <a class=\"phu\" href=\"{SUA}\">Cập nhật và sửa Kuro</a></div>"))
 }
 
 /// Cửa sổ chính đổi qua lại giữa cỡ lớn và chat nhỏ (không viền, luôn nổi, tự mờ). Nhớ vị trí riêng của từng cỡ.
@@ -155,7 +166,17 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("mcp") {
         return cau_mcp::chay(&goc, std::env::args().nth(2).and_then(|c| c.parse().ok()));
     }
+    if std::env::args().nth(1).as_deref() == Some("mo") {
+        return mo::chay(&goc);
+    }
+    if std::env::args().nth(1).as_deref() == Some("sua") {      // cập nhật và sửa Kuro không cần Python; thư mục khác chỉ để kiểm thử
+        std::process::exit(sua::lenh(&std::env::args().nth(2).map(PathBuf::from).unwrap_or(goc)));
+    }
+    if std::env::args().nth(1).as_deref() == Some("api") {      // kuro-vo.exe api <thư mục Kuro> <đường dẫn?tham số>: để kiểm thử so với Python
+        std::process::exit(api::chay(&std::env::args().skip(2).collect::<Vec<_>>()));
+    }
     let cong = may_chu::cong(&goc);
+    let mut moc = moc::Moc::bat_dau(may_chu::thu_muc_state(&goc).join("vo-khoi-dong.log"));
     let Some(mot) = cua_so::MotKuro::giu_cho(cong).expect("không tạo được khoá một Kuro") else { return };
     cua_so::dat_ma_ung_dung();
     let mau = doc_mau(&goc);
@@ -203,8 +224,8 @@ fn main() {
             if matches!(buoc, PageLoadEvent::Finished) && cau_noi::cua_kuro(&trang, cong) { let _ = tai_xong.send_event(Tin::TrangXong); }
         })
         .with_navigation_handler(move |toi| {
-            if toi == KHOI_DONG_LAI {
-                let _ = dieu_huong.send_event(Tin::BatLai);
+            if toi == KHOI_DONG_LAI || toi == SUA {
+                let _ = dieu_huong.send_event(if toi == SUA { Tin::Sua } else { Tin::BatLai });
                 return false;
             }
             let trong_kuro = cau_noi::cua_kuro(&toi, cong) || ["about:", "data:", "blob:"].iter().any(|d| toi.starts_with(d));
@@ -217,9 +238,26 @@ fn main() {
         .with_default_context_menus(false)
         .build(&cua_so)
         .expect("không tạo được WebView2");
-    let _ = writeln!(std::io::stdout(), "HIEN {MA_NGUON}");     // server/chon_vo.py chờ dòng này
+    let _ = writeln!(std::io::stdout(), "HIEN {MA_NGUON}");     // mo.rs và server/chon_vo.py chờ dòng này
+    moc.cua_so = Some(moc.qua());
 
     let dia_chi = move |goc: &Path| format!("http://127.0.0.1:{cong}/?theme={}", doc_mau(goc));
+    // Tải trang sớm (specs/021): vỏ tự trả tệp của trang nên không phải chờ Python. Chỉ làm khi đã chặn được yêu cầu của
+    // trang VÀ hồ sơ không còn service worker của bản cũ; thiếu một trong hai thì giữ cách cũ (Python lên rồi mới tải).
+    let len = Arc::new(AtomicBool::new(false));
+    let dau_sw = may_chu::thu_muc_state(&goc).join("webview/da-bo-sw.txt");
+    let cho = tra_trang::gan(&trang, &goc, cong, len.clone()).ok();
+    let chan_duoc = cho.is_some();
+    let mut som = chan_duoc && dau_sw.is_file();
+    if chan_duoc && !som {
+        let xong = bao.clone();
+        let _ = tra_trang::bo_sw(&trang, move |duoc| { let _ = xong.send_event(Tin::SachSw(duoc)); });
+    }
+    let (mut da_tai, mut trang_xong) = (som && job.is_ok(), false);     // da_tai: trang Kuro đã được tải cho lần bật này
+    let mut dang_sua = false;       // đang chạy sua::chay ở luồng khác
+    if da_tai {
+        let _ = trang.load_url(&dia_chi(&goc));
+    }
     let mut chat = ChatNho { cai: CaiDat::doc(goc.join("state/floating_window.json")), nho: false, ro: 255 };
     let mut pet: Option<Pet> = None;
     vong.run(move |su_kien, _, dieu_khien| {
@@ -236,13 +274,35 @@ fn main() {
         let pet_hien = pet.as_ref().filter(|p| p.san_sang()).map(|_| chat.cai.pet().hien);     // None: chưa có pet
         match su_kien {
             Event::NewEvents(_) if chat.nho => chat.nhip_mo(tay_cam),
+            Event::UserEvent(Tin::SachSw(true)) => {
+                let _ = fs::write(&dau_sw, "");
+                som = true;
+                if luc == Luc::DangMo && !da_tai && job.is_ok() {
+                    da_tai = true;
+                    let _ = trang.load_url(&dia_chi(&goc));
+                }
+            }
             Event::UserEvent(Tin::Len(n)) if n == lan => {
                 luc = Luc::Chay;
-                let _ = trang.load_url(&dia_chi(&goc));
+                len.store(true, Ordering::Relaxed);     // trang đang chờ (cau_noi::kich_ban) hỏi lại là thấy
+                if let Some(c) = &cho { c.tha() }
+                moc.python.get_or_insert(moc.qua());
+                moc.som = da_tai;
+                moc.ghi(false);
+                if !da_tai {
+                    da_tai = true;
+                    let _ = trang.load_url(&dia_chi(&goc));
+                } else if trang_xong {
+                    let _ = bao.send_event(Tin::TrangXong);     // trang xong trước máy chủ: giờ mới làm phần sau khi trang xong
+                }
             }
             Event::UserEvent(Tin::Chet(n)) if n == lan => {
                 let tieu_de = if luc == Luc::Chay { "Máy chủ Kuro đã dừng" } else { "Kuro chưa khởi động được" };
                 luc = Luc::Hong;
+                len.store(false, Ordering::Relaxed);
+                if let Some(c) = &cho { c.tha() }       // Python không lên: thả cho yêu cầu tự báo lỗi, không treo
+                (da_tai, trang_xong) = (false, false);
+                moc.ghi(true);
                 mot.may_chu_chet(true);
                 if let Some(p) = &pet { p.gui(Vao::CoTrang(false)) }
                 if chat.nho { chat.doi(&cua_so, false, la_toi()) }    // màn hình lỗi không có nút phóng to
@@ -257,11 +317,34 @@ fn main() {
                 lan += 1;
                 luc = Luc::DangMo;
                 mot.may_chu_chet(false);
-                let _ = trang.load_html(&man_hinh_cho(doc_mau(&goc), "<i></i><span>Kuro đang mở...</span>"));
                 job = bat_may_chu(&goc, cong, lan, &bao);
                 if job.is_err() {
                     let _ = bao.send_event(Tin::Chet(lan));
                 }
+                da_tai = som && job.is_ok();
+                let _ = if da_tai { trang.load_url(&dia_chi(&goc)) } else { trang.load_html(&man_hinh_cho(doc_mau(&goc), "<i></i><span>Kuro đang mở...</span>")) };
+            }
+            // Sửa Kuro không cần Python (sua.rs): tắt hẳn máy chủ cũ để pip ghi đè được tệp, sửa xong thì bật lại.
+            Event::UserEvent(Tin::Sua) if luc == Luc::Hong && !dang_sua => {
+                dang_sua = true;
+                if let Ok(cu) = job { may_chu::tat(cu) }
+                job = Err(std::io::Error::other("đang sửa Kuro"));
+                let (o, xong, buoc) = (goc.clone(), bao.clone(), bao.clone());
+                thread::spawn(move || {
+                    let kq = sua::chay(&o, &move |dong| { let _ = buoc.send_event(Tin::SuaBuoc(dong.into())); });
+                    let _ = xong.send_event(Tin::SuaXong(kq));
+                });
+                let _ = trang.load_html(&man_hinh_cho(doc_mau(&goc), "<i></i><span>Đang cập nhật và sửa Kuro...</span>"));
+            }
+            Event::UserEvent(Tin::SuaBuoc(dong)) if dang_sua => {
+                let _ = trang.load_html(&man_hinh_cho(doc_mau(&goc), &format!("<i></i><span>{}</span>", dong.replace('&', "&amp;").replace('<', "&lt;"))));
+            }
+            Event::UserEvent(Tin::SuaXong(kq)) => {
+                dang_sua = false;
+                let _ = match kq {
+                    Ok(_) => bao.send_event(Tin::BatLai).is_ok(),
+                    Err(loi) => trang.load_html(&man_hinh_loi(doc_mau(&goc), "Chưa sửa được Kuro", &loi, "")).is_ok(),
+                };
             }
             Event::UserEvent(Tin::Trang(so, lenh)) => match lenh {
                 Lenh::Mau(m) => {
@@ -326,13 +409,25 @@ fn main() {
                     let _ = trang.load_url(&(dia_chi(&goc) + &if cung { format!("&_r={ms}") } else { String::new() }));
                 }
             },
-            Event::UserEvent(Tin::TrangXong) if luc == Luc::Chay => match &pet {     // tạo sau khi trang xong: không làm chậm lúc mở
-                Some(p) => p.gui(Vao::CoTrang(true)),
-                None => {
-                    let bao = bao.clone();
-                    pet = Some(Pet::tao(chat.cai.pet(), goc.clone(), may_chu::thu_muc_state(&goc).join("vo-pet.log"), move |r| { let _ = bao.send_event(Tin::Pet(r)); }));
+            Event::UserEvent(Tin::TrangXong) => {
+                trang_xong = true;
+                moc.trang.get_or_insert(moc.qua());
+                moc.ghi(false);
+                match &pet {     // tạo sau khi trang xong và máy chủ lên: không làm chậm lúc mở
+                    _ if luc != Luc::Chay => {}
+                    Some(p) => p.gui(Vao::CoTrang(true)),
+                    None => {
+                        let bao = bao.clone();
+                        pet = Some(Pet::tao(chat.cai.pet(), goc.clone(), may_chu::thu_muc_state(&goc).join("vo-pet.log"), move |r| { let _ = bao.send_event(Tin::Pet(r)); }));
+                        if may_chu::thu_muc_state(&goc) == goc.join("state") {     // state khác mặc định là bản chạy thử: không đụng biểu tượng
+                            let goc = goc.clone();
+                            thread::spawn(move || if let Ok(n @ 1..) = loi_tat::sua(&goc) {
+                                mo::ghi(&goc, &format!("đã sửa {n} biểu tượng Kuro OS sang chạy thẳng vo\\kuro-vo.exe mo"));
+                            });
+                        }
+                    }
                 }
-            },
+            }
             Event::UserEvent(Tin::Pet(r)) => match r {
                 Ra::Luu(c) => chat.cai.dat_pet(&c),
                 Ra::Js(ma) => { let _ = trang.evaluate_script(&ma); }

@@ -36,7 +36,7 @@ from fastapi.staticfiles import StaticFiles
 import cli_engines
 import chon_cong_su
 import config
-import engine
+import nap_muon
 from tra_cuu_hop_dong import tra_cuu_hop_dong
 import pet_theo_doi
 import scheduler
@@ -46,6 +46,7 @@ import giao_viec
 import phien_con
 import store
 import telegram
+import tiet_kiem
 import token_stats
 import goi
 import kho
@@ -53,6 +54,8 @@ import model_free
 import update
 import winproc
 import workspace_rules
+
+engine = nap_muon.Muon("engine")     # kéo theo thư viện Claude (khoảng 250 tệp, 14 MB): nạp ở luồng nền, xem _nap_engine
 
 
 _FS_WATCH_SKIP = {".git", "node_modules", ".venv", "__pycache__", ".pytest_cache"}
@@ -228,11 +231,24 @@ async def _bao_lich_xong(phien: str, ten: str, ket_qua: str) -> None:
     await manager.broadcast({"type": "nhac", "uid": rec["uid"], "phien": phien, "ten": ten, "text": ket_qua[:400]})
 
 
+def _nap_engine():
+    """Nạp nốt engine rồi dò kho mạng sẵn để câu hỏi đầu không phải chờ. Nạp hỏng (thiếu thư viện) thì tắt máy chủ
+    như trước đây, để vỏ hiện màn hình lỗi kèm gợi ý sửa."""
+    time.sleep(0.5)     # nhường máy chủ trả lời /health và các câu hỏi đầu của trang trước đã
+    try:
+        engine.__name__
+    except BaseException:
+        import traceback
+        traceback.print_exc()
+        os._exit(1)
+    engine._add_dirs_kho_mang()
+
+
 @asynccontextmanager
 async def lifespan(app):
     config.ensure_dirs()
     store.init()
-    engine.tiet_kiem.headroom_mo()   # mở sẵn proxy Headroom (~7 s mới sẵn sàng) để lượt chat đầu đã nén được
+    tiet_kiem.headroom_mo()   # mở sẵn proxy Headroom (~7 s mới sẵn sàng) để lượt chat đầu đã nén được
     scheduler.khi_xong = _bao_lich_xong
     tasks = [
         asyncio.create_task(scheduler.loop(telegram.notify if config.TG_TOKEN else None)),
@@ -246,11 +262,11 @@ async def lifespan(app):
     tasks.append(asyncio.create_task(update.loop(telegram.notify if config.TG_TOKEN else None)))
     tasks.append(asyncio.create_task(cli_engines.cleanup_stale_agy_default()))
     tasks.append(asyncio.create_task(asyncio.to_thread(cli_engines.dam_bao_mcp_agy)))
-    tasks.append(asyncio.create_task(asyncio.to_thread(engine._add_dirs_kho_mang)))   # dò kho mạng sẵn để câu hỏi đầu không phải chờ
+    tasks.append(asyncio.create_task(asyncio.to_thread(_nap_engine)))
     yield
     for t in tasks:
         t.cancel()
-    engine.tiet_kiem.headroom_tat()
+    tiet_kiem.headroom_tat()
 
 
 app = FastAPI(lifespan=lifespan)

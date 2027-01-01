@@ -64,7 +64,7 @@ pub fn canh(mut con: Child, cong: u16, len: impl FnOnce(), chet: impl FnOnce()) 
     chet();
 }
 
-/// Mấy dòng cuối nhật ký máy chủ, kèm cách sửa (cùng gợi ý với vỏ Python).
+/// Mấy dòng cuối nhật ký máy chủ, kèm cách sửa (vỏ Python gợi ý tương tự nhưng không có nút Cập nhật và sửa Kuro).
 pub fn ly_do(goc: &Path) -> (String, &'static str) {
     let chu = String::from_utf8_lossy(&fs::read(nhat_ky(goc)).unwrap_or_default()).into_owned();
     let dong: Vec<&str> = chu.lines().filter(|d| !d.trim().is_empty() && !d.starts_with("INFO:")).collect();   // INFO: nhật ký truy cập
@@ -73,11 +73,11 @@ pub fn ly_do(goc: &Path) -> (String, &'static str) {
 
 fn goi_y(chu: &str) -> &'static str {
     if chu.contains("No module named") || chu.contains("python-multipart") {
-        "Thiếu thư viện Python: đóng Kuro, chạy cap-nhat.bat (hoặc setup.bat) rồi mở lại."
+        "Thiếu thư viện Python: bấm Cập nhật và sửa Kuro. Chưa được thì đóng Kuro, chạy setup.bat rồi mở lại."
     } else if chu.contains("10048") {
         "Cổng của Kuro đang bị ứng dụng khác giữ: chạy tat-kuro.bat rồi bấm Khởi động lại."
     } else {
-        "Nếu Kuro đang cập nhật thì cứ chờ, cửa sổ mới sẽ tự mở. Không phải thì bấm Khởi động lại."
+        "Nếu Kuro đang cập nhật thì cứ chờ, cửa sổ mới sẽ tự mở. Không phải thì bấm Khởi động lại; vẫn lỗi thì bấm Cập nhật và sửa Kuro."
     }
 }
 
@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn goi_y_theo_loi() {
-        assert!(goi_y("ModuleNotFoundError: No module named 'fastapi'").contains("cap-nhat.bat"));
+        assert!(goi_y("ModuleNotFoundError: No module named 'fastapi'").contains("Cập nhật và sửa Kuro"));
         assert!(goi_y("[Errno 10048] error while attempting to bind").contains("tat-kuro.bat"));
         assert!(goi_y("").contains("Khởi động lại"));
     }

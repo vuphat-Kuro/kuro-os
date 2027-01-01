@@ -8429,7 +8429,8 @@ $("btn-copy-remote-url") && ($("btn-copy-remote-url").onclick = async () => {
 });
 
 // Đăng ký Service Worker cho PWA
-if ("serviceWorker" in navigator) {
+// Trong cửa sổ Kuro thì không cài: vỏ Rust tự trả trang, service worker sẽ chen vào giữa (specs/021)
+if ("serviceWorker" in navigator && !window.pywebview) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").then((reg) => {
       console.log("[PWA] Service Worker registered:", reg.scope);
@@ -9141,7 +9142,7 @@ if (_floatingDesktopApi()) {
 
 // Khởi chạy
 updateSendButtonState();
-connect();
+(window.__kuroCho || Promise.resolve()).then(connect);   // trong vỏ Rust: chờ máy chủ lên rồi mới nối, khỏi phải chờ 2 giây nối lại
 loadSkills();
 loadWorkspaces().then(async () => {
   await loadAgents();

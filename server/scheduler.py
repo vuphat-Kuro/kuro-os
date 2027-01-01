@@ -12,9 +12,11 @@ from pathlib import Path
 
 import config
 import dien_hoa
-import engine
+import nap_muon
 import kho
 import store
+
+engine = nap_muon.Muon("engine")     # nạp muộn, xem nap_muon.py
 
 RANGES = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)]
 

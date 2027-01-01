@@ -17,7 +17,6 @@ import unicodedata
 from pathlib import Path
 
 import httpx
-from PIL import Image
 
 import config
 
@@ -138,6 +137,7 @@ def ve(anh: Path, prompt_en: str, che_do: str, thu_muc_ra: Path, so_anh: int = S
         bat()
         ten = f"kuro_{int(time.time())}{anh.suffix.lower()}"
         shutil.copy2(anh, COMFY / "ComfyUI" / "input" / ten)
+        from PIL import Image     # nạp muộn: chỉ cần khi có ảnh, không làm chậm lúc Kuro mở (specs/021)
         with Image.open(anh) as im:
             w, h = kich_thuoc(*im.size)
         wf = workflow(ten, prompt_en, che_do, w, h, so_anh, random.randint(1, 2**31))

@@ -4,7 +4,9 @@ import asyncio
 import errno
 import io
 import os
+import re
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -58,6 +60,30 @@ class SoatMainApi(unittest.TestCase):
         config.load_runtime()
 
     # --- agent: slug, frontmatter, trùng mã ---
+    def test_vo_rust_tra_trang_giong_python(self):
+        """Vỏ Rust tự trả mọi tệp có trong dashboard/ (vo/src/tra_trang.rs), phần còn lại mới tới Python. Hai bên chỉ
+        giống nhau khi không đường dẫn nào của máy chủ trùng với một tệp ở đó."""
+        trang = Path(srv_main.__file__).resolve().parent.parent / "dashboard"     # config.ROOT đang là thư mục giả
+        tep = {"/" + t.relative_to(trang).as_posix() for t in trang.rglob("*") if t.is_file()}
+        duong = {r.path for r in srv_main.app.routes if r.name != "ui"}
+        self.assertFalse(tep & duong)
+        self.assertFalse(sorted(t for t in tep if t.startswith(("/api/", "/ws", "/health", "/__vo/"))))
+        # trang phải tự đứng được khi chưa có Internet và chưa có máy chủ: không gọi thư viện, phông chữ từ mạng
+        html = (trang / "index.html").read_text(encoding="utf-8")
+        self.assertNotRegex(html, r'(?:src|href)="https?://')
+        css = (trang / "vendor" / "phong.css").read_text(encoding="utf-8") + (trang / "vendor" / "katex.min.css").read_text(encoding="utf-8")
+        self.assertNotIn("http", css.replace("http://www.w3.org", ""))
+        for ten in re.findall(r"url\((fonts/[^)]+\.woff2)\)", css):
+            self.assertTrue((trang / "vendor" / ten).is_file(), ten)
+
+    def test_may_chu_len_khong_can_thu_vien_claude(self):
+        """specs/021: nạp main không được kéo theo engine và thư viện Claude; chúng nạp ở luồng nền sau khi máy chủ lên."""
+        ma = ("import sys; sys.path.insert(0, 'server'); import main; "
+              "print([m for m in ('engine', 'claude_agent_sdk', 'calc', 'PIL') if m in sys.modules]); print(main.engine.active_workspace_dir.__name__)")
+        kq = subprocess.run([sys.executable, "-X", "utf8", "-c", ma], cwd=Path(srv_main.__file__).resolve().parent.parent, capture_output=True,
+                            text=True, encoding="utf-8", env={**os.environ, "KURO_STATE_DIR": str(self.tmp / "state-nap")})
+        self.assertEqual(kq.stdout.split("\n")[:2], ["[]", "active_workspace_dir"], kq.stderr[-800:])
+
     def test_slug_khong_thoat_khoi_thu_muc_agents(self):
         for xau in ("", "..", "../claude", "a/b", "..\\x", ".an"):
             if os.name != "nt" and "\\" in xau:

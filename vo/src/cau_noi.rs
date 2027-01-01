@@ -46,7 +46,7 @@ pub fn tra(so: u32, gt: Value) -> String {
 }
 
 pub fn kich_ban(cong: u16) -> String {
-    r#"(() => {
+    r##"(() => {
   if (location.origin !== "http://127.0.0.1:__CONG__") return;
   const cho = new Map(); let so = 0;
   const lenh = (ten) => (...gt) => new Promise((xong) => {
@@ -59,7 +59,24 @@ pub fn kich_ban(cong: u16) -> String {
     "pet_trang_thai", "pet_khung", "pet_dong_tac", "pet_bong_bong", "pet_hien",
   ].map((t) => [t, lenh(t)])) };
   addEventListener("load", () => dispatchEvent(new CustomEvent("pywebviewready")));
-})();"#.replace("__CONG__", &cong.to_string())
+  // Vỏ tự trả trang (tra_trang.rs) nên trang có thể chạy trước khi máy chủ Python lên. Yêu cầu tới máy chủ thì vỏ tự
+  // giữ lại rồi thả; riêng kết nối WebSocket trang phải tự chờ lời hứa này (app.js). Vỏ trả "1" là Python đã lên.
+  // Vỏ không chặn được (Python trả 404) hay hỏi lỗi: coi như đã lên, để trang không bao giờ treo.
+  window.__kuroCho = new Promise((xong) => {
+    const thu = () => fetch("__HOI__", { cache: "no-store" }).then((r) => r.text(), () => "1")
+      .then((t) => (t === "0" ? setTimeout(thu, 50) : xong()));
+    thu();
+  });
+  const nhan = setTimeout(() => {
+    const o = document.createElement("div");
+    o.id = "kuro-cho-may-chu";
+    o.textContent = "Kuro đang nạp dữ liệu...";
+    o.style.cssText = "position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:99999;padding:8px 16px;" +
+      "border-radius:999px;background:rgba(32,32,32,.92);color:white;font:13px 'Segoe UI',sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.25)";
+    (document.body || document.documentElement).appendChild(o);
+  }, 1500);     // máy ấm thì Python lên trong khoảng 1 giây: không cần nháy nhãn
+  window.__kuroCho.then(() => { clearTimeout(nhan); document.getElementById("kuro-cho-may-chu")?.remove(); });
+})();"##.replace("__CONG__", &cong.to_string()).replace("__HOI__", crate::tra_trang::HOI_SAN_SANG)
 }
 
 #[cfg(test)]

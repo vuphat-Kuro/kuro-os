@@ -4,8 +4,10 @@ import asyncio
 import httpx
 
 import config
-import engine
+import nap_muon
 import store
+
+engine = nap_muon.Muon("engine")     # nạp muộn, xem nap_muon.py
 
 API = f"https://api.telegram.org/bot{config.TG_TOKEN}"
 

@@ -1,5 +1,18 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.12.0] - 2027-01-01
+- **Rust là chính, Python thu hẹp (specs/021, thống nhất của anh Phát và anh Nghĩa):**
+  - **Mở Kuro nhanh hơn:** giao diện hiện sau khoảng 0,5 giây thay vì 2 giây, kể cả khi máy vừa bật và Python còn đang khởi động
+    (trước phải nhìn màn hình chờ tới 10 giây). Danh sách phiên, cộng sự, cây tệp và tin nhắn của phiên đang mở hiện ngay, không chờ Python.
+  - **Không cần Internet để hiện trang:** thư viện hiển thị và phông chữ nằm sẵn trong Kuro.
+  - **Nút mới "Cập nhật và sửa Kuro"** trên màn hình lỗi: khi Kuro không lên (thiếu thư viện, bản cập nhật hỏng), bấm nút là Kuro tự kéo
+    bản mới, cài lại thư viện rồi mở lại. Không phải tự chạy `cap-nhat.bat` nữa. Tệp anh chị đã sửa được giữ lại.
+  - Biểu tượng "Kuro OS" chạy thẳng phần Rust. Mỗi lần mở, Kuro ghi các mốc thời gian vào `state/vo-khoi-dong.log` để biết máy nào chậm ở khâu nào.
+  - Điện thoại quét mã QR, kiểm tra thiết bị lạ, luật cấm xoá trên kho mạng: giữ nguyên, không sửa dòng nào.
+  - Chưa làm: chạy Codex, Antigravity, AI qua cổng OpenAI từ Rust (lý do ở specs/021 mục 7).
+  - **Người dùng cần làm:** cập nhật Kuro rồi mở lại. Lần mở đầu còn như cũ (Kuro dọn bộ nhớ đệm cũ và đổi biểu tượng), từ lần thứ hai mới nhanh.
+  - **Kiểm thử:** 356 test Python và 41 test Rust đạt; so từng câu trả lời của phần Rust với Python trên dữ liệu thật, giống hệt.
+
 ## [1.11.1] - 2026-12-31
 - **Đọc bản vẽ PDF nhanh hơn (specs/020):**
   - Mở PDF bằng Rust, nhiều trang cùng lúc: bộ 33 trang A2 còn 1,1 giây thay vì 7,6 giây. Ảnh giống hệt bản cũ.
