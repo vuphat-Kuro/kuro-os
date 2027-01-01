@@ -32,6 +32,7 @@ road_drawing {"kind": "bridge"}
 export {"format": "pdf", "views": ["TD-01", "BTC-01"], "path": "ban-ve.pdf"}
 export {"format": "ifc4x3", "path": "cau-duong.ifc"}
 ```
+- **Nhiều lệnh liên tiếp: gửi MỘT lần bằng công cụ `script`** (tham số `text`, mỗi dòng `lệnh {json}`; đặt tên dòng bằng `@tên = lệnh {json}` rồi dòng sau dùng `@tên` hoặc `$last` làm mã của kết quả trước), không gọi `execute` từng lệnh. HaTangBIM chạy mỗi lệnh vài mili giây, còn mỗi lần gọi công cụ AI mất vài giây: gom 10 lệnh là nhanh hơn khoảng 10 lần. Script dừng ở dòng đầu tiên bị từ chối và ghi rõ dòng nào; các dòng trước đó đã làm xong: sửa dòng lỗi rồi gửi tiếp từ dòng đó, không gửi lại từ đầu.
 - `profile {}` không có `pvis` là ĐỌC trắc dọc; có `pvis` là THAY trắc dọc.
 - `road_drawing` có bốn loại: `profile` (trắc dọc), `sections` (trắc ngang), `plan` (bình đồ), `bridge` (bố trí chung cầu). Số tờ lấy từ kết quả trả về.
 - Lệnh từ chối thì đọc câu báo, sửa tham số, không đoán: ví dụ cầu bị từ chối "bệ kê gối ... thấp hơn mặt bệ móng" nghĩa là đường đỏ đi sát mặt đất, phải nâng trắc dọc hoặc dời cầu.

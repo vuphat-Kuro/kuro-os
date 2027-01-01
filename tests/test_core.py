@@ -1120,13 +1120,58 @@ class DocPdf(unittest.TestCase):
             a.mkdir()
             b.mkdir()
             self.assertEqual(doc_pdf._ve_trang_rust(p, a, 3).wait(), 0)
-            self.assertEqual(sorted(x.name for x in a.iterdir()), ["trang_001.png", "trang_002.png", "trang_003.png"])
+            self.assertEqual(sorted(x.name for x in a.glob("*.png")), ["trang_001.png", "trang_002.png", "trang_003.png"])
             with mock.patch.object(chon_vo, "ban_sao", side_effect=OSError("bị chặn")):
                 self.assertEqual(doc_pdf._doc_bang_pdfium(p, b)[:2], (3, 3))
-            for x in a.iterdir():
+            for x in a.glob("*.png"):
                 with Image.open(x) as i, Image.open(b / x.name) as j:
                     self.assertEqual(i.size, j.size)
                     self.assertIsNone(ImageChops.difference(i, j).getbbox())
+
+    def test_trich_chu_bang_rust(self):
+        """Rust trích chữ từng trang giống hệt Python và lần sau dùng lại; Rust bị chặn hay tệp chữ hỏng thì Python trích (specs/022)."""
+        import ctypes
+        import chon_vo
+        import doc_pdf
+        import pypdfium2 as pdfium
+        import pypdfium2.raw as raw
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "chữ.pdf"
+            pdf = pdfium.PdfDocument.new()
+            font = raw.FPDFText_LoadStandardFont(pdf.raw, b"Helvetica")
+            for dong in ("KHOI LUONG 1250.75 m3", 'Thep "D16" \\ 800'):
+                trang = pdf.new_page(842, 595)
+                chu = raw.FPDFPageObj_CreateTextObj(pdf.raw, font, 14)
+                ma = (dong + "\0").encode("utf-16-le")
+                raw.FPDFText_SetText(chu, ctypes.cast(ma, ctypes.POINTER(ctypes.c_ushort)))
+                raw.FPDFPageObj_Transform(chu, 1, 0, 0, 1, 60, 400)
+                raw.FPDFPage_InsertObject(trang.raw, chu)
+                raw.FPDFPage_GenerateContent(trang.raw)
+            pdf.new_page(842, 595)   # trang trắng
+            pdf.save(str(p))
+            pdf.close()
+            a, b = Path(d) / "a", Path(d) / "b"
+            a.mkdir()
+            b.mkdir()
+            with mock.patch.object(chon_vo, "ban_sao", side_effect=OSError("bị chặn")):
+                python = doc_pdf._doc_bang_pdfium(p, b)[2]
+            self.assertEqual(python, [["KHOI LUONG 1250.75 m3"], ['Thep "D16" \\ 800'], []])
+            self.assertEqual(list(b.glob("*.chu")), [])
+            with mock.patch.object(doc_pdf, "_chu_trang", side_effect=AssertionError("Rust phải trích đủ")):
+                self.assertEqual(doc_pdf._doc_bang_pdfium(p, a)[2], python)
+                self.assertEqual(len(list(a.glob("*.chu"))), 3)
+                # mở lại cùng tệp: dùng chữ đã trích, không bật Rust
+                with mock.patch.object(doc_pdf, "_ve_trang_rust", side_effect=AssertionError("không được trích lại")):
+                    self.assertEqual(doc_pdf._doc_bang_pdfium(p, a)[2], python)
+            (a / "trang_002.chu").write_text("hỏng", encoding="utf-8")
+            self.assertEqual(doc_pdf._doc_bang_pdfium(p, a)[2], python)
+        # đổi font TCVN3 theo cả đoạn phải giống đổi từng ký tự (bản Python cũ)
+        doan = "abc \ufffe ¸µ¶·¹¨»¾¼½Æ ®Êt ®¾p\n123"
+        for f in (".VnTime", "ABCDEF+.VnArialH", "VnAvantH-Bold", "Arial", ""):
+            self.assertEqual(doc_pdf.doi_ky_tu(doan, f), "".join(doc_pdf.doi_ky_tu(c, f) for c in doan), f)
+        self.assertNotEqual(doc_pdf.doi_ky_tu(doan, ".VnTime"), doan)
+        # ký tự ngoài bảng mã cơ bản pdfium trả thành hai nửa: ghép lại, không thì ghi chu.txt lỗi và cả PDF không mở được
+        self.assertEqual(doc_pdf._dong("\ud83d\udc49 xem\n\ud83d"), ["\U0001f449 xem", "\ufffd"])
 
     def test_ocr_ghep_hai_luot(self):
         """OCR đọc hai lượt (ảnh gốc, ảnh xoay 90 độ): chữ ghi dọc lấy theo lượt xoay; chữ dọc lượt xoay không xác nhận thì đánh dấu ?."""

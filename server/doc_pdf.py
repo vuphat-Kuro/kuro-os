@@ -50,11 +50,10 @@ def la_tcvn3(font: str) -> bool:
 
 
 def doi_ky_tu(c: str, font: str) -> str:
-    """Một ký tự đọc từ PDF: đổi sang Unicode nếu nằm trong font TCVN3, giữ nguyên nếu font Unicode."""
+    """Chữ đọc từ PDF (một ký tự, hoặc một đoạn cùng font): đổi sang Unicode nếu nằm trong font TCVN3, giữ nguyên nếu font Unicode."""
     if not la_tcvn3(font):
         return c
-    if c == "￾":    # pdfium báo mã 0xAD (chữ "ư" của TCVN3) như gạch nối mềm
-        c = "\xad"
+    c = c.replace("￾", "\xad")    # pdfium báo mã 0xAD (chữ "ư" của TCVN3) như gạch nối mềm
     c = c.translate(_TCVN3)
     return c.upper() if _KIEU.sub("", font.split("+")[-1]).endswith("H") else c
 
@@ -70,7 +69,22 @@ def _chu_trang(trang) -> list[str]:
         c = chr(raw.FPDFText_GetUnicode(tp.raw, i))
         dai = raw.FPDFText_GetFontInfo(tp.raw, i, buf, 128, ctypes.byref(co))
         out.append(doi_ky_tu(c, buf.value.decode("latin-1") if dai else ""))
-    return [d.strip() for d in "".join(out).splitlines() if d.strip()]
+    return _dong("".join(out))
+
+
+def _dong(chu: str) -> list[str]:
+    # pdfium trả ký tự ngoài bảng mã cơ bản (👉, chữ toán) thành hai nửa UTF-16: ghép lại thành một ký tự. Để nguyên hai nửa
+    # thì ghi chu.txt lỗi, cả tệp PDF không mở được. Nửa lẻ (tệp hỏng) thành dấu �.
+    chu = chu.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+    return [d.strip() for d in chu.splitlines() if d.strip()]
+
+
+def _chu_rust(tep: Path) -> list[str] | None:
+    """Chữ một trang do vo/kuro-vo.exe trích sẵn (specs/022): các đoạn [tên font, chữ]. None: chưa có hoặc hỏng, Python tự trích."""
+    try:
+        return _dong("".join(doi_ky_tu(c, font) for font, c in json.loads(tep.read_bytes())))
+    except (OSError, ValueError, TypeError):
+        return None
 
 
 def tim_pdf(text: str) -> list[Path]:
@@ -348,11 +362,13 @@ def _doc_bang_pdfium(p: Path, out: Path) -> tuple[int, int, list[list[str]]]:
         n = len(pdf)
         m = min(n, MAX_TRANG)
         ds_anh = [out / f"trang_{i + 1:03d}.png" for i in range(m)]
-        # cùng tệp, cùng ngày sửa thì dùng lại ảnh đã xuất
-        con = None if all(a.is_file() for a in ds_anh) else _ve_trang_rust(p, out, m)
-        trang_chu = [_chu_trang(pdf[i]) for i in range(m)]   # trích chữ trong lúc Rust xuất ảnh
+        ds_chu = [a.with_suffix(".chu") for a in ds_anh]
+        # cùng tệp, cùng ngày sửa thì dùng lại ảnh và chữ đã xuất
+        con = None if all(a.is_file() for a in ds_anh + ds_chu) else _ve_trang_rust(p, out, m)
         if con:
             con.wait()
+        # Rust trích chữ cùng lúc xuất ảnh, nhiều trang một lượt; trang nào nó không ghi được thì trích ở đây như cũ
+        trang_chu = [_chu_trang(pdf[i]) if (chu := _chu_rust(t)) is None else chu for i, t in enumerate(ds_chu)]
         for i, anh in enumerate(ds_anh):
             if not anh.is_file():
                 tam = anh.with_suffix(".tmp")

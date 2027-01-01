@@ -1,8 +1,9 @@
-//! `kuro-vo.exe ve-pdf <pdfium.dll> <pdf> <thư mục> <số trang> <tỉ lệ>`: xuất trang_001.png... nhiều trang cùng lúc (specs/020-doc-pdf-nhanh).
+//! `kuro-vo.exe ve-pdf <pdfium.dll> <pdf> <thư mục> <số trang> <tỉ lệ>`: xuất trang_001.png... nhiều trang cùng lúc (specs/020-doc-pdf-nhanh),
+//! kèm trang_001.chu... là chữ của trang (specs/022): các đoạn `[tên font, chữ]`, server/doc_pdf.py đọc lại và đổi font TCVN3.
 //! Dùng chính pdfium.dll đi kèm pypdfium2 nên ảnh giống bản Python từng điểm. pdfium không chạy đa luồng được, vì vậy chia trang
 //! cho nhiều tiến trình. Trang nào hỏng thì bỏ qua: server/doc_pdf.py tự vẽ nốt trang còn thiếu bằng Python.
 
-use std::{error::Error, ffi::{c_char, c_int, c_void, CString}, fs, io::{BufWriter, Write}, os::windows::process::CommandExt, path::Path, process::Command};
+use std::{error::Error, ffi::{c_char, c_int, c_void, CString}, fmt::Write as _, fs, io::{BufWriter, Write}, os::windows::process::CommandExt, path::Path, process::Command};
 use windows::{core::{HSTRING, PCSTR}, Win32::{Foundation::HMODULE, System::LibraryLoader::{GetProcAddress, LoadLibraryW}}};
 
 type Tro = *mut c_void;
@@ -45,6 +46,11 @@ fn ve(dll: &str, pdf: &str, noi: &Path, trang: impl Iterator<Item = usize>, ti_l
         let diem = ham!("FPDFBitmap_GetBuffer", fn(Tro) -> *const u8);
         let buoc = ham!("FPDFBitmap_GetStride", fn(Tro) -> c_int);
         let bo_anh = ham!("FPDFBitmap_Destroy", fn(Tro));
+        let mo_chu = ham!("FPDFText_LoadPage", fn(Tro) -> Tro);
+        let dong_chu = ham!("FPDFText_ClosePage", fn(Tro));
+        let dem_chu = ham!("FPDFText_CountChars", fn(Tro) -> c_int);
+        let ky_tu = ham!("FPDFText_GetUnicode", fn(Tro, c_int) -> u32);
+        let font = ham!("FPDFText_GetFontInfo", fn(Tro, c_int, *mut u8, u32, *mut c_int) -> u32);
 
         ham!("FPDF_InitLibrary", fn())();
         // canonicalize đổi sang dạng \\?\ : hồ sơ dự án hay có đường dẫn quá 260 ký tự, pdfium mở thẳng thì hỏng
@@ -56,11 +62,32 @@ fn ve(dll: &str, pdf: &str, noi: &Path, trang: impl Iterator<Item = usize>, ti_l
         }
         for i in trang {
             let tep = noi.join(format!("trang_{:03}.png", i + 1));
-            if tep.is_file() {
+            let tep_chu = tep.with_extension("chu");
+            if tep.is_file() && tep_chu.is_file() {
                 continue;
             }
             let t = mo_trang(tai_lieu, i as c_int);
             if t.is_null() {
+                continue;
+            }
+            let chu = if tep_chu.is_file() { std::ptr::null_mut() } else { mo_chu(t) };
+            if !chu.is_null() {
+                // Như _chu_trang của doc_pdf.py: MỘT vùng đệm 128 byte cho cả trang. Tên font dài hơn thì pdfium không ghi gì,
+                // vùng đệm còn tên của ký tự trước; giữ đúng thế để chữ ra giống hệt bản Python.
+                let (mut dem, mut co, mut doan) = ([0u8; 128], 0 as c_int, DoanChu::default());
+                for k in 0..dem_chu(chu) {
+                    let c = ky_tu(chu, k);
+                    let dai = font(chu, k, dem.as_mut_ptr(), 128, &mut co);
+                    doan.them(if dai == 0 { &[] } else { &dem[..dem.iter().position(|b| *b == 0).unwrap_or(128)] }, c);
+                }
+                dong_chu(chu);
+                let tam = tep_chu.with_extension(format!("chu.{}.tmp", std::process::id()));
+                if fs::write(&tam, doan.xong()).and_then(|_| fs::rename(&tam, &tep_chu)).is_err() {
+                    let _ = fs::remove_file(&tam);
+                }
+            }
+            if tep.is_file() {
+                dong_trang(t);
                 continue;
             }
             let (w, h) = ((rong(t) * ti_le).ceil() as i64, (cao(t) * ti_le).ceil() as i64);
@@ -82,6 +109,37 @@ fn ve(dll: &str, pdf: &str, noi: &Path, trang: impl Iterator<Item = usize>, ti_l
     Ok(())
 }
 
+/// Chữ của một trang gom thành JSON `[["tên font","chữ"],...]`: các ký tự liền nhau cùng font vào một đoạn.
+/// Tên font là byte latin-1, chữ là mã pdfium trả về (có thể là nửa cặp thay thế UTF-16) nên tự ghi `\uXXXX`, không qua String.
+#[derive(Default)]
+struct DoanChu { ra: String, font: Option<Vec<u8>> }
+
+impl DoanChu {
+    fn ma(ra: &mut String, c: u32) {
+        match c {
+            0x22 => ra.push_str("\\\""),
+            0x5C => ra.push_str("\\\\"),
+            0x20..=0x7E => ra.push(c as u8 as char),
+            0..=0xFFFF => { let _ = write!(ra, "\\u{c:04x}"); }
+            _ => { let c = c - 0x1_0000; let _ = write!(ra, "\\u{:04x}\\u{:04x}", 0xD800 + (c >> 10), 0xDC00 + (c & 0x3FF)); }
+        }
+    }
+
+    fn them(&mut self, font: &[u8], c: u32) {
+        if self.font.as_deref() != Some(font) {
+            self.ra.push_str(if self.font.is_some() { "\"],[\"" } else { "[[\"" });
+            font.iter().for_each(|b| Self::ma(&mut self.ra, *b as u32));
+            self.ra.push_str("\",\"");
+            self.font = Some(font.to_vec());
+        }
+        Self::ma(&mut self.ra, c);
+    }
+
+    fn xong(self) -> String {
+        if self.font.is_some() { self.ra + "\"]]" } else { "[]".into() }
+    }
+}
+
 /// Ghi ảnh RGB (mỗi dòng dài `buoc` byte, có thể thừa ở cuối) thành PNG, nén nhanh.
 fn ghi_png(tep: &Path, diem: &[u8], buoc: usize, w: u32, h: u32) -> Kq<()> {
     let mut ra = BufWriter::new(fs::File::create(tep)?);
@@ -97,6 +155,18 @@ fn ghi_png(tep: &Path, diem: &[u8], buoc: usize, w: u32, h: u32) -> Kq<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn chu_trang_thanh_json() {
+        let mut d = super::DoanChu::default();
+        for (f, c) in [("A+.VnTime", 0x58), ("A+.VnTime", 0xAD), ("Arial", 0x22), ("Arial", 0x5C), ("Arial", 0x0A), ("", 0x1F600), ("", 0xD83D), ("x", 0x7F)] {
+            d.them(f.as_bytes(), c);
+        }
+        let ra = d.xong();
+        assert_eq!(ra, r#"[["A+.VnTime","X\u00ad"],["Arial","\"\\\u000a"],["","\ud83d\ude00\ud83d"],["x","\u007f"]]"#);
+        assert!(serde_json::from_str::<serde_json::Value>(&ra.replace("\\ud83d\"]", "\"]")).is_ok());   // nửa cặp lẻ: Python đọc được, serde thì không
+        assert_eq!(super::DoanChu::default().xong(), "[]");
+    }
+
     #[test]
     fn png_bo_byte_thua_cuoi_dong() {
         let tep = std::env::temp_dir().join(format!("kuro-ve-pdf-{}.png", std::process::id()));

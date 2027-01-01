@@ -1,5 +1,18 @@
 # Nhật ký phiên bản Kuro OS
 
+## [1.12.1] - 2027-01-01
+- **Rà toàn bộ công cụ tính, vẽ, điều khiển phần mềm xem cái nào nên chuyển sang Rust (specs/022):**
+  - **Mở lại PDF gần như tức thì:** chữ trong PDF nay do Rust trích và được nhớ lại cạnh ảnh trang. Mở lại cùng tệp ở phiên khác
+    hay câu hỏi khác: trước mất 0,8 - 2,5 giây, nay khoảng 0,03 giây. Mở lần đầu nhanh hơn tới 30% ở bộ nhiều chữ; bộ ít chữ thì như cũ.
+  - **Sửa lỗi:** PDF có ký tự đặc biệt (ví dụ 👉, một số ký hiệu toán) trước làm Kuro báo lỗi, không mở được cả tệp. Nay đọc bình thường.
+  - **HaTangBIM:** skill cầu đường dặn AI gom nhiều lệnh vào một lần gửi (`script`) thay vì gọi từng lệnh, đỡ chờ giữa các lệnh.
+  - **Đã kiểm, không cần chuyển:** dựng mô hình, xuất khối lượng và điều khiển HaTangBIM, CADCraft vốn đã chạy bằng Rust (mỗi lệnh 1 - 12 ms);
+    phép tính thường (`tinh_nhanh`) đã là Rust từ bản 1.10.26.
+  - **Không chuyển, có lý do:** đọc số trên ảnh (OCR) 91% thời gian nằm trong thư viện nhận dạng viết bằng C++, Rust không rút được;
+    `tinh_python`, phân lớp đất đắp, AutoCAD, Revit, Excel, Word: thời gian chờ nằm ở thư viện hoặc phần mềm ngoài, không nằm ở Python.
+  - **Người dùng cần làm:** cập nhật Kuro là xong.
+  - **Kiểm thử:** so chữ từng trang của 1.087 PDF thật (21.040 trang, 20,6 triệu ký tự, 210 trang phông TCVN3): giống hệt bản cũ, 0 trang khác.
+
 ## [1.12.0] - 2027-01-01
 - **Rust là chính, Python thu hẹp (specs/021, thống nhất của anh Phát và anh Nghĩa):**
   - **Mở Kuro nhanh hơn:** giao diện hiện sau khoảng 0,5 giây thay vì 2 giây, kể cả khi máy vừa bật và Python còn đang khởi động
